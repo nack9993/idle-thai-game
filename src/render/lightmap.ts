@@ -50,17 +50,34 @@ export function bandAt(x: number, y: number, light: number): number {
   return Math.min(BANDS, Math.floor(light * BANDS + t)) / BANDS
 }
 
+/** Overlay color and alpha at full night for a light level 0..1. */
+export function shade(light: number): { rgb: [number, number, number]; alpha: number } {
+  // Warmth comes in late: the penumbra stays a dusky violet shade, only the core turns amber.
+  const warm = light * light
+  const rgb = [0, 1, 2].map((c) => Math.round(NIGHT_RGB[c] + (TUNGSTEN_RGB[c] - NIGHT_RGB[c]) * warm)) as [number, number, number]
+  return { rgb, alpha: NIGHT_ALPHA + (LIT_ALPHA - NIGHT_ALPHA) * light }
+}
+
+/**
+ * Multiply tint that makes a sprite look as if it stood under the overlay at this
+ * light level: base*(1-a) + color*a, folded into one per-channel factor.
+ */
+export function characterTint(light: number, darkness: number): number {
+  const { rgb, alpha } = shade(light)
+  const a = alpha * Math.min(1, Math.max(0, darkness))
+  const [r, g, b] = rgb.map((c) => Math.round(255 * (1 - a + (c / 255) * a)))
+  return (r << 16) | (g << 8) | b
+}
+
 /** RGBA pixels, row-major, w*h*4. */
 export function bakeLightmap(w: number, h: number, lights: readonly Light[]): Uint8ClampedArray<ArrayBuffer> {
   const out = new Uint8ClampedArray(w * h * 4)
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
-      const b = bandAt(x, y, lightAt(x + 0.5, y + 0.5, lights))
+      const { rgb, alpha } = shade(bandAt(x, y, lightAt(x + 0.5, y + 0.5, lights)))
       const i = (y * w + x) * 4
-      // Warmth comes in late: the penumbra stays a dusky violet shade, only the core turns amber.
-      const warm = b * b
-      for (let c = 0; c < 3; c++) out[i + c] = Math.round(NIGHT_RGB[c] + (TUNGSTEN_RGB[c] - NIGHT_RGB[c]) * warm)
-      out[i + 3] = Math.round(255 * (NIGHT_ALPHA + (LIT_ALPHA - NIGHT_ALPHA) * b))
+      out.set(rgb, i)
+      out[i + 3] = Math.round(255 * alpha)
     }
   }
   return out
@@ -81,20 +98,20 @@ export function stallLights(o: {
   const mid = o.cartX + o.cartW / 2
   return [
     // Each bulb under the awning.
-    ...o.lanterns.map((x) => ({ x: o.cartX + x, y: o.cartY + o.lanternY, rx: 24, ry: 22, strength: 1 })),
+    ...o.lanterns.map((x) => ({ x: o.cartX + x, y: o.cartY + o.lanternY, rx: 34, ry: 30, strength: 1 })),
     // Fill across the vendor and the dish trays on the counter.
-    { x: mid, y: o.cartY + 58, rx: o.cartW * 0.6, ry: 40, strength: 0.9 },
+    { x: mid, y: o.cartY + 58, rx: o.cartW * 0.8, ry: 52, strength: 0.9 },
     // The roof sign.
-    { x: mid, y: o.cartY + 4, rx: 44, ry: 12, strength: 0.7 },
+    { x: mid, y: o.cartY + 4, rx: 58, ry: 18, strength: 0.7 },
     // Spill thrown forward from the counter onto the road, reaching the queue.
     {
       x: mid,
       y: o.cartY + o.cartH - 6,
-      rx: o.cartW * 0.8,
-      ry: o.queueY - (o.cartY + o.cartH) + 34,
-      strength: 0.55,
+      rx: o.cartW * 1.05,
+      ry: o.queueY - (o.cartY + o.cartH) + 60,
+      strength: 0.6,
     },
     // Shop banners across the street glow faintly.
-    ...o.banners.map((x) => ({ x, y: o.bannerY, rx: 12, ry: 16, strength: 0.5 })),
+    ...o.banners.map((x) => ({ x, y: o.bannerY, rx: 16, ry: 20, strength: 0.5 })),
   ]
 }

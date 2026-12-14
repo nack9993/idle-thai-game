@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import type { GameState, StationId } from '../core/types'
 
@@ -16,6 +17,50 @@ export const offlineReward = signal<Decimal | null>(null)
 export const mapOpen = signal(false)
 /** Locked station the player tapped on the cart; drives the unlock dialog. */
 export const unlockPrompt = signal<StationId | null>(null)
+/** Title screen shown on every launch; the shop runs behind it. */
+export const homeOpen = signal(true)
+/** True while the current game has never been saved: Home hides the save card and reset. */
+export const isNewGame = signal(false)
+/** Tutorial progress: index into STEPS, or TUTORIAL_DONE. Loaded in main before the HUD mounts. */
+export const tutorialStep = signal(0)
+/** The one-off "you can move" hint has been seen (the map was opened). */
+export const moveHintSeen = signal(false)
+/** Screen rect (CSS px) of a cart slot, for the tutorial hand; set by main from the scene. */
+export let stationRect: (id: StationId) => DOMRect | null = () => null
+export function setStationRect(fn: (id: StationId) => DOMRect | null): void {
+  stationRect = fn
+}
+
+/** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
+export const nameDialog = signal<'start' | 'rename' | null>(null)
+
+/** Offline earnings held back until the player leaves Home. */
+export const pendingOffline = signal<Decimal | null>(null)
+
+/** Adds offline earnings to whichever dialog should show them: held while Home is up. */
+export function creditOffline(earned: Decimal): void {
+  if (!earned.gt(0)) return
+  if (homeOpen.value) pendingOffline.value = pendingOffline.value ? pendingOffline.value.add(earned) : earned
+  else offlineReward.value = offlineReward.value ? offlineReward.value.add(earned) : earned
+}
+
+/** Back to the title screen from the game: closes any open panel and saves first. */
+export function goHome(): void {
+  openTab.value = null
+  unlockPrompt.value = null
+  mapOpen.value = false
+  // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
+  isNewGame.value = false
+  void controller().save()
+  homeOpen.value = true
+}
+
+/** Leaves Home for the game, then shows any held offline earnings. */
+export function startPlaying(): void {
+  homeOpen.value = false
+  if (pendingOffline.value) offlineReward.value = pendingOffline.value
+  pendingOffline.value = null
+}
 
 let controllerRef: GameController | null = null
 export function setController(c: GameController): void {
@@ -31,4 +76,11 @@ export function act<T>(fn: (s: GameState) => T): T {
   const r = controller().dispatch(fn)
   bump()
   return r
+}
+
+/** Runs a purchase-like action; when it succeeds, the player feels `cue`. */
+export function actCue(cue: Cue, fn: (s: GameState) => boolean): boolean {
+  const ok = act(fn)
+  if (ok) feedback.emit(cue)
+  return ok
 }

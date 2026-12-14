@@ -1,7 +1,7 @@
 export const th = {
   tabShop: 'ร้าน',
   tabStaff: 'พนักงาน',
-  tabUpgrades: 'อัปเกรด',
+  tabUpgrades: 'ตกแต่ง',
   unlock: 'เปิดร้าน',
   unlockAsk: 'เปิดขายเมนูนี้?',
   unlockBody: 'ลูกค้าที่อยากกินเมนูนี้จะเริ่มมาต่อคิว',
@@ -16,12 +16,15 @@ export const th = {
   waiterDesc: 'เสิร์ฟอาหารที่เสร็จแล้วให้อัตโนมัติ',
   manager: 'ผู้จัดการ',
   managerDesc: 'ร้านทำเงินต่อตอนคุณไม่อยู่ (สูงสุด 2 ชม.)',
-  seats: 'ที่นั่ง',
-  seatsDesc: 'ลูกค้ารอได้มากขึ้น +1',
-  promo: 'ป้ายโปรโมต',
-  promoDesc: 'ลูกค้ามาถี่ขึ้น +25%',
-  tips: 'บริการดี',
-  tipsDesc: 'ได้ทิปเพิ่ม +10%',
+  seats: 'ม้านั่ง โต๊ะพับ',
+  seatsDesc: 'ที่นั่งรอคิว',
+  promo: 'ป้ายไฟ ธงโปรโมต',
+  promoDesc: 'ลูกค้ามาถี่ขึ้น',
+  tips: 'ไฟประดับ ศาลพระภูมิ',
+  tipsDesc: 'รายได้ต่อจาน',
+  shade: 'ร่ม พัดลม',
+  shadeDesc: 'ลูกค้ารอได้นานขึ้น',
+  sec: 'วิ',
   maxed: 'เต็มแล้ว',
   prestige: 'ย้ายทำเล',
   prestigeTitle: 'ย้ายไป',
@@ -33,6 +36,7 @@ export const th = {
   day: 'วันที่',
   cancel: 'ยกเลิก',
   mapTitle: 'แผนที่ทำเล',
+  menu: 'เมนู',
   hereNow: 'ร้านอยู่ที่นี่',
   spendHint: 'ใช้เงินอัปเกรดจะไปถึงไวขึ้นทีหลัง แต่ต้องเหลือเงินสดพอจ่ายค่าเซ้ง',
   visited: 'เคยเปิดร้านที่นี่แล้ว',
@@ -49,9 +53,37 @@ export const th = {
   offlineTitle: 'ระหว่างที่คุณไม่อยู่',
   offlineBody: 'ร้านทำเงินได้',
   collect: 'เก็บเงิน',
-  tapHint: 'แตะเมนูบนรถเข็นเพื่อทำอาหาร แตะอีกครั้งเพื่อเสิร์ฟ',
   close: 'ปิด',
   queue: 'คิว',
+  gameTitle: 'Street Food',
+  tagline: 'จากรถเข็นหมูปิ้ง สู่ร้านดังทั้งเมือง',
+  play: 'เปิดร้าน',
+  start: 'เริ่มขาย',
+  newGame: 'เริ่มใหม่',
+  resetAsk: 'ลบเซฟแล้วเริ่มใหม่?',
+  resetBody: 'ร้าน เงิน ดาว และทำเลทั้งหมดจะหายถาวร ย้อนกลับไม่ได้',
+  resetConfirm: 'ลบเลย',
+  language: 'ภาษา',
+  tutCook: 'แตะ{dish}บนรถเข็น เพื่อเริ่มทำ',
+  tutServeWait: 'กำลังทำ… รอสุกแป๊บ',
+  tutServe: 'เสร็จแล้ว! แตะอีกครั้งเพื่อเสิร์ฟ',
+  tutLevel: 'อัปเลเวล{dish} ได้เงินต่อจานมากขึ้น',
+  tutLevelGoal: 'เพื่ออัปเลเวล{dish}',
+  tutChef: 'จ้างแม่ครัว ทำ{dish}ให้อัตโนมัติ',
+  tutChefGoal: 'เพื่อจ้างแม่ครัว',
+  tutUnlock: 'เปิดเมนู{dish} ลูกค้ามาเพิ่ม',
+  tutUnlockGoal: 'เพื่อเปิดเมนู{dish}',
+  tutNeed: 'เก็บอีก',
+  tutMove: 'ย้ายทำเลได้แล้ว! ไปดูแผนที่',
+  tutSkip: 'ข้าม',
+  haptics: 'สั่น',
+  sound: 'เสียง',
+  home: 'หน้าแรก',
+  nameTitle: 'ตั้งชื่อร้าน',
+  nameBody: 'ชื่อนี้จะขึ้นบนป้ายร้าน เปลี่ยนได้ทีหลังโดยแตะที่ป้าย',
+  nameSave: 'บันทึก',
+  rename: 'เปลี่ยนชื่อ',
+  savedGame: 'ร้านของคุณ',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -59,7 +91,7 @@ export type I18nKey = keyof typeof th
 export const en: Record<I18nKey, string> = {
   tabShop: 'Shop',
   tabStaff: 'Staff',
-  tabUpgrades: 'Upgrades',
+  tabUpgrades: 'Decor',
   unlock: 'Open',
   unlockAsk: 'Start selling this dish?',
   unlockBody: 'Customers who want this dish will start joining the queue',
@@ -74,12 +106,15 @@ export const en: Record<I18nKey, string> = {
   waiterDesc: 'Serves finished dishes automatically',
   manager: 'Manager',
   managerDesc: 'Earns while you are away (up to 2 h)',
-  seats: 'Seats',
-  seatsDesc: 'One more waiting customer',
-  promo: 'Promo sign',
-  promoDesc: 'Customers come 25% more often',
-  tips: 'Good service',
-  tipsDesc: '+10% tips',
+  seats: 'Stools & table',
+  seatsDesc: 'Queue seats',
+  promo: 'Light sign & flags',
+  promoDesc: 'Customers come more often',
+  tips: 'Lights & shrine',
+  tipsDesc: 'Income per dish',
+  shade: 'Parasol & fan',
+  shadeDesc: 'Customers wait longer',
+  sec: 's',
   maxed: 'Maxed',
   prestige: 'Move',
   prestigeTitle: 'Move to',
@@ -91,6 +126,7 @@ export const en: Record<I18nKey, string> = {
   day: 'Day',
   cancel: 'Cancel',
   mapTitle: 'Locations',
+  menu: 'Menu',
   hereNow: 'Your shop is here',
   spendHint: 'Upgrades speed you up, but you need the lease in cash to move',
   visited: 'You had a shop here',
@@ -107,17 +143,55 @@ export const en: Record<I18nKey, string> = {
   offlineTitle: 'While you were away',
   offlineBody: 'Your shop earned',
   collect: 'Collect',
-  tapHint: 'Tap a dish on the cart to cook, tap again to serve',
   close: 'Close',
   queue: 'Queue',
+  gameTitle: 'Street Food',
+  tagline: 'From one moo ping cart to the talk of the town',
+  play: 'Open shop',
+  start: 'Start selling',
+  newGame: 'New game',
+  resetAsk: 'Erase save and start over?',
+  resetBody: 'Your shop, cash, stars and locations will be gone for good. This cannot be undone.',
+  resetConfirm: 'Erase',
+  language: 'Language',
+  tutCook: 'Tap {dish} on the cart to start cooking',
+  tutServeWait: 'Cooking… almost there',
+  tutServe: 'Done! Tap again to serve',
+  tutLevel: 'Level up {dish} to earn more per dish',
+  tutLevelGoal: 'more to level up {dish}',
+  tutChef: 'Hire a chef to cook {dish} for you',
+  tutChefGoal: 'more to hire a chef',
+  tutUnlock: 'Open {dish}: more customers come',
+  tutUnlockGoal: 'more to open {dish}',
+  tutNeed: 'Save',
+  tutMove: 'You can move! Check the map',
+  tutSkip: 'Skip',
+  haptics: 'Haptics',
+  sound: 'Sound',
+  home: 'Home',
+  nameTitle: 'Name your shop',
+  nameBody: 'It goes on the shop sign. Tap the sign any time to change it.',
+  nameSave: 'Save',
+  rename: 'Rename',
+  savedGame: 'Your shop',
 }
 
-let current: 'th' | 'en' = 'th'
+export type Lang = 'th' | 'en'
+export const LANG_KEY = 'sfi.lang'
 
-export function setLang(lang: 'th' | 'en'): void {
+let current: Lang = 'th'
+
+export function setLang(lang: Lang): void {
   current = lang
 }
 
-export function t(key: I18nKey, lang: 'th' | 'en' = current): string {
+export function getLang(): Lang {
+  return current
+}
+
+/** Stored language, or Thai when nothing valid was stored. */
+export const parseLang = (raw: string | null): Lang => (raw === 'en' ? 'en' : 'th')
+
+export function t(key: I18nKey, lang: Lang = current): string {
   return lang === 'th' ? th[key] : en[key]
 }

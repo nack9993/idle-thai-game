@@ -19,12 +19,13 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     stars: 0,
     locationIndex: 0,
     stations,
-    upgrades: { seats: 0, promo: 0, tips: 0 },
+    upgrades: { seats: 0, promo: 0, tips: 0, shade: 0 },
     hasWaiter: false,
     hasManager: false,
     queue: [],
     spawnTimerSec: 0,
     worldTimeSec: 0,
     lastSavedAt: nowMs,
+    shopName: '',
   }
 }

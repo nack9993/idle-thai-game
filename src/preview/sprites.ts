@@ -16,6 +16,8 @@ import {
   type Emote,
   EMOTES,
   frameCount,
+  type Hair,
+  HAIRS,
   MOODS,
   type Mood,
   VENDOR_ANIMS,
@@ -29,8 +31,14 @@ import {
   VIEWS,
   type View,
 } from '../art/characters'
-import { hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
+import { DISH, hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
+import { LOCATIONS, MENUS } from '../core/data'
+import { DECOR } from '../art/decor'
 import { ANGRY_SEC, BORED_SEC, queueFeeling } from '../render/customerLook'
+import { decorPieces, type DecorTiers } from '../render/decor'
+import { CART_H, frame, FRONT_STRIP } from '../render/layout'
+import { bakeLightmap } from '../render/lightmap'
+import { type LocationTheme, type Paint, stageOf, themeFor } from '../render/themes'
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -52,7 +60,7 @@ function canvas(w: number, h: number, scale: number, label: string): HTMLCanvasE
 
 // ---------- inspector ----------
 
-const sel = { view: 'front' as View, anim: 'walk' as Anim, mood: 'neutral' as Mood, outfit: 0 }
+const sel = { view: 'front' as View, anim: 'walk' as Anim, mood: 'neutral' as Mood, outfit: 0, hair: 'bowl' as Hair }
 let paused = reduceMotion
 
 function segmented<T extends string | number>(id: string, items: readonly T[], label: (t: T) => string, get: () => T, set: (t: T) => void): void {
@@ -80,6 +88,7 @@ function segmented<T extends string | number>(id: string, items: readonly T[], l
 segmented('view', VIEWS, (v) => v, () => sel.view, (v) => (sel.view = v))
 segmented('anim', ANIMS, (a) => a, () => sel.anim, (a) => (sel.anim = a))
 segmented('mood', MOODS, (m) => m, () => sel.mood, (m) => (sel.mood = m))
+segmented('hair', HAIRS, (h) => h, () => sel.hair, (h) => (sel.hair = h))
 segmented('outfit', CUSTOMER_OUTFITS.map((_, i) => i), (i) => String(i + 1), () => sel.outfit, (i) => (sel.outfit = i))
 
 const pause = document.getElementById('pause') as HTMLInputElement
@@ -145,6 +154,21 @@ const HEAD_ROWS = 18
     fig.append(c, cap)
     root.append(fig)
   }
+  const hairs = document.getElementById('hairs')!
+  HAIRS.forEach((hair, i) => {
+    const fig = document.createElement('figure')
+    const c = canvas(CHAR_W * 3 + 8, HEAD_ROWS, 4, `${hair} hair, front, side and back`)
+    const ctx = c.getContext('2d')!
+    const crop = (s: Sprite): Sprite => ({ w: s.w, h: HEAD_ROWS, rows: s.rows.slice(0, HEAD_ROWS) })
+    const look = CUSTOMER_OUTFITS[i % CUSTOMER_OUTFITS.length]
+    ;(['front', 'right', 'back'] as const).forEach((view, j) =>
+      draw(ctx, crop(customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', hair })), j * (CHAR_W + 4), 0, 4, look),
+    )
+    const cap = document.createElement('figcaption')
+    cap.textContent = hair
+    fig.append(c, cap)
+    hairs.append(fig)
+  })
   const emotes = document.getElementById('emotes')!
   for (const [name, e] of Object.entries(EMOTES)) {
     const fig = document.createElement('figure')
@@ -286,11 +310,166 @@ function renderVendor(): void {
   }
 }
 
+// ---------- menus ----------
+
+for (const loc of LOCATIONS) {
+  const row = document.createElement('div')
+  row.className = 'menu-row'
+  const name = document.createElement('h3')
+  name.textContent = `${loc.nameTh} · ${loc.nameEn}`
+  row.append(name)
+  for (const d of Object.values(MENUS[loc.id])) {
+    const fig = document.createElement('figure')
+    const c = canvas(12, 12, 5, d.nameEn)
+    draw(c.getContext('2d')!, DISH[d.id], 0, 0, 5)
+    const cap = document.createElement('figcaption')
+    cap.textContent = d.nameTh
+    fig.append(c, cap)
+    row.append(fig)
+  }
+  document.getElementById('menus')!.append(row)
+}
+
+// ---------- decor ----------
+
+{
+  const DS = 4
+  const pieces = document.getElementById('decor-pieces')!
+  for (const [name, s] of Object.entries(DECOR)) {
+    const fig = document.createElement('figure')
+    const c = canvas(s.w, s.h, DS, `${name} decor`)
+    draw(c.getContext('2d')!, s, 0, 0, DS)
+    const cap = document.createElement('figcaption')
+    cap.textContent = `${name} · ${s.w}×${s.h}`
+    fig.append(c, cap)
+    pieces.append(fig)
+  }
+
+  // Same frame as the game on an iPhone 14, cropped to the cart's lower half and the decor strip in front of it.
+  const f = frame(390, 844, 3)
+  const W = Math.ceil(f.artW)
+  const TOP = f.cartY + 36
+  const H = CART_H + FRONT_STRIP - 36 + 6
+  const TS = 3
+  const NONE: DecorTiers = { seats: 0, promo: 0, tips: 0, shade: 0 }
+  const NAMES: Record<keyof DecorTiers, string> = {
+    seats: 'ม้านั่ง/โต๊ะพับ · seats',
+    promo: 'ป้ายไฟ/ธง · promo',
+    tips: 'ไฟประดับ + ศาล/ต้นไม้ · tips',
+    shade: 'ร่ม + พัดลม · shade',
+  }
+
+  function scene(tiers: DecorTiers, label: string): HTMLCanvasElement {
+    const c = canvas(W, H, TS, label)
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#8f8a86'
+    ctx.fillRect(0, 0, c.width, c.height)
+    // Stand-in for the cart: counter, slots and skirt, cropped at the top.
+    const cx = f.cartX
+    const cy = f.cartY - TOP
+    ctx.fillStyle = '#3a2420'
+    ctx.fillRect((cx + 1) * TS, 0, 110 * TS, (cy + 90) * TS)
+    ctx.fillStyle = '#c98a52'
+    ctx.fillRect((cx + 2) * TS, 0, 108 * TS, (cy + 76) * TS)
+    ctx.fillStyle = '#5e3420'
+    for (let i = 0; i < 5; i++) ctx.fillRect((cx + 7 + i * 20) * TS, (cy + 55) * TS, 18 * TS, 18 * TS)
+    ctx.fillStyle = '#d9473b'
+    ctx.fillRect((cx + 2) * TS, (cy + 77) * TS, 108 * TS, 12 * TS)
+    ctx.fillStyle = '#3a2420'
+    ctx.fillRect((cx + 10) * TS, (cy + 90) * TS, 5 * TS, 10 * TS)
+    ctx.fillRect((cx + 88) * TS, (cy + 82) * TS, 20 * TS, 20 * TS)
+    for (const p of decorPieces(tiers, f)) {
+      if (p.layer === 'street') draw(ctx, DECOR[p.sprite], p.x, p.y - TOP, TS)
+    }
+    return c
+  }
+
+  const tiersRoot = document.getElementById('decor-tiers')!
+  const rows: [string, DecorTiers[]][] = [
+    ...(Object.keys(NONE) as (keyof DecorTiers)[]).map((id): [string, DecorTiers[]] => [NAMES[id], [1, 2, 3].map((t) => ({ ...NONE, [id]: t }))]),
+    ['ทุกชิ้น · all items', [1, 2, 3].map((t) => ({ seats: t, promo: t, tips: t, shade: t }))],
+  ]
+  for (const [name, list] of rows) {
+    const row = document.createElement('div')
+    row.className = 'menu-row'
+    const h = document.createElement('h3')
+    h.textContent = name
+    row.append(h)
+    list.forEach((tiers, i) => {
+      const fig = document.createElement('figure')
+      const cap = document.createElement('figcaption')
+      cap.textContent = `Tier ${i + 1}`
+      fig.append(scene(tiers, `${name} tier ${i + 1}`), cap)
+      row.append(fig)
+    })
+    tiersRoot.append(row)
+  }
+}
+
+// ---------- locations ----------
+
+{
+  // Same frame as the game on an iPhone 14, whole screen, every decor item at tier 3.
+  const f = frame(390, 844, 3)
+  const st = stageOf(f)
+  const LS = 2
+  const MAX: DecorTiers = { seats: 3, promo: 3, tips: 3, shade: 3 }
+
+  function scene(theme: LocationTheme, night: boolean, label: string): HTMLCanvasElement {
+    const c = canvas(st.W, st.H, LS, label)
+    const ctx = c.getContext('2d')!
+    const paint = (ox: number, oy: number): Paint => (x, y, w, h, color, alpha = 1) => {
+      ctx.globalAlpha = alpha
+      ctx.fillStyle = hex(color)
+      ctx.fillRect((ox + x) * LS, (oy + y) * LS, w * LS, h * LS)
+      ctx.globalAlpha = 1
+    }
+    theme.drawBackdrop(paint(0, 0), st)
+    theme.drawShop(paint(f.cartX, f.cartY))
+    for (const p of decorPieces(MAX, f)) {
+      if (p.layer === 'cart') draw(ctx, DECOR[p.sprite], f.cartX + p.x, f.cartY + p.y, LS)
+      else draw(ctx, DECOR[p.sprite], p.x, p.y, LS)
+    }
+    if (night) {
+      const map = document.createElement('canvas')
+      map.width = st.W
+      map.height = st.H
+      map.getContext('2d')!.putImageData(new ImageData(bakeLightmap(st.W, st.H, theme.lights(st)), st.W, st.H), 0, 0)
+      ctx.imageSmoothingEnabled = false
+      ctx.globalAlpha = 1 - theme.indoor
+      ctx.drawImage(map, 0, 0, c.width, c.height)
+      ctx.globalAlpha = 1
+      theme.drawNight?.(paint(0, 0), st)
+      for (const g of theme.glowSpots) paint(f.cartX, f.cartY)(g.x, g.y - 1, 1, 2, theme.bulbColor)
+    }
+    return c
+  }
+
+  const root = document.getElementById('locations')!
+  LOCATIONS.forEach((loc, i) => {
+    const theme = themeFor(i)
+    const row = document.createElement('div')
+    row.className = 'menu-row'
+    const h = document.createElement('h3')
+    h.textContent = `${loc.nameTh} · ${loc.nameEn}`
+    row.append(h)
+    for (const night of [false, true]) {
+      const fig = document.createElement('figure')
+      const cap = document.createElement('figcaption')
+      cap.textContent = night ? 'กลางคืน' : 'กลางวัน'
+      fig.append(scene(theme, night, `${loc.nameEn}, ${night ? 'night' : 'day'}`), cap)
+      row.append(fig)
+    }
+    root.append(row)
+  })
+}
+
 // ---------- loop ----------
 
 let last = performance.now()
 function tick(now: number): void {
-  const dt = Math.min(0.1, (now - last) / 1000)
+  // The first rAF timestamp can precede `last`; a negative step would pick frame -1.
+  const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
   if (!paused) {
     inspectClock += dt

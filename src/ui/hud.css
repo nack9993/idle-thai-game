@@ -100,6 +100,13 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .soi-th { font: 700 17px/1.25 var(--thai); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 2px 0 var(--brick-lo); }
 .soi-en { font: 400 13px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
 .soi-stars { display: flex; align-items: center; gap: 4px; margin-right: 8px; background: var(--gold); box-shadow: var(--edge), inset 0 -3px 0 0 var(--gold-lo); padding: 1px 8px 3px 5px; font: 400 18px/1.1 var(--pixel); }
+.soi-row { display: flex; align-items: center; gap: 8px; }
+/* Back to the title screen: a small peach key beside the stars. */
+.home-btn {
+  display: grid; place-items: center; width: 34px; height: 30px; margin-left: 4px;
+  background: var(--peach); box-shadow: var(--edge), inset 0 -3px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi);
+}
+.home-btn:active { translate: 0 2px; box-shadow: var(--edge), inset 0 -1px 0 0 var(--peach-lo); }
 .soi-day { display: flex; align-items: center; gap: 5px; margin-right: 8px; background: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 var(--peach-lo); padding: 1px 8px 3px 5px; font: 700 13px/1.2 var(--thai); transition: background-color .6s, color .6s; }
 .soi-day.night { background: #2b3266; color: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 #1a1f45; }
 .soi-clock { font: 400 16px/1 var(--pixel); opacity: .8; }
@@ -152,6 +159,21 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   padding: 6px 12px; box-shadow: var(--edge); text-align: center; width: max-content; max-width: calc(100% - 48px);
 }
 .hint::after { content: ''; position: absolute; left: 50%; top: -9px; translate: -50% 0; border: 6px solid transparent; border-bottom-color: var(--ink); border-top: 0; }
+
+/* ---------- Tutorial: a pixel hand over the next thing to tap ---------- */
+.tut { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 20; pointer-events: none; visibility: hidden; }
+/* The fingertip (art column 3-4 of HAND) sits on the anchor point. */
+.tut-hand { position: absolute; left: -11px; bottom: 0; animation: tut-bob 0.7s steps(2) infinite; filter: drop-shadow(0 3px 0 rgb(42 23 18 / .35)); }
+@keyframes tut-bob { 50% { transform: translateY(-6px); } }
+.tut-bubble {
+  position: absolute; bottom: 48px; background: var(--ink); color: var(--paper); font: 700 13px/1.35 var(--thai);
+  padding: 6px 10px; box-shadow: var(--edge); text-align: center; width: max-content; max-width: min(280px, calc(100vw - 24px));
+}
+.tut-skip {
+  pointer-events: auto; margin-left: 8px; padding: 0 2px; font: 700 12px/1 var(--thai); color: var(--peach-hi);
+  text-decoration: underline; text-underline-offset: 3px; opacity: .8;
+}
+.tut-goal { z-index: 20; }
 
 /* ---------- Panels: a wood-framed peach card by default ---------- */
 .panel {
@@ -222,6 +244,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .row:last-child { border-bottom: 0; }
 .slot { width: 48px; height: 48px; flex: none; display: grid; place-items: center; background: var(--well); box-shadow: var(--edge), inset 0 3px 0 0 rgb(0 0 0 / .3); }
 .slot.locked .px-icon { filter: brightness(0) opacity(.45); }
+.tier-pips { color: var(--brick); letter-spacing: 1px; font-size: 12px; }
 .sheet.board .slot.locked .px-icon { filter: brightness(0) invert(1) opacity(.3); }
 .row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .row b { font: 700 16px/1.25 var(--thai); }
@@ -344,6 +367,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .map-card-name b { font: 700 20px/1.2 var(--thai); }
 .map-card-name small { font: 400 15px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
 .map-mult { flex: none; padding: 3px 8px 4px; background: var(--well); color: var(--peach); font: 700 12px/1 var(--thai); display: flex; align-items: baseline; gap: 5px; }
+.map-menu { list-style: none; margin: 6px 0 0; padding: 0; display: flex; gap: 4px; }
+.map-menu li { display: grid; place-items: center; width: 30px; height: 30px; background: var(--well); }
 .map-mult b { font: 400 22px/1 var(--pixel); color: var(--gold); }
 .map-card p { margin: 8px 0; font: 600 14px/1.4 var(--thai); }
 .map-card .map-here { color: var(--brick-lo); font-weight: 700; }
@@ -371,12 +396,168 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .cash-amount { font-size: 26px; }
 }
 
+/* ---------- Home: title screen over the live shop ---------- */
+/* The shop's name sign hangs on chains from the top, ringed with market bulbs.
+   Launch: the sign drops and swings, the bulbs switch on and start chasing, the
+   receipt and button follow. Play: the sign is hauled up and the rest sinks away. */
+.home {
+  position: absolute; inset: 0; pointer-events: auto; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px;
+  padding: calc(env(safe-area-inset-top) + 34px) 22px calc(env(safe-area-inset-bottom) + 26px);
+  /* Dusk wash, darkest top and bottom where the text sits, so the stall glows through the middle. */
+  background:
+    radial-gradient(ellipse 70% 30% at 50% 45%, transparent, rgb(30 16 12 / .35)),
+    linear-gradient(rgb(30 16 12 / .8), rgb(30 16 12 / .45) 26%, transparent 40%, transparent 56%, rgb(30 16 12 / .6) 68%, rgb(30 16 12 / .92));
+  color: var(--paper);
+  animation: fade-in 300ms var(--ease-out) both;
+}
+.home.leaving { animation: fade-out 300ms var(--ease-in) 140ms both; }
+
+/* Sign: the drop lives on the hanger, the swing on the sign, so they never fight over transform. */
+.home-hang { position: relative; animation: sign-drop 620ms var(--ease-pop) 80ms both; }
+.home-hang::before, .home-hang::after {
+  content: ''; position: absolute; bottom: calc(100% - 6px); width: 4px; height: 60vh;
+  background: repeating-linear-gradient(#b7bcc2 0 5px, #6d6a72 5px 7px, #2a1712 7px 9px);
+  box-shadow: 2px 0 0 0 var(--ink), -2px 0 0 0 var(--ink);
+}
+.home-hang::before { left: 18%; }
+.home-hang::after { right: 18%; }
+.home.leaving .home-hang { animation: sign-haul 380ms var(--ease-in) both; }
+@keyframes sign-drop { from { translate: 0 -130%; } }
+@keyframes sign-haul { to { translate: 0 -160%; } }
+
+.home-sign {
+  position: relative; transform-origin: 50% -40px;
+  display: flex; flex-direction: column; align-items: center; padding: 26px 30px 20px;
+  background: var(--well);
+  box-shadow: var(--edge), inset 0 0 0 12px var(--wood), inset 0 0 0 14px var(--wood-lo), inset 0 4px 0 14px rgb(0 0 0 / .3), 0 10px 0 0 rgb(30 16 12 / .45);
+  animation: sign-swing 1500ms ease-out 560ms both, sign-sway 5.5s ease-in-out 2060ms infinite;
+}
+/* A damped swing as the chains catch, then a breeze. */
+@keyframes sign-swing { 0% { rotate: 0deg; } 18% { rotate: 3.2deg; } 40% { rotate: -2deg; } 60% { rotate: 1deg; } 80% { rotate: -.4deg; } 100% { rotate: 0deg; } }
+@keyframes sign-sway { 50% { rotate: .6deg; } }
+
+/* Bulbs sit on the wood band; they flicker on together, then chase clockwise in three phases. */
+.home-bulbs { position: absolute; inset: 6px; animation: power-on 520ms steps(1) 700ms both; }
+.home-bulbs i {
+  position: absolute; width: 6px; height: 6px; translate: -50% -50%;
+  /* Lit until the chase starts, so the power-on flicker shows every bulb. */
+  background: var(--gold); box-shadow: 0 0 6px 2px rgb(255 207 63 / .6), inset 0 -2px 0 0 var(--gold-lo);
+  animation: chase 960ms steps(1) 1300ms infinite;
+}
+.home-bulbs i.p1 { animation-delay: 1620ms; }
+.home-bulbs i.p2 { animation-delay: 1940ms; }
+@keyframes power-on { 0% { opacity: 0; } 20% { opacity: 1; } 35% { opacity: .2; } 55% { opacity: 1; } 70% { opacity: .5; } 85% { opacity: 1; } }
+@keyframes chase {
+  0% { background: var(--gold); box-shadow: 0 0 6px 2px rgb(255 207 63 / .7), inset 0 -2px 0 0 var(--gold-lo); }
+  33.4% { background: #b86f2a; box-shadow: inset 0 -2px 0 0 #7a4a22; }
+}
+
+.home-title {
+  margin: 0; display: flex; flex-direction: column; align-items: center;
+  font: 400 60px/.82 var(--pixel); letter-spacing: .02em; text-transform: uppercase; color: var(--gold); white-space: nowrap;
+  /* Pixel outline then a brick drop: painted lettering on the sign. */
+  text-shadow: 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink),
+    3px 3px 0 var(--ink), -3px 3px 0 var(--ink), 3px -3px 0 var(--ink), -3px -3px 0 var(--ink),
+    0 7px 0 var(--brick-lo), 3px 7px 0 var(--brick-lo), -3px 7px 0 var(--brick-lo), 0 10px 0 var(--ink);
+}
+.home-title-idle {
+  margin-top: 12px; padding: 3px 14px 6px; font-size: 28px; letter-spacing: .4em; text-indent: .4em; color: var(--paper);
+  background: var(--brick); box-shadow: var(--edge), inset 0 -4px 0 0 var(--brick-lo), inset 0 3px 0 0 var(--brick-hi);
+  text-shadow: 0 3px 0 var(--brick-lo);
+}
+.home-tagline { margin: 12px 0 0; max-width: 240px; font: 600 13px/1.35 var(--thai); color: var(--peach-hi); text-align: center; text-wrap: balance; }
+
+/* Controls rise in after the sign has landed. */
+.home-bottom { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.home-bottom > * { animation: rise-in 420ms var(--ease-out) both; }
+.home-bottom > :nth-child(1) { animation-delay: 620ms; }
+.home-bottom > :nth-child(2) { animation-delay: 720ms; }
+.home-bottom > :nth-child(3) { animation-delay: 820ms; }
+@keyframes rise-in { from { translate: 0 24px; opacity: 0; } }
+.home.leaving .home-bottom { animation: sink 320ms var(--ease-in) both; }
+@keyframes sink { to { translate: 0 60px; opacity: 0; } }
+
+/* Receipt: the pixel outline is drop-shadows, so it follows the torn edge. */
+.home-receipt {
+  width: min(100%, 300px);
+  filter: drop-shadow(3px 0 0 var(--ink)) drop-shadow(-3px 0 0 var(--ink)) drop-shadow(0 3px 0 var(--ink)) drop-shadow(0 -3px 0 var(--ink)) drop-shadow(0 8px 0 rgb(30 16 12 / .35));
+}
+.home-receipt-paper {
+  position: relative; display: flex; flex-direction: column; padding: 10px 14px 8px; margin-bottom: 6px;
+  background: var(--paper); color: var(--ink);
+}
+.home-receipt-paper::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 100%; height: 6px;
+  background:
+    linear-gradient(135deg, var(--paper) 50%, transparent 50%) 0 0 / 12px 6px repeat-x,
+    linear-gradient(-135deg, var(--paper) 50%, transparent 50%) 0 0 / 12px 6px repeat-x;
+}
+.home-receipt-head { display: flex; justify-content: space-between; align-items: center; font: 700 12px/1 var(--thai); color: rgb(42 23 18 / .6); }
+.home-receipt-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--ink); font-size: 13px; }
+.home-rename { font: 700 11px/1 var(--thai); color: rgb(42 23 18 / .6); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
+.home-receipt-day { display: flex; align-items: center; gap: 5px; }
+.home-receipt-loc { margin-top: 8px; font: 700 20px/1.15 var(--thai); }
+.home-receipt-alt { font: 400 15px/1 var(--pixel); letter-spacing: .08em; text-transform: uppercase; color: rgb(42 23 18 / .55); }
+.home-receipt-total {
+  display: flex; justify-content: space-between; align-items: center; margin-top: 9px; padding-top: 8px;
+  border-top: 3px dashed var(--peach-lo);
+}
+.home-receipt-stars { display: flex; align-items: center; gap: 6px; font: 400 22px/1 var(--pixel); }
+.home-receipt-cash { display: flex; align-items: center; gap: 6px; font: 400 28px/1 var(--pixel); color: var(--brick-lo); font-variant-numeric: tabular-nums; }
+
+/* Play: a light glints across now and then, like a lamp catching the enamel. */
+.btn.home-play { position: relative; overflow: hidden; width: min(100%, 300px); min-height: 66px; }
+.btn.home-play::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 34px;
+  background: rgb(255 240 216 / .35); transform: skewX(-20deg); translate: -80px 0;
+  animation: glint 3.6s var(--ease-in) 1.6s infinite;
+}
+@keyframes glint { 0%, 70% { translate: -80px 0; } 100% { translate: 360px 0; } }
+.home-play-text { font: 700 25px/1 var(--thai); text-shadow: 0 3px 0 var(--brick-lo); }
+
+.home-foot { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+.home-lang { display: flex; box-shadow: var(--edge); background: var(--well); }
+.home-lang button { min-width: 56px; min-height: 40px; padding: 0 12px 3px; font: 700 15px/1 var(--thai); color: var(--peach); }
+.home-lang button.on { background: var(--peach); color: var(--ink); box-shadow: inset 0 -4px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi); }
+.home-reset { min-height: 40px; padding: 0 6px; font: 700 14px/1 var(--thai); color: var(--peach-hi); text-decoration: underline; text-underline-offset: 4px; opacity: .8; }
+.home .modal-backdrop { z-index: 1; }
+.home .modal { color: var(--ink); }
+
+@media (max-width: 360px) {
+  .home-title { font-size: 50px; }
+  .home-sign { padding: 24px 24px 18px; }
+}
+@media (max-height: 660px) {
+  .home { gap: 10px; padding-top: calc(env(safe-area-inset-top) + 22px); }
+  .home-title { font-size: 48px; }
+  .home-title-idle { font-size: 24px; margin-top: 10px; }
+  .home-tagline { display: none; }
+  .home-bottom { gap: 14px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .slot-btn.ready > .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
   .modal-backdrop, .modal, .modal .big, .map-sheet, .map-card, .map-stamp,
-  .lm.ready .lm-art, .map-truck.moving > .px-icon { animation: none; }
+  .lm.ready .lm-art, .map-truck.moving > .px-icon,
+  .home, .home-hang, .home-sign, .home-bulbs, .home-bulbs i, .home-bottom > *, .btn.home-play::after, .tut-hand { animation: none; }
+  .btn.home-play::after { display: none; }
+  .home.leaving { animation: fade-out 120ms linear both; }
+  .home.leaving .home-hang, .home.leaving .home-bottom { animation: none; }
   /* Keep a plain fade for exits so closing is still legible. */
   .sheet.leaving, .modal-backdrop.leaving { animation: fade-out 120ms linear both; }
   .map-backdrop.leaving .map-sheet { animation: none; }
   .slot-btn, .btn { transition: none; }
 }
+
+/* ---------- Shop name dialog ---------- */
+/* Above Home, so a new game can be named before the first sale. */
+.name-backdrop { z-index: 11; }
+.name-input {
+  display: block; width: 100%; margin: 4px 0 14px; padding: 10px 12px;
+  font: 700 18px/1.2 var(--thai); color: var(--ink); text-align: center;
+  background: #fffaf0; border: 0; border-radius: 0; box-shadow: var(--edge), inset 0 3px 0 0 rgb(0 0 0 / .12);
+  pointer-events: auto; user-select: text; -webkit-user-select: text;
+}
+.name-input::placeholder { color: rgb(42 23 18 / .35); }
+.name-input:focus { outline: 3px solid var(--gold); outline-offset: 3px; }

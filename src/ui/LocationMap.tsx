@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CHECK, ICON, LANDMARK, LOCK, STAR } from '../art/pixels'
+import { CHECK, DISH, ICON, LANDMARK, LOCK, STAR } from '../art/pixels'
 import { prestige } from '../core/actions'
-import { LOCATIONS } from '../core/data'
+import { LOCATIONS, MENUS } from '../core/data'
 import { D } from '../core/decimal'
 import { canPrestige, prestigeStarsFor } from '../core/offline'
 import { formatCash } from './format'
@@ -9,7 +9,7 @@ import { t } from './i18n'
 import { BLOCK, legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, riverX } from './mapLayout'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
-import { act, controller, mapOpen, version } from './store'
+import { actCue, controller, mapOpen, version } from './store'
 
 const DRIVE_MS = 1600
 const LAST = LOCATIONS.length - 1
@@ -106,7 +106,7 @@ export function LocationMap() {
   const ready = canPrestige(s)
 
   const arrive = () => {
-    if (act((x) => prestige(x, Date.now()))) {
+    if (actCue('prestige', (x) => prestige(x, Date.now()))) {
       void controller().save()
       setOpened(cur + 1)
       setPicked(null)
@@ -213,6 +213,14 @@ export function LocationMap() {
               {t('income')} <b>×{loc.profitMultiplier}</b>
             </span>
           </div>
+
+          <ul class="map-menu" aria-label={t('menu')}>
+            {Object.values(MENUS[loc.id]).map((d) => (
+              <li key={d.id} title={d.nameTh}>
+                <PixelIcon sprite={DISH[d.id]} scale={2} />
+              </li>
+            ))}
+          </ul>
 
           {driving && <p>{t('onTheWay')}</p>}
 

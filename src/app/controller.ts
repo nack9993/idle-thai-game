@@ -14,6 +14,8 @@ export const AUTOSAVE_SEC = 10
 
 const EPS = 1e-9
 
+const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
+
 export class GameController {
   state: GameState
   /** Total simulation steps run; for diagnostics and tests. */
@@ -28,16 +30,25 @@ export class GameController {
     this.state = createInitialState(now())
   }
 
-  async load(): Promise<{ offline: { seconds: number; earned: Decimal } }> {
+  /** Loads the save; `isNew` is true when there was none (or it was corrupt) and a fresh game began. */
+  async load(): Promise<{ offline: { seconds: number; earned: Decimal }; isNew: boolean }> {
     const raw = await this.store.get(SAVE_KEY)
     const loaded = raw === null ? null : deserialize(raw)
     if (raw !== null && loaded === null) await this.store.set(CORRUPT_KEY, raw)
     if (!loaded) {
-      this.state = createInitialState(this.now(), Math.floor(Math.random() * 2 ** 31))
-      return { offline: { seconds: 0, earned: D(0) } }
+      this.state = createInitialState(this.now(), randomSeed())
+      return { offline: { seconds: 0, earned: D(0) }, isNew: true }
     }
     this.state = loaded
-    return { offline: applyOffline(this.state, this.now()) }
+    return { offline: applyOffline(this.state, this.now()), isNew: false }
+  }
+
+  /** Erases all progress: a brand-new game replaces the save immediately. */
+  async reset(): Promise<void> {
+    this.state = createInitialState(this.now(), randomSeed())
+    this.accumulator = 0
+    this.sinceSave = 0
+    await this.save()
   }
 
   /** Advances the simulation by real elapsed time; long gaps are dropped (offline covers them). */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { STATION_BY_ID } from '../../src/core/data'
+import { BASE_PATIENCE_SEC, STATION_BY_ID, UPGRADES } from '../../src/core/data'
 import {
-  cookSec, globalMultiplier, levelCost, milestonesReached, profitPerDish, seatCapacity, spawnIntervalSec, upgradeCost,
+  cookSec, globalMultiplier, levelCost, milestonesReached, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec, tierValue, upgradeCost,
 } from '../../src/core/economy'
 import { createInitialState } from '../../src/core/state'
 import type { GameState } from '../../src/core/types'
@@ -38,8 +38,25 @@ describe('economy', () => {
     expect(levelCost(mooPing, 2).toNumber()).toBeCloseTo(5.75)
   })
 
-  it('prices upgrades exponentially', () => {
-    expect(upgradeCost('seats', 2).toNumber()).toBe(450)
+  it('prices decor by tier and stops at the last tier', () => {
+    expect(upgradeCost('seats', 0).toNumber()).toBe(UPGRADES.seats.tiers[0].cost)
+    expect(upgradeCost('seats', 2).toNumber()).toBe(UPGRADES.seats.tiers[2].cost)
+    expect(upgradeCost('seats', 3).toNumber()).toBe(Infinity)
+  })
+
+  it('gives nothing at tier 0 and each tier total after', () => {
+    expect(tierValue('tips', 0)).toBe(1)
+    expect(tierValue('seats', 0)).toBe(0)
+    expect(tierValue('tips', 2)).toBe(UPGRADES.tips.tiers[1].value)
+  })
+
+  it('adds shade seconds to patience', () => {
+    expect(patienceSec(makeState())).toBe(BASE_PATIENCE_SEC)
+    expect(patienceSec(makeState({ upgrades: { seats: 0, promo: 0, tips: 0, shade: 3 } }))).toBe(BASE_PATIENCE_SEC + 60)
+  })
+
+  it('applies tips decor to the global multiplier', () => {
+    expect(globalMultiplier(makeState({ upgrades: { seats: 0, promo: 0, tips: 3, shade: 0 } })).toNumber()).toBeCloseTo(3)
   })
 
   it('applies stars to the global multiplier', () => {
@@ -47,13 +64,13 @@ describe('economy', () => {
   })
 
   it('derives seats and spawn interval from upgrades', () => {
-    expect(seatCapacity(makeState({ upgrades: { seats: 2, promo: 0, tips: 0 } }))).toBe(5)
-    expect(spawnIntervalSec(makeState({ upgrades: { seats: 0, promo: 4, tips: 0 } }))).toBe(1.5)
+    expect(seatCapacity(makeState({ upgrades: { seats: 1, promo: 0, tips: 0, shade: 0 } }))).toBe(5)
+    expect(spawnIntervalSec(makeState({ upgrades: { seats: 0, promo: 2, tips: 0, shade: 0 } }))).toBeCloseTo(3 / UPGRADES.promo.tiers[1].value)
   })
 
   it('brings customers faster for every unlocked dish, so unlocking never dilutes income', () => {
-    const s = makeState({ upgrades: { seats: 0, promo: 4, tips: 0 } })
+    const s = makeState({ upgrades: { seats: 0, promo: 2, tips: 0, shade: 0 } })
     s.stations['som-tam'].level = 1
-    expect(spawnIntervalSec(s)).toBe(0.75)
+    expect(spawnIntervalSec(s)).toBeCloseTo(3 / UPGRADES.promo.tiers[1].value / 2)
   })
 })

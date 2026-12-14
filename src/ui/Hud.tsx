@@ -1,19 +1,22 @@
-import { COIN, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
+import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
+import { Home } from './Home'
 import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
+import { Tutorial } from './Tutorial'
 import { UnlockModal } from './UnlockModal'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
-import { controller, mapOpen, openTab, type Tab, version } from './store'
+import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { ShopNameModal } from './ShopNameModal'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -40,6 +43,7 @@ function TabButton({ id }: { id: PanelTab }) {
   return (
     <button
       class={`slot-btn${open ? ' pressed' : ''}`}
+      data-tut={`tab-${id}`}
       aria-pressed={open}
       onClick={() => (openTab.value = open ? null : id)}
     >
@@ -59,6 +63,7 @@ function MoveButton() {
   return (
     <button
       class={`slot-btn wide${ready ? ' ready' : ''}`}
+      data-tut="move"
       aria-haspopup="dialog"
       onClick={() => (mapOpen.value = true)}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
@@ -117,6 +122,19 @@ function DayBadge() {
 }
 
 export function Hud() {
+  // Home keeps the same slot in the tree either way, so it can play its exit over the HUD.
+  const home = homeOpen.value
+  return (
+    <>
+      {!home && <HudBody />}
+      <Home />
+      <ShopNameModal />
+    </>
+  )
+}
+
+function HudBody() {
+  // Subscribe here: signals skip re-rendering a prop-less child that reads no changed signal.
   void version.value
   const s = controller().state
   const tab = openTab.value
@@ -139,15 +157,20 @@ export function Hud() {
             <span class="soi-th">{loc.nameTh}</span>
             <span class="soi-en">{loc.nameEn}</span>
           </div>
-          <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
-            <PixelIcon sprite={STAR} scale={2} />
-            {s.stars}
+          <div class="soi-row">
+            <button class="home-btn" aria-label={t('home')} onClick={goHome}>
+              <PixelIcon sprite={HOME} scale={2} />
+            </button>
+            <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
+              <PixelIcon sprite={STAR} scale={2} />
+              {s.stars}
+            </div>
           </div>
           <DayBadge />
         </div>
       </header>
 
-      {s.lifetimeEarned.lt(20) && !tab && <div class="hint">{t('tapHint')}</div>}
+      <Tutorial />
 
       {shown && (
         <section

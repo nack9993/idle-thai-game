@@ -1,7 +1,7 @@
 import { buyStationLevel, buyUpgrade, hireChef, hireWaiter, prestige, tapStation } from './actions'
-import { STATION_BY_ID, STATIONS, STEP_SEC, UPGRADES, WAITER_COST } from './data'
+import { STATION_BY_ID, STATIONS, STEP_SEC, UPGRADE_IDS, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
-import { globalMultiplier, levelCost, profitPerDish, spawnIntervalSec, upgradeCost } from './economy'
+import { globalMultiplier, levelCost, maxTier, profitPerDish, spawnIntervalSec, tierValue, upgradeCost } from './economy'
 import { canPrestige, nextLeaseCost } from './offline'
 import { createInitialState } from './state'
 import { tick } from './tick'
@@ -44,14 +44,17 @@ function options(s: GameState, incomePerSec: number): Option[] {
     }
   }
   if (!s.hasWaiter) opts.push({ cost: D(WAITER_COST), gain: income * 0.5, buy: hireWaiter })
-  const p = s.upgrades.promo
+  // Fractional income gain of each decor item's next tier.
+  const step = (id: UpgradeId) => tierValue(id, s.upgrades[id] + 1) - tierValue(id, s.upgrades[id])
   const upgradeGain: Record<UpgradeId, number> = {
-    seats: 0.1,
-    promo: 0.25 / (1 + 0.25 * p),
-    tips: 0.1 / (1 + 0.1 * s.upgrades.tips),
+    seats: 0.1 * step('seats'),
+    promo: step('promo') / tierValue('promo', s.upgrades.promo),
+    tips: step('tips') / tierValue('tips', s.upgrades.tips),
+    // Fewer walk-outs; small, since an active player rarely lets the queue time out.
+    shade: 0.002 * step('shade'),
   }
-  for (const id of Object.keys(UPGRADES) as UpgradeId[]) {
-    if (s.upgrades[id] >= UPGRADES[id].maxLevel) continue
+  for (const id of UPGRADE_IDS) {
+    if (s.upgrades[id] >= maxTier(id)) continue
     opts.push({ cost: upgradeCost(id, s.upgrades[id]), gain: income * upgradeGain[id], buy: (x) => buyUpgrade(x, id) })
   }
   return opts

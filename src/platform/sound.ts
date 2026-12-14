@@ -1,0 +1,149 @@
+import type { Cue } from '../app/feedback'
+
+/**
+ * Chiptune sound effects synthesised with WebAudio: no audio files to ship or license,
+ * and the square/triangle voices match the pixel art.
+ */
+
+export const SOUND_KEY = 'sfi.sound'
+
+/** One voice in a cue: a pitched tone, or a burst of noise (sizzle). */
+export interface Note {
+  /** Seconds after the cue starts. */
+  at: number
+  dur: number
+  /** Hz; null plays filtered noise instead. */
+  freq: number | null
+  /** Hz to glide to by the end of the note. */
+  to?: number
+  wave?: OscillatorType
+  /** 0..1 before the master volume. */
+  gain: number
+}
+
+const C5 = 523.25
+const E5 = 659.25
+const G5 = 783.99
+const B5 = 987.77
+const C6 = 1046.5
+const E6 = 1318.51
+const G6 = 1567.98
+
+/** What each cue sounds like. Short and bright, so a busy shop doesn't turn into noise. */
+export const SCORE: Record<Cue, readonly Note[]> = {
+  tap: [{ at: 0, dur: 0.04, freq: 880, to: 660, wave: 'square', gain: 0.25 }],
+  cookStart: [
+    { at: 0, dur: 0.16, freq: null, gain: 0.35 },
+    { at: 0, dur: 0.06, freq: 220, to: 160, wave: 'triangle', gain: 0.4 },
+  ],
+  dishReady: [
+    { at: 0, dur: 0.07, freq: E6, wave: 'triangle', gain: 0.4 },
+    { at: 0.07, dur: 0.12, freq: G6, wave: 'triangle', gain: 0.35 },
+  ],
+  serve: [
+    { at: 0, dur: 0.05, freq: B5, wave: 'square', gain: 0.28 },
+    { at: 0.05, dur: 0.16, freq: E6, wave: 'square', gain: 0.28 },
+  ],
+  buy: [
+    { at: 0, dur: 0.06, freq: C5, wave: 'triangle', gain: 0.45 },
+    { at: 0.06, dur: 0.06, freq: E5, wave: 'triangle', gain: 0.45 },
+    { at: 0.12, dur: 0.12, freq: G5, wave: 'triangle', gain: 0.45 },
+  ],
+  unlock: [
+    { at: 0, dur: 0.07, freq: C5, wave: 'square', gain: 0.22 },
+    { at: 0.07, dur: 0.07, freq: E5, wave: 'square', gain: 0.22 },
+    { at: 0.14, dur: 0.07, freq: G5, wave: 'square', gain: 0.22 },
+    { at: 0.21, dur: 0.22, freq: C6, wave: 'square', gain: 0.22 },
+  ],
+  prestige: [
+    { at: 0, dur: 0.1, freq: G5, wave: 'square', gain: 0.22 },
+    { at: 0.1, dur: 0.1, freq: G5, wave: 'square', gain: 0.22 },
+    { at: 0.2, dur: 0.1, freq: G5, wave: 'square', gain: 0.22 },
+    { at: 0.3, dur: 0.3, freq: C6, wave: 'square', gain: 0.22 },
+    { at: 0.3, dur: 0.3, freq: E6, wave: 'triangle', gain: 0.3 },
+  ],
+}
+
+/** Overall loudness; effects sit under whatever the player is listening to. */
+const MASTER = 0.35
+/** Attack and release (s), so notes don't click. */
+const ATTACK = 0.005
+const RELEASE = 0.03
+
+let enabled = true
+let ctx: AudioContext | null = null
+let master: GainNode | null = null
+let noise: AudioBuffer | null = null
+
+export function setSoundEnabled(on: boolean): void {
+  enabled = on
+}
+
+export function soundEnabled(): boolean {
+  return enabled
+}
+
+/** Stored setting; on unless the player turned it off. */
+export const parseSound = (raw: string | null): boolean => raw !== 'off'
+
+/**
+ * Browsers (iOS above all) only start audio from a user gesture: call this from the
+ * first tap. Later calls resume a context the OS suspended.
+ */
+export function unlockAudio(): void {
+  if (!ctx) {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+    if (!AC) return
+    ctx = new AC()
+    master = ctx.createGain()
+    master.gain.value = MASTER
+    master.connect(ctx.destination)
+    noise = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.5), ctx.sampleRate)
+    const data = noise.getChannelData(0)
+    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
+  }
+  if (ctx.state === 'suspended') void ctx.resume()
+}
+
+/** Pauses audio while the app is hidden, to save battery. */
+export function suspendAudio(): void {
+  if (ctx?.state === 'running') void ctx.suspend()
+}
+
+export function soundSink(cue: Cue): void {
+  if (!enabled || !ctx || !master || ctx.state !== 'running') return
+  const t0 = ctx.currentTime + 0.005
+  for (const n of SCORE[cue]) play(ctx, master, n, t0)
+}
+
+function play(ac: AudioContext, out: AudioNode, n: Note, t0: number): void {
+  const start = t0 + n.at
+  const end = start + n.dur
+  const env = ac.createGain()
+  env.gain.setValueAtTime(0, start)
+  env.gain.linearRampToValueAtTime(n.gain, start + ATTACK)
+  env.gain.setValueAtTime(n.gain, Math.max(start + ATTACK, end - RELEASE))
+  env.gain.linearRampToValueAtTime(0, end)
+  env.connect(out)
+
+  let src: AudioScheduledSourceNode
+  if (n.freq === null) {
+    const b = ac.createBufferSource()
+    b.buffer = noise
+    const hp = ac.createBiquadFilter()
+    hp.type = 'highpass'
+    hp.frequency.value = 2500
+    b.connect(hp).connect(env)
+    src = b
+  } else {
+    const o = ac.createOscillator()
+    o.type = n.wave ?? 'square'
+    o.frequency.setValueAtTime(n.freq, start)
+    if (n.to) o.frequency.exponentialRampToValueAtTime(n.to, end)
+    o.connect(env)
+    src = o
+  }
+  src.start(start)
+  src.stop(end + 0.01)
+  src.onended = () => env.disconnect()
+}

@@ -32,6 +32,8 @@ export const SLOT = { x0: 7, w: 18, gap: 2, trayY: 55, hitTop: 40, hitBottom: 76
 export const TOP_HUD = 96
 export const BOTTOM_HUD = 100
 const ROW_GAP = 34
+/** Strip of road in front of the cart kept for shop decor; the queue starts below it. */
+export const FRONT_STRIP = 20
 const QUEUE_COLS = 5
 
 export function frame(viewW: number, viewH: number, dpr = 1): Frame {
@@ -72,14 +74,15 @@ export function queueSlotArt(i: number, f: Frame): { x: number; y: number } {
   const row = Math.floor(i / QUEUE_COLS)
   const k = i % QUEUE_COLS
   const col = row % 2 === 0 ? k : QUEUE_COLS - 1 - k
-  const top = f.cartY + CART_H
+  const top = f.cartY + CART_H + FRONT_STRIP
   const bottom = f.artH - BOTTOM_HUD / f.px
   const gap = Math.min(ROW_GAP, (bottom - top) / 2)
   const colW = Math.min(24, f.artW / (QUEUE_COLS + 0.5))
   const stagger = row === 0 ? -colW / 4 : colW / 4
   return {
     x: Math.round(f.artW / 2 + (col - 2) * colW + stagger),
-    y: Math.round(top + gap * (row + 1)),
+    // Floor, so the back row never pokes into the bottom HUD.
+    y: Math.floor(top + gap * (row + 1)),
   }
 }
 

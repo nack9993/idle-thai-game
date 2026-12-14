@@ -7,7 +7,10 @@ import {
   customerFrame,
   EMOTE_BUBBLE,
   EMOTES,
+  FIDGETS,
+  fidgetSec,
   frameCount,
+  HAIRS,
   MOODS,
   VENDOR_ANIMS,
   VENDOR_COUNTER_ROW,
@@ -41,11 +44,40 @@ describe('customer frames', () => {
           }
   })
 
-  it('side walk has 8 frames, the rest 4', () => {
+  it('walks and idle breathing have 8 frames in every view, wait has 4', () => {
     expect(frameCount('left', 'walk')).toBe(8)
     expect(frameCount('right', 'walk')).toBe(8)
-    expect(frameCount('front', 'walk')).toBe(4)
-    expect(frameCount('back', 'idle')).toBe(4)
+    expect(frameCount('front', 'walk')).toBe(8)
+    expect(frameCount('back', 'walk')).toBe(8)
+    expect(frameCount('back', 'idle')).toBe(8)
+    expect(frameCount('front', 'wait')).toBe(4)
+  })
+
+  it('idle breathes: the head drops a frame after the shoulders', () => {
+    const top = (frame: number, row: number) => customerFrame({ view: 'front', anim: 'idle', frame, mood: 'neutral' }).rows[row]
+    const firstInk = (frame: number) => customerFrame({ view: 'front', anim: 'idle', frame, mood: 'neutral' }).rows.findIndex((r) => r.includes('k'))
+    // Frame 2: shoulders down, head still up. Frame 4: both down, hair settled.
+    expect(firstInk(2)).toBe(firstInk(0))
+    expect(firstInk(4)).toBe(firstInk(0) + 1)
+    expect(top(4, 17)).not.toBe(top(0, 17))
+  })
+
+  it('hair trails the head: the crown lags a row the frame the head drops', () => {
+    const crown = (hair: (typeof HAIRS)[number], frame: number) =>
+      customerFrame({ view: 'front', anim: 'idle', frame, mood: 'neutral', hair }).rows.findIndex((r) => r.includes('k'))
+    // Frame 3 the head has just dropped; the hair is still where it was.
+    expect(crown('bowl', 3)).toBe(crown('bowl', 2))
+    expect(crown('bowl', 4)).toBe(crown('bowl', 2) + 1)
+    // A cap is rigid and drops with the head.
+    expect(crown('cap', 3)).toBe(crown('cap', 4))
+  })
+
+  it('a scene blink shuts the eyes without changing the pose', () => {
+    const spec = { view: 'front', anim: 'idle', frame: 0, mood: 'neutral' } as const
+    const open = customerFrame(spec).rows
+    const shut = customerFrame({ ...spec, blink: true }).rows
+    expect(shut).not.toEqual(open)
+    expect(shut.slice(18)).toEqual(open.slice(18))
   })
 
   it('right view mirrors left view', () => {
@@ -69,6 +101,47 @@ describe('customer frames', () => {
   it('feet touch the bottom row when standing', () => {
     const s = customerFrame({ view: 'front', anim: 'idle', frame: 0, mood: 'neutral' })
     expect(s.rows[CHAR_H - 1]).toMatch(/k/)
+  })
+
+  it('every hairstyle draws valid frames in every view', () => {
+    for (const hair of HAIRS)
+      for (const view of VIEWS)
+        for (const anim of ANIMS)
+          for (let frame = 0; frame < frameCount(view, anim); frame++) valid(customerFrame({ view, anim, frame, mood: 'neutral', hair }))
+  })
+
+  it('hairstyles look different from the front, side and back', () => {
+    for (const view of ['front', 'left', 'back'] as const) {
+      const heads = HAIRS.map((hair) => customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', hair }).rows.slice(0, 18).join())
+      expect(new Set(heads).size).toBe(HAIRS.length)
+    }
+  })
+
+  it('leaving out the hairstyle draws the base bowl cut', () => {
+    const spec = { view: 'front', anim: 'idle', frame: 0, mood: 'happy' } as const
+    expect(customerFrame(spec).rows).toEqual(customerFrame({ ...spec, hair: 'bowl' }).rows)
+  })
+
+  it('front walk lifts each foot in turn, highest on the pass', () => {
+    const feet = (frame: number) => customerFrame({ view: 'front', anim: 'walk', frame, mood: 'neutral' }).rows[31]
+    // Planted feet reach the bottom row on both sides; a lifted foot leaves its side empty.
+    expect(feet(0)).toMatch(/k{4}\.+k{4}/)
+    expect(feet(2).slice(0, 12)).not.toMatch(/k/)
+    expect(feet(6).slice(12)).not.toMatch(/k/)
+  })
+
+  it('fidgets are short one-shots that start and end on the standing pose', () => {
+    // Every fidget's first frame is the same plain stand, so they cut in and out cleanly.
+    const stand = customerFrame({ view: 'back', anim: FIDGETS[0], frame: 0, mood: 'neutral' }).rows.join()
+    for (const f of FIDGETS) {
+      expect(fidgetSec(f)).toBeGreaterThan(0.8)
+      expect(fidgetSec(f)).toBeLessThan(2.5)
+      const n = frameCount('back', f)
+      const at = (frame: number) => customerFrame({ view: 'back', anim: f, frame, mood: 'neutral' }).rows.join()
+      expect(at(0)).toBe(stand)
+      expect(at(n - 1)).toBe(stand)
+      expect(new Set(Array.from({ length: n }, (_, i) => at(i))).size).toBeGreaterThanOrEqual(2)
+    }
   })
 
   it('outfits only swap palette keys', () => {

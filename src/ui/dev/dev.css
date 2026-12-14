@@ -1,0 +1,22 @@
+/* Dev tools: deliberately plain and off-palette so it never reads as part of the game. */
+.dev-toggle, .dev-panel {
+  position: fixed; left: 8px; bottom: 112px; z-index: 50;
+  font: 400 15px/1.1 var(--pixel); color: #e8f0ff;
+  background: #10141f; box-shadow: 0 0 0 2px #3a8dff;
+}
+.dev-toggle { padding: 4px 8px; letter-spacing: .1em; opacity: .75; border: 0; cursor: pointer; }
+.dev-toggle:hover { opacity: 1; }
+.dev-panel { width: min(300px, calc(100vw - 16px)); padding: 6px 8px 8px; display: grid; gap: 6px; }
+.dev-head { display: flex; align-items: center; gap: 8px; color: #3a8dff; letter-spacing: .1em; }
+.dev-clock { flex: 1; color: #e8f0ff; font: 600 13px/1 var(--thai); letter-spacing: 0; }
+.dev-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font: 600 12px/1.2 var(--thai); }
+.dev-label { width: 100%; color: #8a96b3; }
+.dev-row input[type='range'] { flex: 1; accent-color: #3a8dff; }
+.dev-panel button {
+  font: 600 12px/1 var(--thai); color: inherit; background: #1d2436; border: 1px solid #2f3a55;
+  padding: 5px 8px; cursor: pointer;
+}
+.dev-panel button:hover { background: #26304a; }
+.dev-panel button[aria-pressed='true'] { background: #3a8dff; border-color: #3a8dff; color: #fff; }
+.dev-panel button:focus-visible, .dev-toggle:focus-visible { outline: 2px solid #ffd447; outline-offset: 1px; }
+.dev-x { margin-left: auto; padding: 2px 7px !important; }

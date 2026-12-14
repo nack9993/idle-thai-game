@@ -1,7 +1,8 @@
-import { MANAGER_COST, STATION_BY_ID, UPGRADES, WAITER_COST } from './data'
+import { MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
-import { levelCost, upgradeCost } from './economy'
+import { levelCost, maxTier, upgradeCost } from './economy'
 import { canPrestige, prestigeStarsFor } from './offline'
+import { cleanShopName } from './shopName'
 import { createInitialState } from './state'
 import { serve, startCooking } from './tick'
 import type { GameEvent, GameState, StationId, UpgradeId } from './types'
@@ -46,7 +47,7 @@ export function hireManager(s: GameState): boolean {
 
 export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const lvl = s.upgrades[id]
-  if (lvl >= UPGRADES[id].maxLevel) return false
+  if (lvl >= maxTier(id)) return false
   if (!pay(s, upgradeCost(id, lvl))) return false
   s.upgrades[id] = lvl + 1
   return true
@@ -56,6 +57,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
 export function tapStation(s: GameState, id: StationId): GameEvent[] {
   if (s.stations[id].readyFor !== null) return serve(s, id)
   return startCooking(s, id)
+}
+
+export function renameShop(s: GameState, name: string): void {
+  s.shopName = cleanShopName(name)
 }
 
 /**
@@ -70,6 +75,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     locationIndex: s.locationIndex + 1,
     nextCustomerId: s.nextCustomerId,
     worldTimeSec: s.worldTimeSec,
+    shopName: s.shopName,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
   return true

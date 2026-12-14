@@ -73,3 +73,39 @@ describe('GameController.load', () => {
     expect(offline.earned.gt(0)).toBe(true)
   })
 })
+
+describe('GameController new game flag and reset', () => {
+  it('reports isNew only when there is no usable save', async () => {
+    const { make } = setup()
+    const a = make()
+    expect((await a.load()).isNew).toBe(true)
+    await a.save()
+    expect((await make().load()).isNew).toBe(false)
+  })
+
+  it('reports isNew for a corrupt save', async () => {
+    const { make, store } = setup()
+    await store.set(SAVE_KEY, 'garbage')
+    expect((await make().load()).isNew).toBe(true)
+  })
+
+  it('reset wipes progress and saves the fresh state', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    c.dispatch((s) => {
+      s.stars = 40
+      s.locationIndex = 2
+      s.hasManager = true
+    })
+    await c.save()
+    await c.reset()
+    expect(c.state.stars).toBe(0)
+    expect(c.state.locationIndex).toBe(0)
+    expect(c.state.hasManager).toBe(false)
+    expect(c.state.cash.eq(make().state.cash)).toBe(true)
+    const saved = deserialize((await store.get(SAVE_KEY))!)
+    expect(saved?.stars).toBe(0)
+    expect(saved?.locationIndex).toBe(0)
+  })
+})
