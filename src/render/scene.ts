@@ -45,6 +45,7 @@ import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
 import type { GameEvent, GameState, StationId, UpgradeId } from '../core/types'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
+import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
 import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
@@ -109,6 +110,10 @@ const CHEER_SEC = 1.4
 const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
+/** Sparks: a burst from the tray when cooking starts, and a twinkle where a served dish lands. */
+const SPARK_LIFE = 0.4
+const SPARK_GRAVITY = 140
+const SPARK_COLORS = [C.gold, 0xff8a3d, C.cream] as const
 const STEAM_LIFE = 0.8
 /** Wok smoke: a puff this often while the vendor cooks, each living this long. */
 const SMOKE_EVERY = 0.14
@@ -265,6 +270,23 @@ interface Puff extends Particle {
   y: number
 }
 
+interface Spark {
+  g: Graphics
+  age: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+}
+
+/** A served dish in the air, homing on the customer even as they step away. */
+interface Flight {
+  g: Graphics
+  from: Point
+  to: CustomerView
+  age: number
+}
+
 interface Floater {
   text: CashText
   age: number
@@ -354,6 +376,9 @@ export class ShopScene {
   private readonly puffs: Puff[] = []
   private smokeClock = 0
   private readonly floaters: Floater[] = []
+  private readonly sparks: Spark[] = []
+  private readonly flights: Flight[] = []
+  private readonly squishes = new Map<StationId, number>()
   private readonly pops = new Map<StationId, number>()
   private readonly cooking = new Set<StationId>()
   private f: Frame
@@ -518,7 +543,10 @@ export class ShopScene {
       contains: (x: number, y: number) =>
         x >= 0 && x < SLOT.w && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
     }
-    root.on('pointertap', () => this.onStationTap(id))
+    root.on('pointertap', () => {
+      if (this.levels.get(id)) this.squishes.set(id, 0)
+      this.onStationTap(id)
+    })
     const tray = new Graphics()
     tray.rect(0, 0, SLOT.w, 14).fill(INK).rect(1, 1, SLOT.w - 2, 12).fill(C.trayIn)
     tray.rect(1, 1, SLOT.w - 2, 1).fill({ color: INK, alpha: 0.4 })
@@ -948,8 +976,10 @@ export class ShopScene {
         this.excitedSec = EXCITED_SEC
       }
       if (e.type === 'customerLeft') this.walkedOut.add(e.customerId)
+      if (e.type === 'cookStarted') this.burst(this.trayTop(e.stationId), 6, -40)
       if (e.type === 'served') {
         this.floatAmount(e.stationId, e.amount)
+        this.throwDish(e.stationId, e.customerId)
         if (this.hasWaiter) {
           // The auntie hands it over; the vendor keeps cooking.
           this.auntieGoal = this.work[STATIONS.findIndex((d) => d.id === e.stationId)].x
@@ -958,6 +988,40 @@ export class ShopScene {
         } else if (!this.work.find((w, i) => STATIONS[i].id === e.stationId)?.hasChef) this.serveSec = SERVE_SEC
       }
     }
+  }
+
+  /** World point at the top-left of a station's dish sprite. */
+  private trayTop(id: StationId): Point {
+    const i = STATIONS.findIndex((d) => d.id === id)
+    return { x: this.f.cartX + slotX(i) + 3, y: this.f.cartY + SLOT.trayY + 1 }
+  }
+
+  /** Where a customer catches their dish: just under the order bubble. */
+  private catchPoint(v: CustomerView): Point {
+    return { x: v.root.x - 6, y: v.root.y - 40 }
+  }
+
+  /** Pixel sparks thrown upward from a point, falling back under gravity. */
+  private burst(at: Point, count: number, lift: number): void {
+    for (let k = 0; k < count; k++) {
+      const r = hash(Math.floor(this.clock * 1000) * 31 + k)
+      const g = new Graphics().rect(0, 0, 1, 1).fill(SPARK_COLORS[r % SPARK_COLORS.length])
+      const x = at.x + 2 + ((r >>> 4) % 9)
+      g.position.set(x, at.y)
+      this.fx.addChild(g)
+      this.sparks.push({ g, age: 0, x, y: at.y, vx: ((r >>> 8) % 41) - 20, vy: lift - ((r >>> 16) % 20) })
+    }
+  }
+
+  /** Sends a copy of the dish from the tray to the customer who ordered it. */
+  private throwDish(id: StationId, customerId: number): void {
+    const to = this.customers.get(customerId)
+    if (!to) return
+    const g = new Graphics(this.dishContext(id))
+    const from = this.trayTop(id)
+    g.position.set(from.x, from.y)
+    this.fx.addChild(g)
+    this.flights.push({ g, from, to, age: 0 })
   }
 
   private floatAmount(id: StationId, amount: Decimal): void {
@@ -1102,6 +1166,48 @@ export class ShopScene {
       v.root.scale.set(1 + 0.15 * Math.sin(Math.min(1, next / 0.25) * Math.PI))
       if (next >= 0.25) this.pops.delete(id)
       else this.pops.set(id, next)
+    }
+
+    // A tap press wins over the ready pop on the same frame.
+    for (const [id, age] of this.squishes) {
+      const next = age + dtSec
+      const sc = squash(next)
+      this.stations.get(id)!.root.scale.set(sc.x, sc.y)
+      if (next >= SQUASH_SEC) this.squishes.delete(id)
+      else this.squishes.set(id, next)
+    }
+
+    for (let i = this.flights.length - 1; i >= 0; i--) {
+      const fl = this.flights[i]
+      fl.age += dtSec
+      // The customer can be cleared mid-flight (e.g. moving the shop); drop the dish with them.
+      if (fl.to.root.destroyed) {
+        fl.g.destroy()
+        this.flights.splice(i, 1)
+        continue
+      }
+      const to = this.catchPoint(fl.to)
+      const p = arcPoint(fl.from, to, fl.age / FLIGHT_SEC)
+      fl.g.position.set(Math.round(p.x), Math.round(p.y))
+      if (fl.age >= FLIGHT_SEC) {
+        fl.g.destroy()
+        this.flights.splice(i, 1)
+        this.burst(to, 4, -30)
+      }
+    }
+
+    for (let i = this.sparks.length - 1; i >= 0; i--) {
+      const sp = this.sparks[i]
+      sp.age += dtSec
+      sp.vy += SPARK_GRAVITY * dtSec
+      sp.x += sp.vx * dtSec
+      sp.y += sp.vy * dtSec
+      sp.g.position.set(Math.round(sp.x), Math.round(sp.y))
+      sp.g.alpha = 1 - sp.age / SPARK_LIFE
+      if (sp.age >= SPARK_LIFE) {
+        sp.g.destroy()
+        this.sparks.splice(i, 1)
+      }
     }
   }
 }
