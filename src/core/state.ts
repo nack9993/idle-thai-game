@@ -26,5 +26,6 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     spawnTimerSec: 0,
     worldTimeSec: 0,
     lastSavedAt: nowMs,
+    shopName: '',
   }
 }

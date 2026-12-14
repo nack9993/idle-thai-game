@@ -1,4 +1,4 @@
-import { COIN, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
+import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
@@ -15,7 +15,8 @@ import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
-import { controller, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { ShopNameModal } from './ShopNameModal'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -127,6 +128,7 @@ export function Hud() {
     <>
       {!home && <HudBody />}
       <Home />
+      <ShopNameModal />
     </>
   )
 }
@@ -155,9 +157,14 @@ function HudBody() {
             <span class="soi-th">{loc.nameTh}</span>
             <span class="soi-en">{loc.nameEn}</span>
           </div>
-          <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
-            <PixelIcon sprite={STAR} scale={2} />
-            {s.stars}
+          <div class="soi-row">
+            <button class="home-btn" aria-label={t('home')} onClick={goHome}>
+              <PixelIcon sprite={HOME} scale={2} />
+            </button>
+            <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
+              <PixelIcon sprite={STAR} scale={2} />
+              {s.stars}
+            </div>
           </div>
           <DayBadge />
         </div>

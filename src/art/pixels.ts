@@ -552,6 +552,22 @@ export const ICON = {
   ]),
 } as const
 
+/** Back to the title screen: a little house. */
+export const HOME = sprite([
+  '.....kk.....',
+  '....krrk....',
+  '...krrrrk...',
+  '..krrrrrrk..',
+  '.krrrrrrrrk.',
+  'kkkkkkkkkkkk',
+  '.kwwwwwwwwk.',
+  '.kwwkkkwwwk.',
+  '.kwwkTkwnnk.',
+  '.kwwkTkwnnk.',
+  '.kwwkTkwwwk.',
+  '.kkkkkkkkkk.',
+])
+
 /** Tutorial hand, pointing down at what to tap. */
 export const HAND = sprite([
   '.kkkkkkk.',

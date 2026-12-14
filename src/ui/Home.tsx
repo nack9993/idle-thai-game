@@ -4,13 +4,15 @@ import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { feedback } from '../app/feedback'
 import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
+import { setSoundEnabled, SOUND_KEY, soundEnabled } from '../platform/sound'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { restartTutorial } from './Tutorial'
-import { bump, controller, homeOpen, isNewGame, pendingOffline, startPlaying, version } from './store'
+import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, version } from './store'
+import { shopNameOrDefault } from '../core/shopName'
 
 /** Must cover the longest `.home.leaving` animation in hud.css. */
 const HOME_EXIT_MS = 440
@@ -49,6 +51,13 @@ function setHaptics(on: boolean) {
   bump()
 }
 
+function setSound(on: boolean) {
+  setSoundEnabled(on)
+  void localStorageStore.set(SOUND_KEY, on ? 'on' : 'off')
+  if (on) feedback.emit('tap')
+  bump()
+}
+
 /** The shop's name sign, hung on chains and ringed with chasing market bulbs. */
 function Sign() {
   return (
@@ -79,7 +88,12 @@ function Receipt() {
     <div class="home-receipt">
       <div class="home-receipt-paper">
         <div class="home-receipt-head">
-          <span>{t('savedGame')}</span>
+          <span class="home-receipt-name">
+            {shopNameOrDefault(s.shopName)}
+            <button class="home-rename" onClick={() => (nameDialog.value = 'rename')}>
+              {t('rename')}
+            </button>
+          </span>
           <span class="home-receipt-day">
             <PixelIcon sprite={night ? MOON : SUN} scale={2} />
             {t('day')} {dayNumber(s.worldTimeSec)}
@@ -152,6 +166,7 @@ export function Home() {
   const fresh = isNewGame.value
   const lang = getLang()
   const haptics = hapticsEnabled()
+  const sound = soundEnabled()
   return (
     <div class={`home${leaving ? ' leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="home-title">
       <Sign />
@@ -159,7 +174,7 @@ export function Home() {
       <div class="home-bottom">
         {!fresh && <Receipt />}
 
-        <button class="btn go home-play" onClick={startPlaying} disabled={leaving}>
+        <button class="btn go home-play" onClick={fresh ? () => (nameDialog.value = 'start') : startPlaying} disabled={leaving}>
           <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
         </button>
 
@@ -172,6 +187,9 @@ export function Home() {
             ))}
           </div>
           <div class="home-lang">
+            <button class={sound ? 'on' : undefined} aria-pressed={sound} onClick={() => setSound(!sound)}>
+              {t('sound')}
+            </button>
             <button class={haptics ? 'on' : undefined} aria-pressed={haptics} onClick={() => setHaptics(!haptics)}>
               {t('haptics')}
             </button>

@@ -1,4 +1,5 @@
 import { STATIONS, UPGRADE_IDS } from './data'
+import { cleanShopName } from './shopName'
 import { maxTier } from './economy'
 import { D } from './decimal'
 import type { GameState } from './types'
@@ -63,6 +64,8 @@ export function deserialize(raw: string): GameState | null {
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null
+    // Saves from before shop names have none; a bad one falls back to the default.
+    d.shopName = typeof d.shopName === 'string' ? cleanShopName(d.shopName) : ''
     const decimals = Object.fromEntries(DECIMAL_FIELDS.map((k) => [k, D(d[k] as string)]))
     if (Object.values(decimals).some((x) => !Number.isFinite(x.mantissa) || !Number.isFinite(x.exponent))) return null
     return { ...(d as unknown as GameState), ...decimals }

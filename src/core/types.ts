@@ -86,6 +86,8 @@ export interface GameState {
   worldTimeSec: number
   /** epoch ms */
   lastSavedAt: number
+  /** The player's name for the shop, shown on the roof sign; '' means the default. */
+  shopName: string
 }
 
 export type GameEvent =

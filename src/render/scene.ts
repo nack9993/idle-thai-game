@@ -45,6 +45,7 @@ import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
 import type { GameEvent, GameState, StationId, UpgradeId } from '../core/types'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
+import { DEFAULT_SHOP_NAME, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
@@ -110,6 +111,9 @@ const CHEER_SEC = 1.4
 const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
+/** The roof sign board in cart art px (matches roofSign), and the width its text may fill. */
+const SIGN_BOARD = { x: 20, w: 72, h: 11 } as const
+const SIGN_TEXT_W = 64
 /** Sparks: a burst from the tray when cooking starts, and a twinkle where a served dish lands. */
 const SPARK_LIFE = 0.4
 const SPARK_GRAVITY = 140
@@ -297,6 +301,7 @@ const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
 
 export class ShopScene {
   onStationTap: (id: StationId) => void = () => {}
+  onSignTap: () => void = () => {}
   private readonly world = new Container()
   private readonly bg = new Graphics()
   private readonly cart = new Container()
@@ -399,11 +404,18 @@ export class ShopScene {
     this.world.addChild(this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
-      text: 'อร่อยริมทาง',
+      text: DEFAULT_SHOP_NAME,
       style: { fontFamily: THAI_FONT, fontWeight: '700', fontSize: 16, fill: C.redDark },
     })
     this.sign.anchor.set(0.5)
     this.labels.addChild(this.sign)
+    // The roof sign board (see roofSign in themes/soi.ts) opens the rename dialog.
+    const signHit = new Container()
+    signHit.eventMode = 'static'
+    signHit.cursor = 'pointer'
+    signHit.hitArea = { contains: (x: number, y: number) => x >= SIGN_BOARD.x && x < SIGN_BOARD.x + SIGN_BOARD.w && y >= 0 && y < SIGN_BOARD.h }
+    signHit.on('pointertap', () => this.onSignTap())
+    this.cart.addChild(signHit)
     this.setupVendor()
     this.drawShop()
     for (const def of STATIONS) this.stations.set(def.id, this.makeStation(def.id))
@@ -422,6 +434,7 @@ export class ShopScene {
     this.bakeNight()
     this.sign.position.set((cartX + CART_W / 2) * px, (cartY + 5.5) * px)
     this.sign.style.fontSize = Math.round(6 * px)
+    this.fitSign()
     STATIONS.forEach((def, i) => {
       const v = this.stations.get(def.id)!
       const cx = cartX + slotX(i) + SLOT.w / 2
@@ -570,6 +583,11 @@ export class ShopScene {
 
   sync(s: GameState): void {
     this.locationIndex = s.locationIndex
+    const name = shopNameOrDefault(s.shopName)
+    if (name !== this.sign.text) {
+      this.sign.text = name
+      this.fitSign()
+    }
     const theme = themeFor(s.locationIndex)
     if (theme !== this.theme) {
       this.theme = theme
@@ -988,6 +1006,13 @@ export class ShopScene {
         } else if (!this.work.find((w, i) => STATIONS[i].id === e.stationId)?.hasChef) this.serveSec = SERVE_SEC
       }
     }
+  }
+
+  /** Shrinks a long shop name until it fits the board, never past its normal size. */
+  private fitSign(): void {
+    this.sign.scale.set(1)
+    const room = SIGN_TEXT_W * this.f.px
+    if (this.sign.width > room) this.sign.scale.set(room / this.sign.width)
   }
 
   /** A cart slot's tray in CSS pixels, for UI that points at it. */

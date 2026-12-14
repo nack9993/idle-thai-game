@@ -100,6 +100,13 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .soi-th { font: 700 17px/1.25 var(--thai); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 2px 0 var(--brick-lo); }
 .soi-en { font: 400 13px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
 .soi-stars { display: flex; align-items: center; gap: 4px; margin-right: 8px; background: var(--gold); box-shadow: var(--edge), inset 0 -3px 0 0 var(--gold-lo); padding: 1px 8px 3px 5px; font: 400 18px/1.1 var(--pixel); }
+.soi-row { display: flex; align-items: center; gap: 8px; }
+/* Back to the title screen: a small peach key beside the stars. */
+.home-btn {
+  display: grid; place-items: center; width: 34px; height: 30px; margin-left: 4px;
+  background: var(--peach); box-shadow: var(--edge), inset 0 -3px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi);
+}
+.home-btn:active { translate: 0 2px; box-shadow: var(--edge), inset 0 -1px 0 0 var(--peach-lo); }
 .soi-day { display: flex; align-items: center; gap: 5px; margin-right: 8px; background: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 var(--peach-lo); padding: 1px 8px 3px 5px; font: 700 13px/1.2 var(--thai); transition: background-color .6s, color .6s; }
 .soi-day.night { background: #2b3266; color: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 #1a1f45; }
 .soi-clock { font: 400 16px/1 var(--pixel); opacity: .8; }
@@ -487,6 +494,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
     linear-gradient(-135deg, var(--paper) 50%, transparent 50%) 0 0 / 12px 6px repeat-x;
 }
 .home-receipt-head { display: flex; justify-content: space-between; align-items: center; font: 700 12px/1 var(--thai); color: rgb(42 23 18 / .6); }
+.home-receipt-name { display: flex; align-items: baseline; gap: 8px; min-width: 0; color: var(--ink); font-size: 13px; }
+.home-rename { font: 700 11px/1 var(--thai); color: rgb(42 23 18 / .6); text-decoration: underline; text-underline-offset: 3px; padding: 4px 0; }
 .home-receipt-day { display: flex; align-items: center; gap: 5px; }
 .home-receipt-loc { margin-top: 8px; font: 700 20px/1.15 var(--thai); }
 .home-receipt-alt { font: 400 15px/1 var(--pixel); letter-spacing: .08em; text-transform: uppercase; color: rgb(42 23 18 / .55); }
@@ -540,3 +549,15 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .map-backdrop.leaving .map-sheet { animation: none; }
   .slot-btn, .btn { transition: none; }
 }
+
+/* ---------- Shop name dialog ---------- */
+/* Above Home, so a new game can be named before the first sale. */
+.name-backdrop { z-index: 11; }
+.name-input {
+  display: block; width: 100%; margin: 4px 0 14px; padding: 10px 12px;
+  font: 700 18px/1.2 var(--thai); color: var(--ink); text-align: center;
+  background: #fffaf0; border: 0; border-radius: 0; box-shadow: var(--edge), inset 0 3px 0 0 rgb(0 0 0 / .12);
+  pointer-events: auto; user-select: text; -webkit-user-select: text;
+}
+.name-input::placeholder { color: rgb(42 23 18 / .35); }
+.name-input:focus { outline: 3px solid var(--gold); outline-offset: 3px; }

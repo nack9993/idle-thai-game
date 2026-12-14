@@ -5,6 +5,7 @@ import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
 import { tapStation } from './core/actions'
 import { applyOffline } from './core/offline'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
+import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
 import { localStorageStore } from './platform/storage'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
@@ -14,7 +15,7 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, setController, setStationRect, tutorialStep, unlockPrompt } from './ui/store'
+import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { parseProgress } from './app/tutorial'
 
@@ -26,6 +27,10 @@ async function boot() {
   document.documentElement.lang = lang
   setHapticsEnabled(parseHaptics(await localStorageStore.get(HAPTICS_KEY)))
   feedback.add(hapticSink)
+  setSoundEnabled(parseSound(await localStorageStore.get(SOUND_KEY)))
+  feedback.add(soundSink)
+  // Audio may only start from a gesture; every tap also wakes a context iOS suspended.
+  window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
@@ -54,6 +59,9 @@ async function boot() {
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
   setStationRect((id) => scene.stationScreenRect(id))
+  scene.onSignTap = () => {
+    if (!homeOpen.value) nameDialog.value = 'rename'
+  }
   scene.onStationTap = (id) => {
     if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {
@@ -85,9 +93,11 @@ async function boot() {
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      suspendAudio()
       void controller.save()
       return
     }
+    unlockAudio()
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
     creditOffline(r.earned)

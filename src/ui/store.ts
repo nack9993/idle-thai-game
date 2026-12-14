@@ -31,6 +31,9 @@ export function setStationRect(fn: (id: StationId) => DOMRect | null): void {
   stationRect = fn
 }
 
+/** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
+export const nameDialog = signal<'start' | 'rename' | null>(null)
+
 /** Offline earnings held back until the player leaves Home. */
 export const pendingOffline = signal<Decimal | null>(null)
 
@@ -39,6 +42,17 @@ export function creditOffline(earned: Decimal): void {
   if (!earned.gt(0)) return
   if (homeOpen.value) pendingOffline.value = pendingOffline.value ? pendingOffline.value.add(earned) : earned
   else offlineReward.value = offlineReward.value ? offlineReward.value.add(earned) : earned
+}
+
+/** Back to the title screen from the game: closes any open panel and saves first. */
+export function goHome(): void {
+  openTab.value = null
+  unlockPrompt.value = null
+  mapOpen.value = false
+  // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
+  isNewGame.value = false
+  void controller().save()
+  homeOpen.value = true
 }
 
 /** Leaves Home for the game, then shows any held offline earnings. */

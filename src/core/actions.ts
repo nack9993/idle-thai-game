@@ -2,6 +2,7 @@ import { MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
 import { canPrestige, prestigeStarsFor } from './offline'
+import { cleanShopName } from './shopName'
 import { createInitialState } from './state'
 import { serve, startCooking } from './tick'
 import type { GameEvent, GameState, StationId, UpgradeId } from './types'
@@ -58,6 +59,10 @@ export function tapStation(s: GameState, id: StationId): GameEvent[] {
   return startCooking(s, id)
 }
 
+export function renameShop(s: GameState, name: string): void {
+  s.shopName = cleanShopName(name)
+}
+
 /**
  * Pays the next location's lease and moves there: keeps stars, lifetime earnings
  * and RNG seed; resets the run (cash left after the lease goes with it).
@@ -70,6 +75,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     locationIndex: s.locationIndex + 1,
     nextCustomerId: s.nextCustomerId,
     worldTimeSec: s.worldTimeSec,
+    shopName: s.shopName,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
   return true

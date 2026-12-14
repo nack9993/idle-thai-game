@@ -77,6 +77,12 @@ export const th = {
   tutMove: 'ย้ายทำเลได้แล้ว! ไปดูแผนที่',
   tutSkip: 'ข้าม',
   haptics: 'สั่น',
+  sound: 'เสียง',
+  home: 'หน้าแรก',
+  nameTitle: 'ตั้งชื่อร้าน',
+  nameBody: 'ชื่อนี้จะขึ้นบนป้ายร้าน เปลี่ยนได้ทีหลังโดยแตะที่ป้าย',
+  nameSave: 'บันทึก',
+  rename: 'เปลี่ยนชื่อ',
   savedGame: 'ร้านของคุณ',
 } as const
 
@@ -161,6 +167,12 @@ export const en: Record<I18nKey, string> = {
   tutMove: 'You can move! Check the map',
   tutSkip: 'Skip',
   haptics: 'Haptics',
+  sound: 'Sound',
+  home: 'Home',
+  nameTitle: 'Name your shop',
+  nameBody: 'It goes on the shop sign. Tap the sign any time to change it.',
+  nameSave: 'Save',
+  rename: 'Rename',
   savedGame: 'Your shop',
 }
 
