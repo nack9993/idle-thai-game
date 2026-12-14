@@ -3,6 +3,7 @@ import { feedback } from '../app/feedback'
 import { advance, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
 import { HAND } from '../art/pixels'
 import { dishFor } from '../core/data'
+import { uiZoom } from '../render/layout'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { getLang, type I18nKey, t } from './i18n'
@@ -101,10 +102,12 @@ export function Tutorial() {
       if (el && b) {
         el.style.visibility = r ? 'visible' : 'hidden'
         if (r) {
-          const x = Math.round(r.left + r.width / 2)
-          el.style.transform = `translate(${x}px, ${Math.round(r.top + 6)}px)`
+          // Target rects are in screen pixels; the HUD is scaled by its zoom, so convert into its own.
+          const z = uiZoom(innerWidth, innerHeight)
+          const x = Math.round((r.left + r.width / 2) / z)
+          el.style.transform = `translate(${x}px, ${Math.round(r.top / z + 6)}px)`
           const w = b.offsetWidth
-          const left = Math.min(Math.max(EDGE - x, -w / 2), innerWidth - EDGE - x - w)
+          const left = Math.min(Math.max(EDGE - x, -w / 2), innerWidth / z - EDGE - x - w)
           b.style.left = `${Math.round(left)}px`
         }
       }

@@ -36,7 +36,16 @@
 html, body { margin: 0; height: 100%; overflow: hidden; background: #9d968f; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
 #game { position: fixed; inset: 0; }
 #game canvas { image-rendering: pixelated; }
-#hud { position: fixed; inset: 0; pointer-events: none; color: var(--ink); }
+/* On phones the whole HUD is drawn smaller (--ui-zoom, set from uiZoom in render/layout.ts):
+   laid out on a box 1/zoom the size of the screen, then scaled down to fill it.
+   Safe-area insets are divided back up so they still clear the notch after the scale. */
+#hud {
+  --safe-top: calc(env(safe-area-inset-top) / var(--ui-zoom, 1));
+  --safe-bottom: calc(env(safe-area-inset-bottom) / var(--ui-zoom, 1));
+  position: fixed; left: 0; top: 0; width: calc(100% / var(--ui-zoom, 1)); height: calc(100% / var(--ui-zoom, 1));
+  scale: var(--ui-zoom, 1); transform-origin: 0 0;
+  pointer-events: none; color: var(--ink);
+}
 #hud button, #hud .panel, #hud .modal-backdrop { pointer-events: auto; }
 /* Closing popups stay on screen for their exit animation but take no input. */
 #hud .leaving, #hud .leaving * { pointer-events: none; }
@@ -47,7 +56,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 
 /* ---------- Top: meters and the location sign ---------- */
 .hud-top {
-  position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 12px);
+  position: absolute; left: 0; right: 0; top: calc(var(--safe-top) + 12px);
   max-width: 520px; margin: 0 auto; padding: 0 12px 0 16px;
   display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
 }
@@ -113,7 +122,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 
 /* ---------- Bottom: the hotbar ---------- */
 .hotbar {
-  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px);
+  position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 24px);
   max-width: 520px; margin: 0 auto; padding: 0 14px;
   display: grid; grid-template-columns: repeat(3, minmax(0, 64px)) minmax(0, 1fr); gap: 10px; align-items: end;
 }
@@ -154,7 +163,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 @keyframes rock { 50% { transform: translateY(-3px); } }
 
 .hint {
-  position: absolute; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 112px);
+  position: absolute; left: 50%; translate: -50% 0; bottom: calc(var(--safe-bottom) + 112px);
   background: var(--ink); color: var(--paper); font: 700 13px/1.35 var(--thai);
   padding: 6px 12px; box-shadow: var(--edge); text-align: center; width: max-content; max-width: calc(100% - 48px);
 }
@@ -193,7 +202,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 
 .sheet {
   position: absolute; left: 50%; translate: -50% 0; width: min(100% - 24px, 460px);
-  bottom: calc(env(safe-area-inset-bottom) + 112px); max-height: min(58vh, 480px);
+  bottom: calc(var(--safe-bottom) + 112px); max-height: min(58vh, 480px);
   transform-origin: var(--ox) 100%;
   animation: sheet-pop 380ms var(--ease-pop) both, fade-in 160ms var(--ease-out) both;
 }
@@ -283,7 +292,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .modal .actions { display: flex; gap: 14px; justify-content: center; padding: 4px 0 6px; }
 
 /* ---------- Location map: a folded paper city map laid on the stall's wood table ---------- */
-.map-backdrop { padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px); }
+.map-backdrop { padding: calc(var(--safe-top) + 12px) 12px calc(var(--safe-bottom) + 12px); }
 .map-sheet {
   --map-paper: #f4e4c1; --map-block: #e7cfa0; --map-park: #cfd99a; --map-fold: rgb(122 84 50 / .22);
   --river: #4b9bd5; --river-hi: #9fd6f4; --bank: #b9cf86; --road: #fff7e6;
@@ -403,70 +412,37 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .home {
   position: absolute; inset: 0; pointer-events: auto; z-index: 10;
   display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 16px;
-  padding: calc(env(safe-area-inset-top) + 34px) 22px calc(env(safe-area-inset-bottom) + 26px);
-  /* Dusk wash, darkest top and bottom where the text sits, so the stall glows through the middle. */
+  padding: calc(var(--safe-top) + 34px) 22px calc(var(--safe-bottom) + 26px);
+  /* After hours: the street is blurred and dimmed to mood only, so nothing behind competes
+     with the logo or the receipt. A warm lamp pool behind the logo pulls the eye up first. */
   background:
-    radial-gradient(ellipse 70% 30% at 50% 45%, transparent, rgb(30 16 12 / .35)),
-    linear-gradient(rgb(30 16 12 / .8), rgb(30 16 12 / .45) 26%, transparent 40%, transparent 56%, rgb(30 16 12 / .6) 68%, rgb(30 16 12 / .92));
+    radial-gradient(ellipse 75% 30% at 50% 24%, rgb(255 176 84 / .16), transparent 70%),
+    linear-gradient(rgb(30 16 12 / .86), rgb(30 16 12 / .74) 40%, rgb(30 16 12 / .8) 62%, rgb(30 16 12 / .94));
+  -webkit-backdrop-filter: blur(6px) saturate(.55);
+  backdrop-filter: blur(6px) saturate(.55);
   color: var(--paper);
   animation: fade-in 300ms var(--ease-out) both;
 }
 .home.leaving { animation: fade-out 300ms var(--ease-in) 140ms both; }
 
-/* Sign: the drop lives on the hanger, the swing on the sign, so they never fight over transform. */
-.home-hang { position: relative; animation: sign-drop 620ms var(--ease-pop) 80ms both; }
-.home-hang::before, .home-hang::after {
-  content: ''; position: absolute; bottom: calc(100% - 6px); width: 4px; height: 60vh;
-  background: repeating-linear-gradient(#b7bcc2 0 5px, #6d6a72 5px 7px, #2a1712 7px 9px);
-  box-shadow: 2px 0 0 0 var(--ink), -2px 0 0 0 var(--ink);
-}
-.home-hang::before { left: 18%; }
-.home-hang::after { right: 18%; }
+/* Logo: the drop lives on the hanger, the sway on the image, so they never fight over transform. */
+.home-hang { position: relative; display: flex; flex-direction: column; align-items: center; animation: sign-drop 620ms var(--ease-pop) 80ms both; }
 .home.leaving .home-hang { animation: sign-haul 380ms var(--ease-in) both; }
 @keyframes sign-drop { from { translate: 0 -130%; } }
 @keyframes sign-haul { to { translate: 0 -160%; } }
 
-.home-sign {
-  position: relative; transform-origin: 50% -40px;
-  display: flex; flex-direction: column; align-items: center; padding: 26px 30px 20px;
-  background: var(--well);
-  box-shadow: var(--edge), inset 0 0 0 12px var(--wood), inset 0 0 0 14px var(--wood-lo), inset 0 4px 0 14px rgb(0 0 0 / .3), 0 10px 0 0 rgb(30 16 12 / .45);
+.home-title { margin: 0; line-height: 0; }
+.home-logo {
+  display: block; width: min(92vw, 400px); height: auto; image-rendering: pixelated;
+  transform-origin: 50% 0;
   animation: sign-swing 1500ms ease-out 560ms both, sign-sway 5.5s ease-in-out 2060ms infinite;
+  user-select: none; -webkit-user-drag: none;
 }
-/* A damped swing as the chains catch, then a breeze. */
+/* A damped swing as it lands, then a breeze. */
 @keyframes sign-swing { 0% { rotate: 0deg; } 18% { rotate: 3.2deg; } 40% { rotate: -2deg; } 60% { rotate: 1deg; } 80% { rotate: -.4deg; } 100% { rotate: 0deg; } }
 @keyframes sign-sway { 50% { rotate: .6deg; } }
 
-/* Bulbs sit on the wood band; they flicker on together, then chase clockwise in three phases. */
-.home-bulbs { position: absolute; inset: 6px; animation: power-on 520ms steps(1) 700ms both; }
-.home-bulbs i {
-  position: absolute; width: 6px; height: 6px; translate: -50% -50%;
-  /* Lit until the chase starts, so the power-on flicker shows every bulb. */
-  background: var(--gold); box-shadow: 0 0 6px 2px rgb(255 207 63 / .6), inset 0 -2px 0 0 var(--gold-lo);
-  animation: chase 960ms steps(1) 1300ms infinite;
-}
-.home-bulbs i.p1 { animation-delay: 1620ms; }
-.home-bulbs i.p2 { animation-delay: 1940ms; }
-@keyframes power-on { 0% { opacity: 0; } 20% { opacity: 1; } 35% { opacity: .2; } 55% { opacity: 1; } 70% { opacity: .5; } 85% { opacity: 1; } }
-@keyframes chase {
-  0% { background: var(--gold); box-shadow: 0 0 6px 2px rgb(255 207 63 / .7), inset 0 -2px 0 0 var(--gold-lo); }
-  33.4% { background: #b86f2a; box-shadow: inset 0 -2px 0 0 #7a4a22; }
-}
-
-.home-title {
-  margin: 0; display: flex; flex-direction: column; align-items: center;
-  font: 400 60px/.82 var(--pixel); letter-spacing: .02em; text-transform: uppercase; color: var(--gold); white-space: nowrap;
-  /* Pixel outline then a brick drop: painted lettering on the sign. */
-  text-shadow: 3px 0 0 var(--ink), -3px 0 0 var(--ink), 0 3px 0 var(--ink), 0 -3px 0 var(--ink),
-    3px 3px 0 var(--ink), -3px 3px 0 var(--ink), 3px -3px 0 var(--ink), -3px -3px 0 var(--ink),
-    0 7px 0 var(--brick-lo), 3px 7px 0 var(--brick-lo), -3px 7px 0 var(--brick-lo), 0 10px 0 var(--ink);
-}
-.home-title-idle {
-  margin-top: 12px; padding: 3px 14px 6px; font-size: 28px; letter-spacing: .4em; text-indent: .4em; color: var(--paper);
-  background: var(--brick); box-shadow: var(--edge), inset 0 -4px 0 0 var(--brick-lo), inset 0 3px 0 0 var(--brick-hi);
-  text-shadow: 0 3px 0 var(--brick-lo);
-}
-.home-tagline { margin: 12px 0 0; max-width: 240px; font: 600 13px/1.35 var(--thai); color: var(--peach-hi); text-align: center; text-wrap: balance; }
+.home-tagline { margin: -6px 0 0; max-width: 240px; font: 600 13px/1.35 var(--thai); color: var(--peach-hi); text-align: center; text-wrap: balance; }
 
 /* Controls rise in after the sign has landed. */
 .home-bottom { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 18px; }
@@ -516,7 +492,22 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 @keyframes glint { 0%, 70% { translate: -80px 0; } 100% { translate: 360px 0; } }
 .home-play-text { font: 700 25px/1 var(--thai); text-shadow: 0 3px 0 var(--brick-lo); }
 
-.home-foot { display: flex; align-items: center; justify-content: center; gap: 18px; flex-wrap: wrap; }
+/* Play is the one big call; settings sits under it as a quieter peach button of the same width. */
+.home-menu { width: min(100%, 300px); display: flex; flex-direction: column; gap: 12px; }
+.home-menu .btn { width: 100%; }
+.btn.home-settings { min-height: 48px; }
+.home-settings-text { font: 700 17px/1 var(--thai); }
+
+/* Settings: label left, choice right, a receipt's dashed rule before erasing the save. */
+.modal.settings { text-align: left; }
+.settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; font: 700 16px/1 var(--thai); }
+.settings-row + .settings-row { border-top: 2px solid rgb(42 23 18 / .1); }
+.settings-foot {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  margin-top: 8px; padding-top: 12px; border-top: 3px dashed rgb(42 23 18 / .25);
+}
+.settings-foot .btn { margin-left: auto; }
+.settings .home-reset { color: var(--brick-lo); opacity: 1; }
 .home-lang { display: flex; box-shadow: var(--edge); background: var(--well); }
 .home-lang button { min-width: 56px; min-height: 40px; padding: 0 12px 3px; font: 700 15px/1 var(--thai); color: var(--peach); }
 .home-lang button.on { background: var(--peach); color: var(--ink); box-shadow: inset 0 -4px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi); }
@@ -524,14 +515,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .home .modal-backdrop { z-index: 1; }
 .home .modal { color: var(--ink); }
 
-@media (max-width: 360px) {
-  .home-title { font-size: 50px; }
-  .home-sign { padding: 24px 24px 18px; }
-}
 @media (max-height: 660px) {
-  .home { gap: 10px; padding-top: calc(env(safe-area-inset-top) + 22px); }
-  .home-title { font-size: 48px; }
-  .home-title-idle { font-size: 24px; margin-top: 10px; }
+  .home { gap: 10px; padding-top: calc(var(--safe-top) + 22px); }
+  .home-logo { width: min(80vw, 320px); }
   .home-tagline { display: none; }
   .home-bottom { gap: 14px; }
 }
@@ -540,7 +526,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .slot-btn.ready > .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
   .modal-backdrop, .modal, .modal .big, .map-sheet, .map-card, .map-stamp,
   .lm.ready .lm-art, .map-truck.moving > .px-icon,
-  .home, .home-hang, .home-sign, .home-bulbs, .home-bulbs i, .home-bottom > *, .btn.home-play::after, .tut-hand { animation: none; }
+  .home, .home-hang, .home-logo, .home-bottom > *, .btn.home-play::after, .tut-hand { animation: none; }
   .btn.home-play::after { display: none; }
   .home.leaving { animation: fade-out 120ms linear both; }
   .home.leaving .home-hang, .home.leaving .home-bottom { animation: none; }

@@ -8,6 +8,7 @@ import { applyOffline } from './core/offline'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
 import { localStorageStore } from './platform/storage'
+import { uiZoom } from './render/layout'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
@@ -81,7 +82,12 @@ async function boot() {
     feedback.emitAll(cuesFromTap(events))
     bump()
   }
-  window.addEventListener('resize', () => scene.resize(app.screen.width, app.screen.height))
+  const fitHud = () => document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+  fitHud()
+  window.addEventListener('resize', () => {
+    fitHud()
+    scene.resize(app.screen.width, app.screen.height)
+  })
 
   // Dev tools only exist in `npm run dev`; the import is dropped from production builds.
   let devTick: ((dtSec: number) => void) | null = null

@@ -614,7 +614,7 @@ export class ShopScene {
     root.cursor = 'pointer'
     root.hitArea = {
       contains: (x: number, y: number) =>
-        x >= 0 && x < SLOT.w && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
+        x >= -SLOT.gap / 2 && x < SLOT.w + SLOT.gap / 2 && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
     }
     root.on('pointertap', () => {
       if (this.levels.get(id)) this.squishes.set(id, 0)
