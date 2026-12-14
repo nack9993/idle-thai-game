@@ -86,6 +86,8 @@ export const BASE_SEATS = 3
 /** Seconds a customer waits for their order to be started before walking out, before shade decor. */
 export const BASE_PATIENCE_SEC = 45
 export const BASE_SPAWN_SEC = 3
+/** Seconds a new customer takes to walk up to the cart; they can't order until they get there. */
+export const WALK_IN_SEC = 1.5
 export const MILESTONES = [25, 50, 100] as const
 export const BASE_OFFLINE_CAP_SEC = 7200
 export const STEP_SEC = 0.1

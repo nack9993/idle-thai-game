@@ -101,6 +101,15 @@ describe('save', () => {
     expect(deserialize(JSON.stringify(obj))!.queue).toEqual(back.queue)
   })
 
+  it('puts customers from a save before the walk-in at the cart', () => {
+    const obj = JSON.parse(serialize(midGame()))
+    expect(obj.data.queue.length).toBeGreaterThan(0)
+    for (const c of obj.data.queue) delete c.walkInSec
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const back = deserialize(JSON.stringify(obj))!
+    expect(back.queue.every((c) => c.walkInSec === 0)).toBe(true)
+  })
+
   it('rejects a queued customer without an id', () => {
     const obj = JSON.parse(serialize(midGame()))
     obj.data.queue = [{ stationId: 'moo-ping', waitedSec: 0 }]

@@ -74,6 +74,8 @@ export interface Customer {
   appearanceSeed: number
   /** Seconds spent waiting with no dish on the way; at patienceSec() they leave. */
   waitedSec: number
+  /** Seconds left walking up to the cart; their order can't be started until it reaches 0. */
+  walkInSec: number
 }
 
 export interface StationState {

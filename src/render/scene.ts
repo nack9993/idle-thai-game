@@ -267,6 +267,8 @@ interface CustomerView {
   path: { x: number; y: number }[]
   t: number
   dur: number
+  /** Art px per second for the walk now under way. */
+  speed: number
   facing: View
   animClock: number
   anim: Anim
@@ -719,7 +721,13 @@ export class ShopScene {
         const fromRight = hash(c.id) % 2 === 0
         const aisle = aisleY(this.f)
         view.root.position.set(fromRight ? this.f.artW + OFFSCREEN : -OFFSCREEN, aisle)
-        this.walk(view, [{ x: slot.x, y: aisle }, slot])
+        // Pace the walk so they reach their place just as the game lets them order.
+        const path = [{ x: slot.x, y: aisle }, slot]
+        // The short step up into line takes at least MIN_MOVE_SEC; the aisle leg gets the rest.
+        const stepUp = Math.max(MIN_MOVE_SEC, Math.abs(slot.y - aisle) / WALK_SPEED)
+        const aisleSec = Math.max(0.1, c.walkInSec - stepUp)
+        view.speed = c.walkInSec > 0 ? Math.max(WALK_SPEED, Math.abs(slot.x - view.root.x) / aisleSec) : WALK_SPEED
+        this.walk(view, path)
         this.customers.set(c.id, view)
       }
       view.feeling = queueFeeling(c.waitedSec, ready.has(c.id), c.archetype)
@@ -730,7 +738,10 @@ export class ShopScene {
       }
       this.drawPatience(view, c.waitedSec)
       const goal = view.path.at(-1) ?? view.to
-      if (goal.x !== slot.x || goal.y !== slot.y) this.walk(view, [slot])
+      if (goal.x !== slot.x || goal.y !== slot.y) {
+        if (c.walkInSec <= 0) view.speed = WALK_SPEED
+        this.walk(view, [slot])
+      }
     })
     this.syncVisitor(s)
     this.people.children.sort((a, b) => a.y - b.y)
@@ -835,7 +846,7 @@ export class ShopScene {
     v.from = { x: v.root.x, y: v.root.y }
     v.to = to
     v.t = 0
-    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / WALK_SPEED)
+    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / v.speed)
     v.facing = facingFor(to.x - v.from.x, to.y - v.from.y)
   }
 
@@ -928,6 +939,7 @@ export class ShopScene {
       path: [],
       t: 1,
       dur: MIN_MOVE_SEC,
+      speed: WALK_SPEED,
       facing: 'back',
       animClock: 0,
       anim: 'wait',

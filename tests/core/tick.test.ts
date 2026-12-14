@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
-import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
+import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
 import { createInitialState } from '../../src/core/state'
@@ -30,9 +30,10 @@ describe('tick', () => {
   it('cooks on tap, readies after cook time, and pays on the second tap', () => {
     const s = createInitialState(0)
     tick(s, 3)
+    tick(s, WALK_IN_SEC)
     const id = s.queue[0].id
     expect(tapStation(s, 'moo-ping')).toEqual([{ type: 'cookStarted', stationId: 'moo-ping', customerId: id }])
-    expect(tick(s, 2)).toEqual([{ type: 'dishReady', stationId: 'moo-ping', customerId: id }])
+    expect(tick(s, 2)).toContainEqual({ type: 'dishReady', stationId: 'moo-ping', customerId: id })
     const served = tapStation(s, 'moo-ping')
     expect(served).toHaveLength(1)
     expect(served[0]).toMatchObject({ type: 'served', customerId: id })
@@ -40,7 +41,40 @@ describe('tick', () => {
     expect(s.cash.toNumber()).toBe(1)
     expect(s.runEarned.toNumber()).toBe(1)
     expect(s.lifetimeEarned.toNumber()).toBe(1)
-    expect(s.queue).toHaveLength(0)
+    expect(s.queue.some((c) => c.id === id)).toBe(false)
+  })
+
+  it('cannot take an order until the customer has walked up to the cart', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    expect(s.queue[0].walkInSec).toBeCloseTo(WALK_IN_SEC)
+    expect(tapStation(s, 'moo-ping')).toEqual([])
+    tick(s, WALK_IN_SEC - 0.1)
+    expect(tapStation(s, 'moo-ping')).toEqual([])
+    tick(s, 0.1)
+    expect(tapStation(s, 'moo-ping')[0]).toMatchObject({ type: 'cookStarted' })
+  })
+
+  it('counts walk-in time from when they arrived within a long tick', () => {
+    const s = createInitialState(0)
+    tick(s, 4) // arrived 1 s ago
+    expect(s.queue[0].walkInSec).toBeCloseTo(WALK_IN_SEC - 1)
+  })
+
+  it('does not drain patience while walking in', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    s.spawnTimerSec = -1e9
+    tick(s, WALK_IN_SEC)
+    expect(s.queue[0].waitedSec).toBe(0)
+  })
+
+  it('a chef waits for the customer to arrive before cooking', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e6)
+    hireChef(s, 'moo-ping')
+    expect(tick(s, 3).some((e) => e.type === 'cookStarted')).toBe(false)
+    expect(tick(s, WALK_IN_SEC).some((e) => e.type === 'cookStarted')).toBe(true)
   })
 
   it('never queues more customers than seats', () => {
@@ -104,6 +138,7 @@ describe('patience', () => {
     const id = s.queue[0].id
     const cash = s.cash
     s.spawnTimerSec = -1e9 // no new arrivals
+    s.queue[0].walkInSec = 0
     s.queue[0].waitedSec = PATIENCE_SEC - 0.05
     const events = tick(s, 0.1)
     expect(events).toContainEqual({ type: 'customerLeft', customerId: id })
@@ -125,6 +160,7 @@ describe('patience', () => {
     const s = createInitialState(0)
     tick(s, 3)
     s.spawnTimerSec = -1e9
+    tick(s, WALK_IN_SEC)
     s.queue[0].waitedSec = PATIENCE_SEC - 1
     tapStation(s, 'moo-ping')
     run(s, 30) // cooks in 2 s, then sits ready unserved

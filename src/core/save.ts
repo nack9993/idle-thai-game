@@ -63,6 +63,8 @@ function migrateQueue(queue: unknown[]): boolean {
     if (typeof q.id !== 'number' || !Number.isFinite(q.id)) return false
     const seedOk = Number.isInteger(q.appearanceSeed) && (q.appearanceSeed as number) >= 0 && (q.appearanceSeed as number) <= 0xffffffff
     if (!isArchetypeId(q.archetype) || !seedOk) Object.assign(q, customerIdentity(0, q.id))
+    // Saves from before the walk-in have everyone already at the cart.
+    if (typeof q.walkInSec !== 'number' || !Number.isFinite(q.walkInSec) || q.walkInSec < 0) q.walkInSec = 0
   }
   return true
 }
