@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buyStationLevel, buyUpgrade, hireChef, hireManager, hireWaiter } from '../../src/core/actions'
+import { STATION_BY_ID } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { createInitialState } from '../../src/core/state'
 
@@ -35,9 +36,10 @@ describe('purchases', () => {
 
   it('unlocks som-tam at exactly its unlock cost', () => {
     const s = createInitialState(0)
-    s.cash = D(99)
+    const cost = STATION_BY_ID['som-tam'].unlockCost
+    s.cash = D(cost - 1)
     expect(buyStationLevel(s, 'som-tam')).toBe(false)
-    s.cash = D(100)
+    s.cash = D(cost)
     expect(buyStationLevel(s, 'som-tam')).toBe(true)
     expect(s.stations['som-tam'].level).toBe(1)
   })

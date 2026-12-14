@@ -33,8 +33,11 @@ export function applyOffline(s: GameState, nowMs: number): { seconds: number; ea
   return { seconds, earned }
 }
 
+/** 10 stars at the location's requirement, growing with the square root of earnings beyond it. */
 export function prestigeStarsFor(s: GameState): number {
-  return Math.floor(Math.sqrt(s.runEarned.div(1e6).toNumber()) * 10)
+  const req = LOCATIONS[s.locationIndex].prestigeRequirement
+  if (!Number.isFinite(req)) return 0
+  return Math.floor(Math.sqrt(s.runEarned.div(req).toNumber()) * 10)
 }
 
 export function canPrestige(s: GameState): boolean {

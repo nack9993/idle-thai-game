@@ -33,7 +33,7 @@ describe('economy', () => {
   })
 
   it('prices unlocks and level-ups', () => {
-    expect(levelCost(somTam, 0).toNumber()).toBe(100)
+    expect(levelCost(somTam, 0).toNumber()).toBe(somTam.unlockCost)
     expect(levelCost(mooPing, 1).toNumber()).toBe(5)
     expect(levelCost(mooPing, 2).toNumber()).toBeCloseTo(5.75)
   })
@@ -49,5 +49,11 @@ describe('economy', () => {
   it('derives seats and spawn interval from upgrades', () => {
     expect(seatCapacity(makeState({ upgrades: { seats: 2, promo: 0, tips: 0 } }))).toBe(5)
     expect(spawnIntervalSec(makeState({ upgrades: { seats: 0, promo: 4, tips: 0 } }))).toBe(1.5)
+  })
+
+  it('brings customers faster for every unlocked dish, so unlocking never dilutes income', () => {
+    const s = makeState({ upgrades: { seats: 0, promo: 4, tips: 0 } })
+    s.stations['som-tam'].level = 1
+    expect(spawnIntervalSec(s)).toBe(0.75)
   })
 })

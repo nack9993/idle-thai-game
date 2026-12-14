@@ -17,10 +17,12 @@ describe('prestige', () => {
     expect(canPrestige(s)).toBe(true)
   })
 
-  it('awards stars from run earnings', () => {
+  it('awards 10 stars at the requirement, scaling with the square root beyond it', () => {
     const s = createInitialState(0)
-    s.runEarned = D(1e6)
+    s.runEarned = D(req)
     expect(prestigeStarsFor(s)).toBe(10)
+    s.runEarned = D(req * 4)
+    expect(prestigeStarsFor(s)).toBe(20)
   })
 
   it('moves to the next location and resets the run', () => {

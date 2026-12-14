@@ -1,4 +1,4 @@
-import { BASE_SEATS, BASE_SPAWN_SEC, LOCATIONS, MILESTONES, UPGRADES } from './data'
+import { BASE_SEATS, BASE_SPAWN_SEC, LOCATIONS, MILESTONES, STATIONS, UPGRADES } from './data'
 import { D, type Decimal } from './decimal'
 import type { GameState, StationDef, UpgradeId } from './types'
 
@@ -33,8 +33,10 @@ export function seatCapacity(state: GameState): number {
   return BASE_SEATS + state.upgrades.seats
 }
 
+/** Each unlocked dish brings its own stream of customers, so unlocking always adds income. */
 export function spawnIntervalSec(state: GameState): number {
-  return BASE_SPAWN_SEC / (1 + 0.25 * state.upgrades.promo)
+  const unlocked = STATIONS.filter(({ id }) => state.stations[id].level > 0).length
+  return BASE_SPAWN_SEC / (1 + 0.25 * state.upgrades.promo) / Math.max(1, unlocked)
 }
 
 export function globalMultiplier(state: GameState): Decimal {
