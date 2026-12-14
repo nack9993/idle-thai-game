@@ -48,8 +48,13 @@ async function boot() {
   }
   window.addEventListener('resize', () => scene.resize(app.screen.width, app.screen.height))
 
+  // Dev tools only exist in `npm run dev`; the import is dropped from production builds.
+  let devTick: ((dtSec: number) => void) | null = null
+  if (import.meta.env.DEV) devTick = (await import('./ui/dev/DevPanel')).mountDevPanel()
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000
+    devTick?.(dt)
     const before = controller.stepCount
     const events = controller.frame(dt)
     scene.play(events)
