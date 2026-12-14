@@ -222,6 +222,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .row:last-child { border-bottom: 0; }
 .slot { width: 48px; height: 48px; flex: none; display: grid; place-items: center; background: var(--well); box-shadow: var(--edge), inset 0 3px 0 0 rgb(0 0 0 / .3); }
 .slot.locked .px-icon { filter: brightness(0) opacity(.45); }
+.tier-pips { color: var(--brick); letter-spacing: 1px; font-size: 12px; }
 .sheet.board .slot.locked .px-icon { filter: brightness(0) invert(1) opacity(.3); }
 .row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .row b { font: 700 16px/1.25 var(--thai); }
@@ -344,6 +345,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .map-card-name b { font: 700 20px/1.2 var(--thai); }
 .map-card-name small { font: 400 15px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
 .map-mult { flex: none; padding: 3px 8px 4px; background: var(--well); color: var(--peach); font: 700 12px/1 var(--thai); display: flex; align-items: baseline; gap: 5px; }
+.map-menu { list-style: none; margin: 6px 0 0; padding: 0; display: flex; gap: 4px; }
+.map-menu li { display: grid; place-items: center; width: 30px; height: 30px; background: var(--well); }
 .map-mult b { font: 400 22px/1 var(--pixel); color: var(--gold); }
 .map-card p { margin: 8px 0; font: 600 14px/1.4 var(--thai); }
 .map-card .map-here { color: var(--brick-lo); font-weight: 700; }

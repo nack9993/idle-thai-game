@@ -1,13 +1,26 @@
 import type { Decimal } from './decimal'
 
 export type StationId = 'moo-ping' | 'som-tam' | 'pad-thai' | 'kuay-tiew' | 'cha-thai'
-export type UpgradeId = 'seats' | 'promo' | 'tips'
+/** Shop decor. Ids kept from the pre-decor upgrades so saves and code stay stable. */
+export type UpgradeId = 'seats' | 'promo' | 'tips' | 'shade'
 
-export interface StationDef {
-  id: StationId
+export type DishId =
+  | StationId
+  | 'luk-chin-ping' | 'kai-tod' | 'hoi-tod' | 'roti' | 'taengmo-pun'
+  | 'khao-man-kai' | 'khao-kha-moo' | 'kaprao' | 'tom-yum-kung' | 'oliang'
+  | 'khanom-jeeb' | 'ped-yang' | 'kuay-jap' | 'khao-moo-daeng' | 'bua-loy'
+  | 'khao-soi' | 'massaman' | 'poo-pad-pong-karee' | 'khao-niao-mamuang' | 'cha-thai-pun'
+
+/** What a station slot sells at one location: name and sprite only, never balance. */
+export interface DishDef {
+  id: DishId
   nameTh: string
   nameEn: string
-  emoji: string
+}
+
+/** A station slot: balance numbers shared by every location; the dish it sells comes from MENUS. */
+export interface StationDef {
+  id: StationId
   unlockCost: number
   baseProfit: number
   baseCookSec: number
@@ -25,17 +38,23 @@ export interface LocationDef {
   leaseCost: number
 }
 
+/** One decor tier: its price and the stat it gives once bought. */
+export interface DecorTier {
+  cost: number
+  /** seats: extra seats; promo: spawn-rate multiplier; tips: profit multiplier; shade: extra patience seconds. */
+  value: number
+}
+
+/** A decor item bought in tiers 1..tiers.length; each tier swaps its art in the scene. */
 export interface UpgradeDef {
   id: UpgradeId
-  baseCost: number
-  growth: number
-  maxLevel: number
+  tiers: readonly DecorTier[]
 }
 
 export interface Customer {
   id: number
   stationId: StationId
-  /** Seconds spent waiting with no dish on the way; at PATIENCE_SEC they leave. */
+  /** Seconds spent waiting with no dish on the way; at patienceSec() they leave. */
   waitedSec: number
 }
 
@@ -57,6 +76,7 @@ export interface GameState {
   stars: number
   locationIndex: number
   stations: Record<StationId, StationState>
+  /** Decor tier per item, 0 = not bought. */
   upgrades: Record<UpgradeId, number>
   hasWaiter: boolean
   hasManager: boolean

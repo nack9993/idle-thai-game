@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import { h, render } from 'preact'
-import { DAY_SEC, UPGRADES } from '../../core/data'
+import { DAY_SEC, LOCATIONS, UPGRADE_IDS } from '../../core/data'
 import { dayNumber, hourOfDay } from '../../core/daytime'
 import { D } from '../../core/decimal'
 import { act, controller, version } from '../store'
@@ -92,17 +92,22 @@ function DevPanel() {
         ))}
       </div>
 
+      <div class="dev-row" role="group" aria-label="Location">
+        <span class="dev-label">ทำเล</span>
+        {LOCATIONS.map((l, i) => (
+          <button key={l.id} aria-pressed={s.locationIndex === i} onClick={() => act((st) => (st.locationIndex = i))}>
+            {l.nameTh}
+          </button>
+        ))}
+      </div>
+
       <div class="dev-row">
-        <button
-          onClick={() =>
-            act((st) => {
-              st.upgrades.seats = UPGRADES.seats.maxLevel
-              st.upgrades.promo = UPGRADES.promo.maxLevel
-            })
-          }
-        >
-          ที่นั่งเต็ม + ลูกค้ามาถี่
-        </button>
+        <span class="dev-label">ตกแต่ง</span>
+        {[0, 1, 2, 3].map((tier) => (
+          <button key={tier} onClick={() => act((st) => UPGRADE_IDS.forEach((id) => (st.upgrades[id] = tier)))}>
+            T{tier}
+          </button>
+        ))}
       </div>
     </aside>
   )

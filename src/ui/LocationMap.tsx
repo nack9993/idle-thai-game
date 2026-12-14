@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CHECK, ICON, LANDMARK, LOCK, STAR } from '../art/pixels'
+import { CHECK, DISH, ICON, LANDMARK, LOCK, STAR } from '../art/pixels'
 import { prestige } from '../core/actions'
-import { LOCATIONS } from '../core/data'
+import { LOCATIONS, MENUS } from '../core/data'
 import { D } from '../core/decimal'
 import { canPrestige, prestigeStarsFor } from '../core/offline'
 import { formatCash } from './format'
@@ -213,6 +213,14 @@ export function LocationMap() {
               {t('income')} <b>×{loc.profitMultiplier}</b>
             </span>
           </div>
+
+          <ul class="map-menu" aria-label={t('menu')}>
+            {Object.values(MENUS[loc.id]).map((d) => (
+              <li key={d.id} title={d.nameTh}>
+                <PixelIcon sprite={DISH[d.id]} scale={2} />
+              </li>
+            ))}
+          </ul>
 
           {driving && <p>{t('onTheWay')}</p>}
 

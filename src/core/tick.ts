@@ -1,5 +1,5 @@
-import { PATIENCE_SEC, STATION_BY_ID, STATIONS } from './data'
-import { cookSec, globalMultiplier, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { STATION_BY_ID, STATIONS } from './data'
+import { cookSec, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
 
@@ -75,10 +75,11 @@ export function tick(s: GameState, dtSec: number): GameEvent[] {
 
   // Patience only drains while nobody is making their order.
   const left: Customer[] = []
+  const patience = patienceSec(s)
   for (const c of s.queue) {
     if (isAssigned(s, c.id)) continue
     c.waitedSec += dtSec
-    if (c.waitedSec >= PATIENCE_SEC) left.push(c)
+    if (c.waitedSec >= patience) left.push(c)
   }
   if (left.length > 0) {
     s.queue = s.queue.filter((c) => !left.includes(c))

@@ -67,13 +67,21 @@ describe('purchases', () => {
     expect(hireManager(s)).toBe(false)
   })
 
-  it('stops upgrades at max level', () => {
+  it('stops decor at the last tier', () => {
     const s = createInitialState(0)
     s.cash = D(1e12)
-    s.upgrades.seats = 7
+    s.upgrades.seats = 3
     expect(buyUpgrade(s, 'seats')).toBe(false)
-    s.upgrades.seats = 6
+    s.upgrades.seats = 2
     expect(buyUpgrade(s, 'seats')).toBe(true)
-    expect(s.upgrades.seats).toBe(7)
+    expect(s.upgrades.seats).toBe(3)
+  })
+
+  it('buys the new shade decor one tier at a time', () => {
+    const s = createInitialState(0)
+    s.cash = D(150)
+    expect(buyUpgrade(s, 'shade')).toBe(true)
+    expect(s.upgrades.shade).toBe(1)
+    expect(s.cash.toNumber()).toBe(0)
   })
 })

@@ -13,19 +13,29 @@ export const CHAR_H = 32
 export const CHAR_SCALE = 1
 
 export type View = 'front' | 'back' | 'left' | 'right'
-export type Anim = 'idle' | 'walk' | 'wait' | 'eat'
+/** Short one-shot moves a queuing customer plays now and then, then goes back to waiting. */
+export type Fidget = 'scratch' | 'stretch' | 'peek' | 'tap'
+export type Anim = 'idle' | 'walk' | 'wait' | 'eat' | Fidget
 export type Mood = 'neutral' | 'happy' | 'bored' | 'angry' | 'excited'
 
 export const VIEWS: readonly View[] = ['front', 'right', 'back', 'left']
-export const ANIMS: readonly Anim[] = ['idle', 'walk', 'wait', 'eat']
+export const FIDGETS: readonly Fidget[] = ['scratch', 'stretch', 'peek', 'tap']
+export const ANIMS: readonly Anim[] = ['idle', 'walk', 'wait', 'eat', ...FIDGETS]
 export const MOODS: readonly Mood[] = ['neutral', 'happy', 'excited', 'bored', 'angry']
 
 /** Frames per second each animation is designed for. */
-export const ANIM_FPS: Record<Anim, number> = { idle: 4, walk: 10, wait: 3, eat: 5 }
+export const ANIM_FPS: Record<Anim, number> = { idle: 5, walk: 10, wait: 3, eat: 5, scratch: 8, stretch: 6, peek: 5, tap: 8 }
 
 export function frameCount(view: View, anim: Anim): number {
-  if (anim === 'walk') return view === 'left' || view === 'right' ? 8 : 4
+  if (anim === 'walk') return 8
+  if (anim === 'idle') return IDLE.length
+  if (anim in FIDGET_POSES) return FIDGET_POSES[anim as Fidget].length
   return 4
+}
+
+/** Seconds a fidget takes to play once. */
+export function fidgetSec(f: Fidget): number {
+  return FIDGET_POSES[f].length / ANIM_FPS[f]
 }
 
 // ---------- grid helpers ----------
@@ -141,63 +151,172 @@ function neck(g: Grid, x0: number): Grid {
 
 const HEAD_H = 18
 
-/** Bottom edge of the fringe per column, front view. Face shows below it. */
-const BANG_FRONT: Record<number, number> = Object.fromEntries(
-  [13, 11, 8, 7, 8, 7, 6, 6, 7, 8, 7, 8, 11, 13].map((y, i) => [i + 5, y]),
-)
+/** Bottom edge of the fringe per column, from column `x0`. Face shows at or below it. */
+const bangs = (x0: number, ys: readonly number[]): Record<number, number> => Object.fromEntries(ys.map((y, i) => [i + x0, y]))
 
-/** Facing left: fringe over the forehead, then the side of the head is hair. */
-const BANG_SIDE: Record<number, number> = Object.fromEntries(
-  [8, 7, 6, 7, 7, 6, 7, 8, 10, 13, 16, 16, 16, 16].map((y, i) => [i + 3, y]),
-)
+/** No face shows in this column: hair covers it. */
+const COVER = 99
 
-const HAIR_FRONT = both(ellipse(12, 8.5, 8.2, 7.6), (_, y) => y <= 14)
-const HAIR_BACK = both(ellipse(12, 8.5, 8.2, 7.6), (_, y) => y <= 15)
-const HAIR_SIDE = both(ellipse(13, 8.5, 8, 7.6), (_, y) => y <= 15)
 const FACE_FRONT = ellipse(12, 11, 6.9, 6.2)
 const FACE_SIDE = ellipse(10, 11, 6.6, 6.2)
+const above = (yMax: number): Mask => (_, y) => y <= yMax
+
+const HEAD_FRONT = ellipse(12, 8.5, 8.2, 7.6)
+const HEAD_SIDE = ellipse(13, 8.5, 8, 7.6)
+
+export type Hair = 'bowl' | 'short' | 'long' | 'ponytail' | 'cap'
+export const HAIRS: readonly Hair[] = ['bowl', 'short', 'long', 'ponytail', 'cap']
+
+type HeadView = 'front' | 'back' | 'side'
+
+interface HairStyle {
+  /** Hair masks per view; side faces left. */
+  mask: Record<HeadView, Mask>
+  bangFront: Record<number, number>
+  bangSide: Record<number, number>
+  /** Skin under the hair from behind: the nape shows. */
+  nape?: boolean
+  /** Ear on the side view. */
+  ear?: boolean
+  /** Extra pixels after hair and face: parting, tie, cap, ears. */
+  decorate?: (g: Grid, view: HeadView) => void
+}
+
+/** Two-pixel ears at the head's sides, rows 11–12. */
+function ears(g: Grid): void {
+  for (const [x, c] of [[4, 's'], [19, 'S']] as const) g[11][x] = g[12][x] = c
+}
+
+/** Paints `c` over every hair pixel of a mask (shade keys stay shaded). */
+function cap(g: Grid, dome: Mask, brim: readonly [number, number, number]): void {
+  fill(g, dome, 'q', 'Q')
+  const [y, x0, x1] = brim
+  for (let x = x0; x <= x1; x++) g[y][x] = 'Q'
+}
+
+const HAIR_STYLES: Record<Hair, HairStyle> = {
+  // The base look: a rounded mop with a jagged fringe.
+  bowl: {
+    mask: { front: both(HEAD_FRONT, above(14)), back: both(HEAD_FRONT, above(15)), side: both(HEAD_SIDE, above(15)) },
+    bangFront: bangs(5, [13, 11, 8, 7, 8, 7, 6, 6, 7, 8, 7, 8, 11, 13]),
+    bangSide: bangs(3, [8, 7, 6, 7, 7, 6, 7, 8, 10, 13, 16, 16, 16, 16]),
+    ear: true,
+  },
+  // Crew cut: a straight high fringe, sides clipped above the ears.
+  short: {
+    mask: {
+      front: both(ellipse(12, 8, 7.8, 7), above(10)),
+      back: both(ellipse(12, 8, 7.8, 7), above(12)),
+      side: both(ellipse(13, 8, 7.6, 7), above(12)),
+    },
+    bangFront: bangs(5, [10, 8, 6, 5, 5, 5, 5, 5, 5, 5, 5, 6, 8, 10]),
+    bangSide: bangs(3, [9, 7, 6, 5, 5, 5, 5, 6, 8, 11, 13, 13, 13, 13]),
+    nape: true,
+    ear: true,
+    decorate: (g, view) => view !== 'side' && ears(g),
+  },
+  // Shoulder-length with a centre parting; it hides the ears.
+  long: {
+    mask: {
+      front: any(both(ellipse(12, 8.5, 8.4, 7.8), above(14)), box(4, 8, 6, 15), box(17, 8, 19, 15)),
+      back: any(both(ellipse(12, 8.5, 8.4, 7.8), above(14)), box(4, 8, 19, 15)),
+      side: any(both(HEAD_SIDE, above(15)), box(12, 8, 18, 15)),
+    },
+    bangFront: bangs(5, [COVER, COVER, 8, 6, 5, 4, 4, 4, 4, 5, 6, 8, COVER, COVER]),
+    bangSide: bangs(3, [8, 7, 6, 7, 7, 6, 7, 8, 10, COVER, COVER, COVER, COVER, COVER]),
+    decorate: (g, view) => {
+      if (view === 'side') return
+      for (let y = 1; y <= 3; y++) if ('hj'.includes(g[y][12])) g[y][12] = 'H'
+    },
+  },
+  // Swept back into a tail with a red tie; the tail peeks out from the front.
+  ponytail: {
+    mask: {
+      front: any(both(ellipse(12, 8.5, 8, 7.4), above(11)), ellipse(20.5, 9, 1.8, 3.6)),
+      back: any(both(ellipse(12, 8.5, 8, 7.4), above(11)), ellipse(12, 13.5, 2.6, 3.8)),
+      side: any(both(ellipse(13, 8.5, 8, 7.4), above(11)), ellipse(19.5, 11, 2.2, 4.5)),
+    },
+    bangFront: bangs(5, [11, 9, 7, 6, 5, 5, 5, 5, 5, 5, 6, 7, 9, 11]),
+    bangSide: bangs(3, [8, 7, 6, 5, 5, 5, 6, 7, 9, 11, 13, 13, 13, 13]),
+    nape: true,
+    ear: true,
+    decorate: (g, view) => {
+      if (view === 'back') {
+        g[10][11] = g[10][12] = 'r'
+        g[10][13] = 'R'
+      } else if (view === 'side') g[8][17] = g[9][17] = 'r'
+    },
+  },
+  // Baseball cap over short hair; the brim points forward.
+  cap: {
+    mask: { front: both(HEAD_FRONT, above(10)), back: both(HEAD_FRONT, above(13)), side: both(HEAD_SIDE, above(12)) },
+    bangFront: bangs(5, [11, 10, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 10, 11]),
+    bangSide: bangs(3, [8, 8, 8, 8, 8, 8, 8, 8, 9, 11, 13, 13, 13, 13]),
+    nape: true,
+    ear: true,
+    decorate: (g, view) => {
+      if (view === 'front') {
+        cap(g, both(HEAD_FRONT, above(6)), [7, 5, 18])
+        g[3][9] = g[3][10] = 'w'
+      } else if (view === 'back') {
+        cap(g, both(HEAD_FRONT, above(7)), [7, 11, 12])
+        g[7][11] = g[7][12] = 'e'
+      } else {
+        cap(g, both(HEAD_SIDE, above(6)), [7, 0, 12])
+        for (let x = 1; x <= 4; x++) g[6][x] = 'q'
+      }
+    },
+  },
+}
 
 /** Shine on the hair: a short arc near the crown, upper left. */
 function hairShine(g: Grid, cx: number): void {
   for (const [x, y] of [[cx - 5, 5], [cx - 4, 4], [cx - 3, 3], [cx - 2, 3]]) if (g[y][x] === 'h') g[y][x] = 'j'
 }
 
-/** Skin directly under hair is in its shadow. */
+/** Skin directly under hair or a cap is in its shadow. */
 function hairShadow(g: Grid): void {
   for (let y = 1; y < g.length; y++)
-    for (let x = 0; x < g[0].length; x++) if (g[y][x] === 's' && 'hHj'.includes(g[y - 1][x])) g[y][x] = 'S'
+    for (let x = 0; x < g[0].length; x++) if (g[y][x] === 's' && 'hHjqQ'.includes(g[y - 1][x])) g[y][x] = 'S'
 }
 
-function headFront(): Grid {
+function headFront(h: HairStyle): Grid {
   const g = blank(CHAR_W, HEAD_H)
-  fill(g, HAIR_FRONT, 'h', 'H')
+  fill(g, h.mask.front, 'h', 'H')
   hairShine(g, 12)
-  fill(g, both(FACE_FRONT, (x, y) => y >= (BANG_FRONT[x] ?? 99)), 's', 'S')
+  fill(g, both(FACE_FRONT, (x, y) => y >= (h.bangFront[x] ?? COVER)), 's', 'S')
+  h.decorate?.(g, 'front')
   hairShadow(g)
   return neck(outline(g), 10)
 }
 
-function headBack(): Grid {
+function headBack(h: HairStyle): Grid {
   const g = blank(CHAR_W, HEAD_H)
-  fill(g, HAIR_BACK, 'h', 'H')
+  if (h.nape) fill(g, FACE_FRONT, 's', 'S')
+  fill(g, h.mask.back, 'h', 'H')
   hairShine(g, 12)
   // Strands at the nape.
   for (const x of [7, 10, 13, 16]) for (let y = 12; y <= 15; y++) if (g[y][x] === 'h') g[y][x] = 'H'
+  h.decorate?.(g, 'back')
+  hairShadow(g)
   return neck(outline(g), 10)
 }
 
 /** Facing left. */
-function headSide(): Grid {
+function headSide(h: HairStyle): Grid {
   const g = blank(CHAR_W, HEAD_H)
-  fill(g, HAIR_SIDE, 'h', 'H')
+  fill(g, h.mask.side, 'h', 'H')
   hairShine(g, 13)
-  fill(g, both(FACE_SIDE, (x, y) => y >= (BANG_SIDE[x] ?? 99)), 's', 'S')
+  fill(g, both(FACE_SIDE, (x, y) => y >= (h.bangSide[x] ?? COVER)), 's', 'S')
   // Nose.
   g[12][3] = 's'
+  h.decorate?.(g, 'side')
   hairShadow(g)
-  // Ear over the hair.
-  g[11][14] = g[12][14] = 's'
-  g[11][15] = g[12][15] = 'S'
+  if (h.ear) {
+    // Ear over the hair.
+    g[11][14] = g[12][14] = 's'
+    g[11][15] = g[12][15] = 'S'
+  }
   return neck(outline(g), 9)
 }
 
@@ -295,7 +414,8 @@ function torsoSide(g: Grid): void {
 
 // ---------- legs (rows 25–31) ----------
 
-type FrontLegs = 'stand' | 'liftL' | 'liftR'
+/** Lift of the left and right foot in the front view, in rows (0 = planted). */
+type FrontLegs = readonly [number, number]
 
 function legFront(g: Grid, x: number, lift: number, shoeX: number): void {
   part(g, (p) => {
@@ -307,8 +427,8 @@ function legFront(g: Grid, x: number, lift: number, shoeX: number): void {
 }
 
 function legsFront(g: Grid, pose: FrontLegs): void {
-  legFront(g, 8, pose === 'liftL' ? 1 : 0, 7)
-  legFront(g, 13, pose === 'liftR' ? 1 : 0, 13)
+  legFront(g, 8, pose[0], 7)
+  legFront(g, 13, pose[1], 13)
 }
 
 interface Foot {
@@ -339,6 +459,14 @@ function armFront(g: Grid, x: number, dy: number): void {
   part(g, (p) => {
     limb(p, x, 17, x, 21 - dy, (t) => (t < 0.5 ? 'x' : 's'), (t) => (t < 0.5 ? 'X' : 'S'))
     hand(p, x, 22 - dy)
+  })
+}
+
+/** Arm raised from the shoulder at `sx` to a hand at `to`, over the head. */
+function armReach(g: Grid, sx: number, [hx, hy]: Pt): void {
+  part(g, (p) => {
+    limb(p, sx, 17, hx, hy + 1, (t) => (t < 0.35 ? 'x' : 's'), (t) => (t < 0.35 ? 'X' : 'S'))
+    hand(p, hx, hy)
   })
 }
 
@@ -376,6 +504,8 @@ const BOWL = [
 interface Pose {
   /** Upper body offset in rows: +1 down. */
   bob: number
+  /** Head offset on top of `bob`, so the head can trail the torso by a frame. */
+  headDy?: number
   headDx: number
   blink: boolean
   front: FrontLegs
@@ -383,7 +513,12 @@ interface Pose {
   far: Foot
   swing: number
   /** Front arms: lift of the left and right hand. */
-  arms: [number, number]
+  arms: readonly [number, number]
+  /**
+   * Front/back view: hands raised to a point (scratching the head, stretching),
+   * drawn in front of the head. null keeps that arm hanging.
+   */
+  reach?: readonly [Pt | null, Pt | null]
   /** Eat: bowl height above the default (0 = chest, 1 = at mouth). */
   bowl?: number
   chew?: number
@@ -393,7 +528,7 @@ const STAND: Pose = {
   bob: 0,
   headDx: 0,
   blink: false,
-  front: 'stand',
+  front: [0, 0],
   near: { dx: -1, lift: 0 },
   far: { dx: 1, lift: 0 },
   swing: 0,
@@ -412,6 +547,82 @@ const GAIT: [Foot, Foot, number, number][] = [
   [{ dx: -2, lift: 1 }, { dx: 2, lift: 0 }, 0, 1],
 ]
 
+/**
+ * A slow breath: the shoulders sink, the head follows a frame later, then both
+ * rise with the head trailing again. Blinks come from the scene, not this loop.
+ */
+const IDLE: readonly Pick<Pose, 'bob' | 'headDy'>[] = [
+  { bob: 0, headDy: 0 },
+  { bob: 0, headDy: 0 },
+  { bob: 1, headDy: -1 },
+  { bob: 1, headDy: 0 },
+  { bob: 1, headDy: 0 },
+  { bob: 1, headDy: 0 },
+  { bob: 0, headDy: 1 },
+  { bob: 0, headDy: 0 },
+]
+
+type Pt = readonly [number, number]
+
+/**
+ * Front/back walk, eight frames like the side walk: contact (body low, feet
+ * planted), lift, pass (foot highest, opposite arm furthest forward), set down.
+ */
+const WALK_FRONT: readonly Partial<Pose>[] = [
+  { front: [0, 0], bob: 1, arms: [0, 0] },
+  { front: [1, 0], bob: 0, arms: [0, 1] },
+  { front: [2, 0], bob: 0, arms: [0, 2] },
+  { front: [1, 0], bob: 0, arms: [0, 1] },
+  { front: [0, 0], bob: 1, arms: [0, 0] },
+  { front: [0, 1], bob: 0, arms: [1, 0] },
+  { front: [0, 2], bob: 0, arms: [2, 0] },
+  { front: [0, 1], bob: 0, arms: [1, 0] },
+]
+
+const UP = (l: Pt | null, r: Pt | null): Pick<Pose, 'reach'> => ({ reach: [l, r] })
+
+const FIDGET_POSES: Record<Fidget, readonly Partial<Pose>[]> = {
+  // Right hand up to the side of the head, a few scratches, head tipped away.
+  scratch: [
+    {},
+    UP(null, [19, 16]),
+    { ...UP(null, [19, 11]), headDx: -1 },
+    { ...UP(null, [20, 10]), headDx: -1 },
+    { ...UP(null, [19, 11]), headDx: -1 },
+    { ...UP(null, [20, 10]), headDx: -1 },
+    { ...UP(null, [19, 11]), headDx: -1 },
+    { ...UP(null, [20, 10]), headDx: -1 },
+    UP(null, [19, 16]),
+    {},
+  ],
+  // Both arms out and up, held, then down with a little settle.
+  stretch: [
+    {},
+    UP([3, 13], [20, 13]),
+    UP([2, 8], [21, 8]),
+    { ...UP([2, 7], [21, 7]), blink: true },
+    { ...UP([2, 7], [21, 7]), blink: true },
+    UP([2, 8], [21, 8]),
+    UP([3, 13], [20, 13]),
+    { bob: 1 },
+    {},
+    {},
+  ],
+  // Leans to look past the queue one way, then the other.
+  peek: [{}, { headDx: -1 }, { headDx: -1, bob: 1 }, { headDx: -1 }, {}, { headDx: 1 }, { headDx: 1, bob: 1 }, { headDx: 1 }, {}],
+  // Impatient foot tapping.
+  tap: [
+    {},
+    { front: [0, 1], near: { dx: -1, lift: 1 } },
+    {},
+    { front: [0, 1], near: { dx: -1, lift: 1 } },
+    {},
+    { front: [0, 1], near: { dx: -1, lift: 1 } },
+    {},
+    {},
+  ],
+}
+
 function pose(view: View, anim: Anim, i: number): Pose {
   const side = view === 'left' || view === 'right'
   switch (anim) {
@@ -420,23 +631,22 @@ function pose(view: View, anim: Anim, i: number): Pose {
         const [near, far, bob, swing] = GAIT[i % 8]
         return { ...STAND, near, far, bob, swing }
       }
-      return {
-        ...STAND,
-        front: (['liftL', 'stand', 'liftR', 'stand'] as const)[i % 4],
-        bob: i % 2,
-        arms: ([[0, 1], [0, 0], [1, 0], [0, 0]] as const)[i % 4] as [number, number],
-      }
+      return { ...STAND, ...WALK_FRONT[i % WALK_FRONT.length] }
     case 'idle':
-      return { ...STAND, bob: i === 1 || i === 2 ? 1 : 0, blink: i === 3 }
+      return { ...STAND, ...IDLE[i % IDLE.length] }
     case 'wait':
       return [
         { ...STAND },
         { ...STAND, headDx: -1 },
-        { ...STAND, headDx: -1, front: 'liftR' as const, near: { dx: -1, lift: 1 } },
+        { ...STAND, headDx: -1, front: [0, 1] as const, near: { dx: -1, lift: 1 } },
         { ...STAND, bob: 1 },
       ][i % 4]
     case 'eat':
       return { ...STAND, bob: i % 2, bowl: [0, 1, 1, 0][i % 4], chew: i, blink: false }
+    default: {
+      const f = FIDGET_POSES[anim]
+      return { ...STAND, ...f[i % f.length] }
+    }
   }
 }
 
@@ -447,13 +657,17 @@ export interface FrameSpec {
   anim: Anim
   frame: number
   mood: Mood
+  /** Hairstyle; the base look when left out. */
+  hair?: Hair
+  /** Eyes shut this frame, on top of any blink the animation has. */
+  blink?: boolean
 }
 
 const cache = new Map<string, Sprite>()
 
 /** One frame of the base customer. Cached; the same spec always returns the same object. */
 export function customerFrame(spec: FrameSpec): Sprite {
-  const key = `${spec.view}:${spec.anim}:${spec.frame}:${spec.mood}`
+  const key = `${spec.view}:${spec.anim}:${spec.frame}:${spec.mood}:${spec.hair ?? 'bowl'}:${spec.blink ? 1 : 0}`
   const hit = cache.get(key)
   if (hit) return hit
   const r = spec.view === 'right' ? flipRows(drawFrame({ ...spec, view: 'left' })) : drawFrame(spec)
@@ -462,35 +676,109 @@ export function customerFrame(spec: FrameSpec): Sprite {
   return s
 }
 
-const HEADS = { front: headFront(), back: headBack(), side: headSide() }
+const HEADS = Object.fromEntries(
+  HAIRS.map((hair) => {
+    const h = HAIR_STYLES[hair]
+    return [hair, { front: headFront(h), back: headBack(h), side: headSide(h) }]
+  }),
+) as Record<Hair, Record<HeadView, Grid>>
 
-function drawFrame({ view, anim, frame, mood }: FrameSpec): string[] {
+const HAIR_PX = 'hHj'
+
+/** Rows the head sits below the top of the frame: body bob plus its own trail. */
+function headY(view: View, anim: Anim, frame: number): number {
+  const p = pose(view, anim, frame)
+  return p.bob + (p.headDy ?? 0)
+}
+
+/**
+ * Hair trails the head by a frame. When the head has just dropped (`lag` < 0) the
+ * crown is still a row higher and the ends haven't come down yet; when it has just
+ * risen (`lag` > 0) the crown sits a row lower and the ends hang a row longer.
+ * Caps and skin are rigid: only hair pixels move.
+ */
+function trailHair(g: Grid, top: number, lag: number): Grid {
+  if (lag === 0) return g
+  const h = g.length
+  for (let x = 0; x < g[0].length; x++) {
+    // Crown: the outline above the first hair pixel in this column.
+    let y = 0
+    while (y < h && g[y][x] === '.') y++
+    if (y < h - 1 && g[y][x] === 'k' && HAIR_PX.includes(g[y + 1][x])) {
+      if (lag < 0 && y > 0) {
+        g[y - 1][x] = 'k'
+        g[y][x] = g[y + 1][x]
+      } else if (lag > 0 && y > top - 1 && HAIR_PX.includes(g[y + 2]?.[x] ?? '')) {
+        g[y][x] = '.'
+        g[y + 1][x] = 'k'
+      }
+    }
+    // Ends: the lowest hair pixel with only outline and air below it.
+    for (let e = top + HEAD_H - 2; e >= top + 10; e--) {
+      if (!HAIR_PX.includes(g[e][x]) || g[e + 1]?.[x] !== 'k') continue
+      const below = g[e + 2]?.[x]
+      // Only ends that hang in the air move; hair over a face or an ear stays put.
+      if (below !== undefined && below !== '.') break
+      if (lag < 0 && HAIR_PX.includes(g[e - 1][x])) {
+        g[e][x] = 'k'
+        g[e + 1][x] = '.'
+      } else if (lag > 0 && below === '.') {
+        g[e + 1][x] = g[e][x]
+        g[e + 2][x] = 'k'
+      }
+      break
+    }
+  }
+  // Columns move one at a time, so re-ink the edge, then drop ink left floating
+  // above a crown that sank (outline() only inks pixels that touch colour).
+  const out = outline(g)
+  for (let y = 0; y < top + 9; y++)
+    for (let x = 0; x < out[0].length; x++) {
+      if (out[y][x] !== 'k') continue
+      const near = [out[y - 1]?.[x], out[y + 1]?.[x], out[y][x - 1], out[y][x + 1]]
+      if (!near.some((c) => c !== undefined && c !== '.' && c !== 'k')) out[y][x] = '.'
+    }
+  return out
+}
+
+function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false }: FrameSpec): string[] {
   const p = pose(view, anim, frame)
   const side = view === 'left' || view === 'right'
+  const shut = p.blink || blink
   const g = blank()
   if (side) legsSide(g, p.near, p.far)
   else legsFront(g, p.front)
 
-  const upper = blank(CHAR_W, 27)
-  const head = HEADS[side ? 'side' : view === 'back' ? 'back' : 'front'].map((r) => [...r])
+  // Body behind the head, the head itself, then whatever is held in front of it.
+  const behind = blank(CHAR_W, 27)
+  const before = blank(CHAR_W, 27)
+  const head = HEADS[hair][side ? 'side' : view === 'back' ? 'back' : 'front'].map((r) => [...r])
   if (side) {
-    torsoSide(upper)
-    faceSide(head, mood, p.blink)
-    stamp(upper, rows(head), p.headDx, 0)
-    armSide(upper, p.swing)
+    torsoSide(behind)
+    faceSide(head, mood, shut)
+    armSide(before, p.swing)
   } else {
     const holding = view === 'front' && p.bowl !== undefined
-    torsoFront(upper, view === 'back' ? 'back' : 'front')
-    if (holding) armsHold(upper)
-    else {
-      armFront(upper, 4, p.arms[0])
-      armFront(upper, 18, p.arms[1])
-    }
-    if (view === 'front') faceFront(head, mood, p.blink, p.chew ?? null)
-    stamp(upper, rows(head), p.headDx, 0)
-    if (holding) stamp(upper, BOWL, 6, 17 - (p.bowl ?? 0))
+    torsoFront(behind, view === 'back' ? 'back' : 'front')
+    if (holding) armsHold(behind)
+    else
+      ([4, 18] as const).forEach((x, i) => {
+        const to = p.reach?.[i]
+        if (to) armReach(before, x, to)
+        else armFront(behind, x, p.arms[i])
+      })
+    if (view === 'front') faceFront(head, mood, shut, p.chew ?? null)
+    if (holding) stamp(before, BOWL, 6, 17 - (p.bowl ?? 0))
   }
-  stamp(g, rows(upper), 0, p.bob)
+
+  const y = headY(view, anim, frame)
+  const prev = headY(view, anim, (frame + frameCount(view, anim) - 1) % frameCount(view, anim))
+  // The head grid gets a spare row above so a lifted crown is not clipped.
+  const lifted = blank(CHAR_W, HEAD_H + 2)
+  stamp(lifted, rows(head), 0, 1)
+  stamp(g, rows(behind), 0, p.bob)
+  stamp(g, rows(trailHair(lifted, 1, prev - y)), p.headDx, y - 1)
+  stamp(g, rows(before), 0, p.bob)
   return rows(g)
 }
 
@@ -712,7 +1000,7 @@ export interface VendorSpec {
 const vendorCache = new Map<string, Sprite>()
 
 const VENDOR_HEAD = (() => {
-  const head = headFront()
+  const head = headFront(HAIR_STYLES.bowl)
   // Headband: a white cloth band across the hair, knot on the right.
   for (let x = 0; x < VENDOR_W; x++) {
     for (const [y, c] of [[5, 'w'], [6, 'p']] as const) if ('hHj'.includes(head[y][x])) head[y][x] = c
@@ -726,7 +1014,7 @@ const AUNTIE_HEAD = (() => {
   fill(bun, ellipse(18.5, 3, 3.2, 2.8), 'h', 'H')
   const g = blank(CHAR_W, HEAD_H)
   stamp(g, rows(outline(bun)), 0, 0)
-  stamp(g, rows(headFront()), 0, 0)
+  stamp(g, rows(headFront(HAIR_STYLES.bowl)), 0, 0)
   for (const [x, y, c] of [[20, 1, 'r'], [19, 2, 'r'], [21, 2, 'r'], [20, 3, 'R'], [20, 2, 'y']] as const) g[y][x] = c
   return g
 })()

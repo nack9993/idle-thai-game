@@ -1,4 +1,5 @@
-import { STATIONS } from './data'
+import { STATIONS, UPGRADE_IDS } from './data'
+import { maxTier } from './economy'
 import { D } from './decimal'
 import type { GameState } from './types'
 
@@ -30,7 +31,25 @@ function isValidShape(d: Record<string, unknown>): boolean {
   const st = d.stations as Record<string, { level?: unknown }> | undefined
   if (!st || !STATIONS.every(({ id }) => typeof st[id]?.level === 'number')) return false
   const up = d.upgrades as Record<string, unknown> | undefined
+  // `shade` may be missing: such saves predate decor and are migrated after validation.
   return !!up && ['seats', 'promo', 'tips'].every((k) => typeof up[k] === 'number')
+}
+
+/** Old upgrade level → decor tier: the tier whose stat is closest to what that level gave. */
+const LEGACY_TIER_FROM: Record<'seats' | 'promo' | 'tips', readonly number[]> = {
+  // Minimum old level for tiers 1, 2, 3.
+  seats: [1, 3, 6],
+  promo: [1, 5, 12],
+  tips: [1, 5, 12],
+}
+
+/** Saves from before decor stored levels (up to 7 / 20 / 20) and had no shade; map them onto tiers. */
+function migrateDecor(up: Record<string, number>): boolean {
+  if (up.shade === undefined) {
+    for (const id of ['seats', 'promo', 'tips'] as const) up[id] = LEGACY_TIER_FROM[id].filter((min) => up[id] >= min).length
+    up.shade = 0
+  }
+  return UPGRADE_IDS.every((id) => Number.isInteger(up[id]) && up[id] >= 0 && up[id] <= maxTier(id))
 }
 
 export function deserialize(raw: string): GameState | null {
@@ -40,6 +59,7 @@ export function deserialize(raw: string): GameState | null {
     if (checksum(JSON.stringify(parsed.data)) !== parsed.sum) return null
     const d = parsed.data as Record<string, unknown>
     if (!isValidShape(d)) return null
+    if (!migrateDecor(d.upgrades as Record<string, number>)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

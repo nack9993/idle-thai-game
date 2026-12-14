@@ -1,6 +1,6 @@
 import { ICON, type Sprite } from '../../art/pixels'
 import { canAfford, hireChef, hireManager, hireWaiter } from '../../core/actions'
-import { MANAGER_COST, STATIONS, WAITER_COST } from '../../core/data'
+import { dishFor, MANAGER_COST, STATIONS, WAITER_COST } from '../../core/data'
 import { D } from '../../core/decimal'
 import type { GameState } from '../../core/types'
 import { formatCash } from '../format'
@@ -42,7 +42,7 @@ export function StaffPanel() {
         <HireRow
           key={def.id}
           icon={ICON.chef}
-          title={`${t('chefFor')} ${def.nameTh}`}
+          title={`${t('chefFor')} ${dishFor(s.locationIndex, def.id).nameTh}`}
           desc={t('chefDesc')}
           cost={def.chefCost}
           hired={s.stations[def.id].hasChef}

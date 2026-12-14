@@ -55,6 +55,20 @@ describe('save', () => {
     expect(deserialize(JSON.stringify(obj))!.worldTimeSec).toBe(0)
   })
 
+  it('maps a pre-decor save from upgrade levels onto decor tiers', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    obj.data.upgrades = { seats: 7, promo: 4, tips: 20 }
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))!.upgrades).toEqual({ seats: 3, promo: 1, tips: 3, shade: 0 })
+  })
+
+  it('rejects decor tiers out of range', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    obj.data.upgrades.shade = 4
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
   it('rejects a negative world clock', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     obj.data.worldTimeSec = -5

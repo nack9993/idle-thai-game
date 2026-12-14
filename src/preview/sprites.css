@@ -231,3 +231,9 @@ figcaption {
   font: 500 13px/1.35 var(--thai);
   color: var(--muted);
 }
+
+.menus { display: grid; gap: 14px; }
+.menu-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; }
+.menu-row h3 { flex: 0 0 100%; margin: 0; }
+.menu-row figure { margin: 0; display: grid; justify-items: center; gap: 4px; }
+.menu-row figcaption { font-size: 13px; }

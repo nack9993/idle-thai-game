@@ -26,6 +26,7 @@
             <fieldset><legend>View</legend><div class="seg" id="view"></div></fieldset>
             <fieldset><legend>Animation</legend><div class="seg" id="anim"></div></fieldset>
             <fieldset><legend>Mood</legend><div class="seg" id="mood"></div></fieldset>
+            <fieldset><legend>Hair</legend><div class="seg" id="hair"></div></fieldset>
             <fieldset><legend>Outfit</legend><div class="seg" id="outfit"></div></fieldset>
             <label class="toggle"><input type="checkbox" id="pause" /> Pause</label>
           </div>
@@ -43,8 +44,26 @@
       <section class="card" aria-labelledby="moods-h">
         <h2 id="moods-h">อารมณ์</h2>
         <div class="moods" id="moods"></div>
+        <h3>Hair</h3>
+        <div class="moods" id="hairs"></div>
         <h3>Emotes</h3>
         <div class="moods" id="emotes"></div>
+      </section>
+      <section class="card" aria-labelledby="menus-h">
+        <h2 id="menus-h">เมนูแต่ละทำเล</h2>
+        <p class="hint">Five dishes per location, in station slot order. From <code>MENUS</code> in <code>src/core/data.ts</code> and <code>DISH</code> in <code>src/art/pixels.ts</code></p>
+        <div class="menus" id="menus"></div>
+      </section>
+      <section class="card" aria-labelledby="decor-h">
+        <h2 id="decor-h">ของตกแต่งร้าน</h2>
+        <p class="hint">Every decor piece, then each item at tier 1–3 in front of the cart (iPhone 14 layout; cart drawn as a stand-in, hung pieces not shown). From <code>DECOR</code> in <code>src/art/decor.ts</code> and <code>decorPieces</code> in <code>src/render/decor.ts</code></p>
+        <div class="moods" id="decor-pieces"></div>
+        <div class="menus" id="decor-tiers"></div>
+      </section>
+      <section class="card" aria-labelledby="locations-h">
+        <h2 id="locations-h">หน้าร้านแต่ละทำเล</h2>
+        <p class="hint">Each location's shop and surroundings with every decor item at tier 3, day and night (iPhone 14 layout, no HUD). From <code>src/render/themes/</code></p>
+        <div class="menus" id="locations"></div>
       </section>
     </main>
     <script type="module" src="/src/preview/sprites.ts"></script>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
-import { PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
+import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
@@ -76,7 +76,7 @@ describe('tick', () => {
   it('picks among all unlocked stations', () => {
     const s = createInitialState(0, 3)
     s.stations['som-tam'].level = 1
-    s.upgrades.seats = 7
+    s.upgrades.seats = 3
     run(s, 30)
     const ids = new Set(s.queue.map((c) => c.stationId))
     expect(ids.has('moo-ping') && ids.has('som-tam')).toBe(true)
@@ -108,6 +108,16 @@ describe('patience', () => {
     expect(events).toContainEqual({ type: 'customerLeft', customerId: id })
     expect(s.queue).toHaveLength(0)
     expect(s.cash.eq(cash)).toBe(true)
+  })
+
+  it('gives shade decor customers more patience', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    s.spawnTimerSec = -1e9
+    s.upgrades.shade = 1
+    s.queue[0].waitedSec = PATIENCE_SEC + 10
+    tick(s, 0.1)
+    expect(s.queue).toHaveLength(1)
   })
 
   it('stops draining while their dish is cooking or waiting to be served', () => {

@@ -1,6 +1,6 @@
 import { DISH } from '../art/pixels'
 import { buyStationLevel, canAfford } from '../core/actions'
-import { STATION_BY_ID } from '../core/data'
+import { dishFor, STATION_BY_ID } from '../core/data'
 import { globalMultiplier, levelCost, profitPerDish } from '../core/economy'
 import { formatCash } from './format'
 import { t } from './i18n'
@@ -18,6 +18,7 @@ export function UnlockModal() {
     id
       ? {
           def: STATION_BY_ID[id],
+          dish: dishFor(s.locationIndex, id),
           cost: levelCost(STATION_BY_ID[id], 0),
           profit: profitPerDish(STATION_BY_ID[id], 1).mul(globalMultiplier(s)),
         }
@@ -30,11 +31,11 @@ export function UnlockModal() {
     <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="panel modal" role="dialog" aria-labelledby="unlock-title">
         <h2 id="unlock-title" class="panel-title">
-          {t('unlock')} {view.def.nameTh}
+          {t('unlock')} {view.dish.nameTh}
         </h2>
         <div class="panel-body">
           <p class="big unlock-dish">
-            <span class="slot"><PixelIcon sprite={DISH[view.def.id]} scale={4} /></span>
+            <span class="slot"><PixelIcon sprite={DISH[view.dish.id]} scale={4} /></span>
           </p>
           <p>
             <b>{t('unlockAsk')}</b>

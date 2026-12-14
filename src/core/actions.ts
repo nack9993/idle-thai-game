@@ -1,6 +1,6 @@
-import { MANAGER_COST, STATION_BY_ID, UPGRADES, WAITER_COST } from './data'
+import { MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
-import { levelCost, upgradeCost } from './economy'
+import { levelCost, maxTier, upgradeCost } from './economy'
 import { canPrestige, prestigeStarsFor } from './offline'
 import { createInitialState } from './state'
 import { serve, startCooking } from './tick'
@@ -46,7 +46,7 @@ export function hireManager(s: GameState): boolean {
 
 export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   const lvl = s.upgrades[id]
-  if (lvl >= UPGRADES[id].maxLevel) return false
+  if (lvl >= maxTier(id)) return false
   if (!pay(s, upgradeCost(id, lvl))) return false
   s.upgrades[id] = lvl + 1
   return true
