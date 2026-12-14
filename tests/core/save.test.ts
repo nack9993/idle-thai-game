@@ -1,0 +1,57 @@
+import { describe, expect, it } from 'vitest'
+import { hireChef, hireWaiter } from '../../src/core/actions'
+import { STEP_SEC } from '../../src/core/data'
+import { D } from '../../src/core/decimal'
+import { checksum, deserialize, serialize } from '../../src/core/save'
+import { createInitialState } from '../../src/core/state'
+import { tick } from '../../src/core/tick'
+
+function midGame() {
+  const s = createInitialState(123, 5)
+  s.cash = D(1e6)
+  s.stations['som-tam'].level = 3
+  hireChef(s, 'moo-ping')
+  hireWaiter(s)
+  for (let i = 0; i < 100; i++) tick(s, STEP_SEC)
+  return s
+}
+
+describe('save', () => {
+  it('round-trips a mid-game state', () => {
+    const s = midGame()
+    const back = deserialize(serialize(s))!
+    expect(back).not.toBeNull()
+    expect(back.cash.eq(s.cash)).toBe(true)
+    expect(back.runEarned.eq(s.runEarned)).toBe(true)
+    expect(back.lifetimeEarned.eq(s.lifetimeEarned)).toBe(true)
+    const strip = (x: typeof s) => ({ ...x, cash: 0, runEarned: 0, lifetimeEarned: 0 })
+    expect(strip(back)).toEqual(strip(s))
+  })
+
+  it('keeps 1e300 cash exactly', () => {
+    const s = createInitialState(0)
+    s.cash = D('1e300')
+    expect(deserialize(serialize(s))!.cash.eq(D('1e300'))).toBe(true)
+  })
+
+  it('rejects a tampered payload', () => {
+    const raw = serialize(midGame())
+    const tampered = raw.replace('"stars":0', '"stars":9')
+    expect(tampered).not.toBe(raw)
+    expect(deserialize(tampered)).toBeNull()
+  })
+
+  it('rejects malformed JSON and unknown versions without throwing', () => {
+    expect(deserialize('{')).toBeNull()
+    expect(deserialize('null')).toBeNull()
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    expect(deserialize(JSON.stringify({ ...obj, v: 99 }))).toBeNull()
+  })
+
+  it('rejects a payload with a valid checksum but missing fields', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    delete obj.data.stations
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+})

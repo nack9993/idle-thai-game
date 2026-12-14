@@ -1,0 +1,49 @@
+import { STATIONS } from './data'
+import { D } from './decimal'
+import type { GameState } from './types'
+
+export const CURRENT_SAVE_VERSION = 1
+
+const DECIMAL_FIELDS = ['cash', 'lifetimeEarned', 'runEarned'] as const
+
+/** FNV-1a 32-bit, hex. Detects accidental corruption and casual edits, not a security boundary. */
+export function checksum(str: string): string {
+  let h = 0x811c9dc5
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i)
+    h = Math.imul(h, 0x01000193)
+  }
+  return (h >>> 0).toString(16).padStart(8, '0')
+}
+
+export function serialize(s: GameState): string {
+  const data = { ...s, cash: s.cash.toString(), lifetimeEarned: s.lifetimeEarned.toString(), runEarned: s.runEarned.toString() }
+  const json = JSON.stringify(data)
+  return `{"v":${CURRENT_SAVE_VERSION},"sum":"${checksum(json)}","data":${json}}`
+}
+
+function isValidShape(d: Record<string, unknown>): boolean {
+  const num = (k: string) => typeof d[k] === 'number' && Number.isFinite(d[k])
+  if (!['rngSeed', 'nextCustomerId', 'stars', 'locationIndex', 'spawnTimerSec', 'lastSavedAt'].every(num)) return false
+  if (!DECIMAL_FIELDS.every((k) => typeof d[k] === 'string')) return false
+  if (typeof d.hasWaiter !== 'boolean' || typeof d.hasManager !== 'boolean' || !Array.isArray(d.queue)) return false
+  const st = d.stations as Record<string, { level?: unknown }> | undefined
+  if (!st || !STATIONS.every(({ id }) => typeof st[id]?.level === 'number')) return false
+  const up = d.upgrades as Record<string, unknown> | undefined
+  return !!up && ['seats', 'promo', 'tips'].every((k) => typeof up[k] === 'number')
+}
+
+export function deserialize(raw: string): GameState | null {
+  try {
+    const parsed = JSON.parse(raw)
+    if (!parsed || parsed.v !== CURRENT_SAVE_VERSION || typeof parsed.data !== 'object' || !parsed.data) return null
+    if (checksum(JSON.stringify(parsed.data)) !== parsed.sum) return null
+    const d = parsed.data as Record<string, unknown>
+    if (!isValidShape(d)) return null
+    const decimals = Object.fromEntries(DECIMAL_FIELDS.map((k) => [k, D(d[k] as string)]))
+    if (Object.values(decimals).some((x) => !Number.isFinite(x.mantissa) || !Number.isFinite(x.exponent))) return null
+    return { ...(d as unknown as GameState), ...decimals }
+  } catch {
+    return null
+  }
+}
