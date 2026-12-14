@@ -83,6 +83,11 @@ export function engageVisitor(s: GameState): boolean {
   return true
 }
 
+/** The offer closed without a claim (e.g. the ad was skipped): the visitor waits out their stay again. */
+export function releaseVisitor(s: GameState): void {
+  if (s.visitor) s.visitor.engaged = false
+}
+
 /** The player turned the offer down: the visitor leaves now. */
 export function dismissVisitor(s: GameState): GameEvent[] {
   if (!s.visitor) return []

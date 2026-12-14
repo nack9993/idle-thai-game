@@ -1,12 +1,28 @@
 import { VISITOR_PROPS } from '../art/characters'
-import { boostCashAmount, claimVisitor, dismissVisitor } from '../core/boosts'
+import { createVisitorClaim } from '../app/visitorClaim'
+import { boostCashAmount } from '../core/boosts'
 import { requestReward } from '../platform/rewards'
 import { visitorLook } from '../render/visitorLook'
 import { formatCash } from './format'
 import { t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
-import { act, actCue, controller, version, visitorPrompt } from './store'
+import { feedback } from '../app/feedback'
+import { bump, controller, version, visitorPrompt } from './store'
+
+/** One flow for the app: its pending guard must outlive re-renders. */
+const flow = createVisitorClaim({
+  state: () => controller().state,
+  requestReward,
+  onClaimed: () => {
+    feedback.emit('boost')
+    void controller().save()
+  },
+  close: () => {
+    visitorPrompt.value = false
+    bump()
+  },
+})
 
 /** A visitor's offer: claim their boost (later behind a rewarded ad) or send them off. */
 export function VisitorModal() {
@@ -18,20 +34,9 @@ export function VisitorModal() {
     visitor ? { boost: visitor.boost, cash: visitor.boost === 'cash' ? boostCashAmount(s) : null } : null,
   )
   if (!view) return null
-  const close = () => (visitorPrompt.value = false)
-  const dismiss = () => {
-    act(dismissVisitor)
-    close()
-  }
-  const claim = async () => {
-    // Watching the ad may take a while; the visitor waits (engaged) until we come back.
-    const ok = await requestReward()
-    if (ok && actCue('boost', (x) => claimVisitor(x).length > 0)) void controller().save()
-    close()
-  }
   const prop = VISITOR_PROPS[visitorLook(view.boost).prop]
   return (
-    <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && dismiss()}>
+    <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => !leaving && e.target === e.currentTarget && flow.dismiss()}>
       <div class="panel modal" role="dialog" aria-labelledby="visitor-title">
         <h2 id="visitor-title" class="panel-title">{t(`visitor_${view.boost}`)}</h2>
         <div class="panel-body">
@@ -44,8 +49,16 @@ export function VisitorModal() {
             {view.cash && ` ${formatCash(view.cash)}`}
           </p>
           <div class="actions">
-            <button class="btn" onClick={dismiss}>{t('noThanks')}</button>
-            <button class="btn buy" onClick={() => void claim()}>
+            <button class="btn" disabled={leaving || flow.pending()} onClick={() => flow.dismiss()}>{t('noThanks')}</button>
+            <button
+              class="btn buy"
+              disabled={leaving || flow.pending()}
+              onClick={() => {
+                const done = flow.claim()
+                bump()
+                void done
+              }}
+            >
               <span class="btn-verb">{t('claim')}</span>
             </button>
           </div>
