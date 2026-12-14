@@ -349,6 +349,18 @@ const FACES: Record<Mood, Face> = {
   bored: { eye: ['..', 'kk', 'ii'], mouth: ['....', 'kkk.'] },
   angry: { eye: ['k.', 'kk', 'wi'], mirror: true, mouth: ['.kk.', 'k..k'] },
 }
+/**
+ * Customer faces in the softer chibi style: tall 1×2 ink eyes with no white, a coral blush that
+ * is always there, and a mouth only when the mood needs one. Eyes sit in the inner column of the
+ * 2×3 patch (the left patch is mirrored for the right eye), so they read as a pair.
+ */
+const SOFT_FACES: Record<Mood, Face> = {
+  neutral: { eye: ['.k', '.k', '.k'], mirror: true, mouth: ['....', '....'], blush: true },
+  happy: { eye: ['.k', '.k', '.k'], mirror: true, mouth: ['k..k', '.kk.'], blush: true },
+  excited: { eye: ['.w', '.k', '.k'], mirror: true, mouth: ['.kk.', '.RR.'], blush: true },
+  bored: { eye: ['..', 'kk', '.k'], mirror: true, mouth: ['....', '.kk.'], blush: true },
+  angry: { eye: ['k.', '.k', '.k'], mirror: true, mouth: ['.kk.', 'k..k'], blush: true },
+}
 const BLINK: Face['eye'] = ['..', '..', 'kk']
 const CHEW: Face['mouth'][] = [['.kk.', '.kk.'], ['....', 'kRRk']]
 /** Side mouths, 2×2, facing left. */
@@ -363,8 +375,8 @@ const SIDE_MOUTH: Record<Mood, readonly string[]> = {
 const EYE_Y = 9
 const MOUTH_Y = 13
 
-function faceFront(g: Grid, mood: Mood, blink: boolean, chew: number | null): void {
-  const f = FACES[mood]
+function faceFront(g: Grid, mood: Mood, blink: boolean, chew: number | null, faces = FACES): void {
+  const f = faces[mood]
   const eye = blink ? BLINK : f.eye
   stamp(g, eye, 8, EYE_Y)
   stamp(g, f.mirror && !blink ? flipRows(eye) : eye, 14, EYE_Y)
@@ -373,8 +385,8 @@ function faceFront(g: Grid, mood: Mood, blink: boolean, chew: number | null): vo
 }
 
 /** Side face, facing left. */
-function faceSide(g: Grid, mood: Mood, blink: boolean): void {
-  const f = FACES[mood]
+function faceSide(g: Grid, mood: Mood, blink: boolean, faces = FACES): void {
+  const f = faces[mood]
   stamp(g, flipRows(blink ? BLINK : f.eye), 5, EYE_Y)
   stamp(g, SIDE_MOUTH[mood], 4, MOUTH_Y)
   if (f.blush) g[EYE_Y + 3][7] = g[EYE_Y + 3][8] = 'c'
@@ -872,7 +884,7 @@ function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear
   const office = gear === 'tie'
   if (side) {
     torsoSide(behind, gear)
-    faceSide(head, mood, shut)
+    faceSide(head, mood, shut, SOFT_FACES)
     if (office) glassesSide(head)
     armSide(before, p.swing)
   } else {
@@ -885,7 +897,7 @@ function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear
         if (to) armReach(before, x, to)
         else armFront(behind, x, p.arms[i])
       })
-    if (view === 'front') faceFront(head, mood, shut, p.chew ?? null)
+    if (view === 'front') faceFront(head, mood, shut, p.chew ?? null, SOFT_FACES)
     if (office && view === 'front') glassesFront(head)
     if (holding) stamp(before, BOWL, 6, 17 - (p.bowl ?? 0))
   }
@@ -922,10 +934,15 @@ function mix(c: number, to: number, t: number): number {
   return ch(16) | ch(8) | ch(0)
 }
 
+const CUSTOMER_INK = 0x24161f
+
 /** Adds the highlight and deep-shade keys a base swap implies. */
 function outfit(o: Palette): Palette {
   const out: Palette = { ...o }
-  if (o.h !== undefined) out.j = mix(o.h, 0xffffff, 0.2)
+  // A warm caramel shine, so dark hair still catches the light.
+  if (o.h !== undefined) out.j = mix(o.h, 0xffb070, 0.35)
+  // Customers get a deeper plum-black ink than the scene's brown outline, for crisper edges.
+  out.k ??= CUSTOMER_INK
   if (o.x !== undefined) out.z = mix(o.x, 0xffffff, 0.3)
   if (o.S !== undefined) out.d = mix(o.S, 0x000000, 0.15)
   return out
