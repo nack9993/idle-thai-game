@@ -1,0 +1,1061 @@
+import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture } from 'pixi.js'
+import { darkness, hourOfDay } from '../core/daytime'
+import { bakeLightmap, stallLights } from './lightmap'
+import { easeDarkness, nightLook } from './nightLook'
+import {
+  ANIM_FPS,
+  AUNTIE_SWAP,
+  type Anim,
+  CHAR_SCALE,
+  CUSTOMER_OUTFITS,
+  customerFrame,
+  EMOTE_BUBBLE,
+  type Emote,
+  EMOTES,
+  frameCount,
+  type Mood,
+  type View,
+  VENDOR_COUNTER_ROW,
+  VENDOR_FPS,
+  VENDOR_FRAMES,
+  type VendorAnim,
+  vendorFrame,
+  VENDOR_W,
+  WOK_CX,
+  WOK_X,
+  wokFrame,
+} from '../art/characters'
+import {
+  CHECK,
+  DISH,
+  LOCK,
+  type Palette,
+  type Sprite,
+  spriteRuns,
+} from '../art/pixels'
+import { STATIONS } from '../core/data'
+import type { Decimal } from '../core/decimal'
+import { cookSec, levelCost, seatCapacity } from '../core/economy'
+import type { GameEvent, GameState, StationId } from '../core/types'
+import { CashText } from './cashText'
+import { type Feeling, facingFor, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
+import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
+import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX } from './layout'
+
+const INK = 0x3a2420
+const C = {
+  sidewalk: 0xe9c9a6,
+  sidewalkLine: 0xd6b08a,
+  curb: 0xcdbca4,
+  curbShade: 0x9a8c7a,
+  grass: 0x6fb35c,
+  grassDark: 0x4f9a45,
+  grassLight: 0x8fcf6a,
+  road: 0x9d968f,
+  roadDark: 0x8a837c,
+  roadLight: 0xaba49d,
+  lane: 0xf2e3c4,
+  wood: 0xb8743f,
+  woodLight: 0xd8975a,
+  woodDark: 0x8a5230,
+  cream: 0xfff1d6,
+  red: 0xd9473b,
+  redDark: 0xa8302b,
+  teal: 0x2f9e9a,
+  tealDark: 0x1f6f6c,
+  wall: 0xf0dcb4,
+  steel: 0xb7bcc2,
+  steelDark: 0x6b7076,
+  coal: 0x4a3a36,
+  ember: 0xf27a2e,
+  bulb: 0xffe58a,
+  glow: 0xffd56a,
+  trayIn: 0x6e3f22,
+  bubbleRing: 0xf39a3a,
+  patienceOk: 0x5cc46a,
+  gold: 0xffd447,
+} as const
+
+/** Customer walking speed, art pixels per second. */
+const WALK_SPEED = 70
+const MIN_MOVE_SEC = 0.35
+/** After being served they walk off eating, showing a heart or note this long. */
+const EAT_SEC = 1.2
+/** How far past the screen edge someone walks before they are removed. */
+const OFFSCREEN = 16
+/** Vendor: walking speed inside the cart, where they stand when free, and the cart's counter top. */
+const VENDOR_SPEED = 60
+const VENDOR_HOME = 56
+/** The auntie (hired with the waiter): where she waits, and how far she keeps from the vendor's centre. */
+const AUNTIE_HOME = 88
+const AUNTIE_GAP = 22
+/** Wider on the side the vendor holds the wok out. */
+const AUNTIE_WOK_GAP = 36
+/** Seconds with nothing to serve before she goes back to her spot. */
+const AUNTIE_IDLE_SEC = 3
+const VENDOR_MIN_X = 20
+const VENDOR_MAX_X = 92
+const COUNTER_Y = 51
+const SERVE_SEC = 0.5
+const CHEER_SEC = 1.4
+const EXCITED_SEC = 0.8
+const FLOAT_SEC = 0.9
+const STEAM_EVERY = 0.22
+const STEAM_LIFE = 0.8
+/** Wok smoke: a puff this often while the vendor cooks, each living this long. */
+const SMOKE_EVERY = 0.14
+const SMOKE_LIFE = 1.4
+const SMOKE = 0xd6d0ca
+const SMOKE_SHADE = 0xa89f97
+const LANTERNS = [12, 38, 74, 100]
+
+const CHEF_MINI: Sprite = { w: 5, h: 5, rows: ['.k.k.', 'kwkwk', 'kwwwk', '.kwk.', '.kkk.'] }
+
+/** Shared drawing contexts so many views can reuse one set of draw calls. */
+const contexts = new Map<string, GraphicsContext>()
+function spriteContext(key: string, s: Sprite, swap: Palette = {}): GraphicsContext {
+  let ctx = contexts.get(key)
+  if (!ctx) {
+    ctx = new GraphicsContext()
+    for (const r of spriteRuns(s, swap)) ctx.rect(r.x, r.y, r.len, 1).fill(r.color)
+    contexts.set(key, ctx)
+  }
+  return ctx
+}
+
+function silhouette(s: Sprite, color: number): GraphicsContext {
+  const swap: Palette = {}
+  for (const row of s.rows) for (const ch of row) if (ch !== '.') swap[ch] = color
+  return spriteContext(`sil:${s.rows.join('')}`, s, swap)
+}
+
+/** Order bubble: a pixel ellipse with an ink edge, coloured ring and a tail. */
+function bubbleContext(ring: number = C.bubbleRing): GraphicsContext {
+  const key = `bubble:${ring}`
+  const cached = contexts.get(key)
+  if (cached) return cached
+  const ctx = new GraphicsContext()
+  const W = 16
+  const H = 15
+  const cx = (W - 1) / 2
+  const cy = (H - 1) / 2
+  const inside = (x: number, y: number, shrink: number) =>
+    ((x - cx) / (cx + 0.5 - shrink)) ** 2 + ((y - cy) / (cy + 0.5 - shrink)) ** 2 <= 1
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      if (!inside(x, y, 0)) continue
+      const color = !inside(x, y, 1) ? INK : !inside(x, y, 2) ? ring : C.cream
+      ctx.rect(x, y, 1, 1).fill(color)
+    }
+  }
+  ctx.rect(6, H - 1, 4, 1).fill(ring)
+  ctx.rect(6, H, 4, 1).fill(INK)
+  ctx.rect(7, H, 2, 1).fill(ring)
+  ctx.rect(7, H + 1, 2, 1).fill(INK)
+  contexts.set(key, ctx)
+  return ctx
+}
+
+function hash(n: number): number {
+  let x = (n ^ 0x9e3779b9) >>> 0
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b) >>> 0
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35) >>> 0
+  return (x ^ (x >>> 16)) >>> 0
+}
+
+interface StationView {
+  root: Container
+  tray: Graphics
+  dish: Graphics
+  lock: Graphics
+  chef: Graphics
+  check: Graphics
+  bar: Graphics
+  label: CashText
+  steamClock: number
+}
+
+interface CustomerView {
+  root: Container
+  body: Graphics
+  order: Container
+  orderBubble: Graphics
+  patience: Graphics
+  /** Last drawn bar fill (art px) and tone, to skip redundant redraws. */
+  patienceKey: string
+  patienceTone: PatienceTone
+  /** Their dish is on a station right now; the bubble turns gold and bobs. */
+  cooking: boolean
+  emote: Container
+  emoteBubble: Graphics
+  emoteIcon: Graphics
+  outfit: number
+  seed: number
+  from: { x: number; y: number }
+  to: { x: number; y: number }
+  /** Waypoints still to walk after `to`; the last one is where they are headed. */
+  path: { x: number; y: number }[]
+  t: number
+  dur: number
+  facing: View
+  animClock: number
+  anim: Anim
+  feeling: Feeling
+  key: string
+  emoteKey: Emote | null
+}
+
+interface Leaver {
+  view: CustomerView
+  dir: number
+  age: number
+  /** Ran out of patience: skips eating and stomps off. */
+  angry: boolean
+}
+
+interface Particle {
+  g: Graphics
+  age: number
+  vx: number
+}
+
+interface Puff extends Particle {
+  /** Drawn size step; the puff swells as it rises. */
+  size: number
+  seed: number
+  /** Unrounded position; the drawing snaps to whole pixels. */
+  x: number
+  y: number
+}
+
+interface Floater {
+  text: CashText
+  age: number
+}
+
+const PIXEL_FONT = '"Jersey 10", monospace'
+const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
+
+export class ShopScene {
+  onStationTap: (id: StationId) => void = () => {}
+  private readonly world = new Container()
+  private readonly bg = new Graphics()
+  private readonly cart = new Container()
+  private readonly cartArt = new Graphics()
+  private readonly glow = new Graphics()
+  /** Baked night lightmap over the street, under the lantern glow and effects. */
+  private readonly night = new PixiSprite()
+  /** Holds the glow above the night tint, aligned with the cart. */
+  private readonly glowLayer = new Container()
+  private darknessGoal = 0
+  private darknessShown: number | null = null
+  private readonly vendor = new Container()
+  private readonly vendorBody = new Graphics()
+  /** Body and wok; mirrored so the wok is always held out toward the middle of the cart. */
+  private readonly vendorRig = new Container()
+  private readonly wok = new Graphics()
+  private wokKey = -1
+  /** 1: wok on the vendor's right (screen right), -1: mirrored to the left. */
+  private wokSide = 1
+  private readonly vendorEmote = new Container()
+  private readonly vendorEmoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
+  private readonly vendorEmoteIcon = new Graphics()
+  private vendorX = VENDOR_HOME
+  private vendorGoal = VENDOR_HOME
+  private vendorAnim: VendorAnim = 'idle'
+  private vendorClock = 0
+  private vendorKey = ''
+  private vendorEmoteKey: Emote | null = null
+  /** The auntie who serves once the waiter is hired. Drawn behind the vendor. */
+  private readonly auntie = new Container()
+  private readonly auntieBody = new Graphics()
+  private auntieX = AUNTIE_HOME
+  private auntieGoal = AUNTIE_HOME
+  /** A dish was served and she is on her way to hand it over. */
+  private auntiePending = false
+  private auntieIdleSec = 0
+  private auntieServeSec = 0
+  private auntieCheerSec = 0
+  private auntieAnim: VendorAnim = 'idle'
+  private auntieClock = 0
+  private auntieKey = ''
+  /** Null until the first sync, so a loaded save doesn't play the hiring cheer. */
+  private hasWaiter: boolean | null = null
+  private serveSec = 0
+  private cheerSec = 0
+  private excitedSec = 0
+  private work: StationWork[] = []
+  private queueLen = 0
+  private queueCap = 1
+  private levels = new Map<StationId, number>()
+  private readonly people = new Container()
+  private readonly fx = new Container()
+  private readonly labels = new Container()
+  private readonly sign: Text
+  private readonly stations = new Map<StationId, StationView>()
+  private readonly customers = new Map<number, CustomerView>()
+  private readonly leavers: Leaver[] = []
+  private readonly walkedOut = new Set<number>()
+  private readonly particles: Particle[] = []
+  private readonly puffs: Puff[] = []
+  private smokeClock = 0
+  private readonly floaters: Floater[] = []
+  private readonly pops = new Map<StationId, number>()
+  private readonly cooking = new Set<StationId>()
+  private f: Frame
+  private clock = 0
+
+  constructor(
+    private readonly app: Application,
+    private readonly formatCash: (d: Decimal) => string,
+    private readonly dpr = 1,
+  ) {
+    this.glow.blendMode = 'add'
+    this.auntieBody.scale.set(CHAR_SCALE)
+    this.auntie.addChild(this.auntieBody)
+    this.auntie.visible = false
+    this.cart.addChild(this.cartArt, this.auntie, this.vendor)
+    this.glowLayer.addChild(this.glow)
+    this.world.addChild(this.bg, this.cart, this.people, this.night, this.glowLayer, this.fx)
+    app.stage.addChild(this.world, this.labels)
+    this.sign = new Text({
+      text: 'อร่อยริมทาง',
+      style: { fontFamily: THAI_FONT, fontWeight: '700', fontSize: 16, fill: C.redDark },
+    })
+    this.sign.anchor.set(0.5)
+    this.labels.addChild(this.sign)
+    this.drawCart()
+    for (const def of STATIONS) this.stations.set(def.id, this.makeStation(def.id))
+    this.f = frame(app.screen.width, app.screen.height, dpr)
+    this.resize(app.screen.width, app.screen.height)
+  }
+
+  resize(w: number, h: number): void {
+    this.f = frame(w, h, this.dpr)
+    const { px, cartX, cartY } = this.f
+    this.world.scale.set(px)
+    this.cart.position.set(cartX, cartY)
+    this.glowLayer.position.set(cartX, cartY)
+    this.drawBackground()
+    this.bakeNight()
+    this.sign.position.set((cartX + CART_W / 2) * px, (cartY + 5.5) * px)
+    this.sign.style.fontSize = Math.round(6 * px)
+    STATIONS.forEach((def, i) => {
+      const v = this.stations.get(def.id)!
+      const cx = cartX + slotX(i) + SLOT.w / 2
+      v.label.position.set(cx * px, (cartY + SLOT.trayY + 18.5) * px)
+      v.label.setStyle({ fontSize: Math.round(5.5 * px) })
+    })
+    for (const view of this.customers.values()) view.t = Math.min(view.t, 0.999)
+  }
+
+  // ---------- static art ----------
+
+  /** Rebuilds the night lightmap for the current layout, one texel per art pixel. */
+  private bakeNight(): void {
+    const w = Math.ceil(this.f.artW)
+    const h = Math.ceil(this.f.artH)
+    const { cartX, cartY } = this.f
+    const walkEnd = cartY + 4
+    const lights = stallLights({
+      cartX,
+      cartY,
+      cartW: CART_W,
+      cartH: CART_H,
+      lanterns: LANTERNS,
+      lanternY: 29,
+      queueY: Math.round((queueSlotArt(0, this.f).y + queueSlotArt(5, this.f).y) / 2),
+      banners: [cartX - 4, cartX + CART_W + 4].filter((x) => x >= 4 && x <= w - 4),
+      bannerY: Math.max(2, walkEnd - 34) + 12,
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    canvas.getContext('2d')!.putImageData(new ImageData(bakeLightmap(w, h, lights), w, h), 0, 0)
+    const old = this.night.texture
+    const tex = Texture.from(canvas)
+    tex.source.scaleMode = 'nearest'
+    this.night.texture = tex
+    if (old !== Texture.EMPTY) old.destroy(true)
+  }
+
+  private drawBackground(): void {
+    const g = this.bg.clear()
+    const W = Math.ceil(this.f.artW)
+    const H = Math.ceil(this.f.artH)
+    const { cartY } = this.f
+    const walkEnd = cartY + 4
+    const grassEnd = walkEnd + 10
+    const roadEnd = H - 16
+
+    g.rect(0, 0, W, walkEnd).fill(C.sidewalk)
+    for (let y = 9; y < walkEnd; y += 10) g.rect(0, y, W, 1).fill(C.sidewalkLine)
+    for (let row = 0; row * 10 < walkEnd; row++) {
+      for (let x = row % 2 ? 8 : 0; x < W; x += 16) g.rect(x, row * 10, 1, 9).fill(C.sidewalkLine)
+    }
+
+    g.rect(0, walkEnd, W, 1).fill(C.curb).rect(0, walkEnd + 1, W, 1).fill(C.curbShade)
+    g.rect(0, walkEnd + 2, W, grassEnd - walkEnd - 4).fill(C.grass)
+    for (let x = 0; x < W; x += 3) {
+      const r = hash(x)
+      if (r % 3 === 0) g.rect(x, walkEnd + 3 + (r % 5), 1, 2).fill(C.grassDark)
+      if (r % 7 === 0) g.rect(x + 1, walkEnd + 2 + (r % 4), 1, 1).fill(C.grassLight)
+    }
+    g.rect(0, grassEnd - 2, W, 1).fill(C.curb).rect(0, grassEnd - 1, W, 1).fill(C.curbShade)
+
+    g.rect(0, grassEnd, W, roadEnd - grassEnd).fill(C.road)
+    for (let i = 0; i < (W * (roadEnd - grassEnd)) / 40; i++) {
+      const r = hash(i + 7919)
+      const x = r % W
+      const y = grassEnd + ((r >>> 12) % (roadEnd - grassEnd))
+      g.rect(x, y, 1, 1).fill(r % 2 ? C.roadDark : C.roadLight)
+    }
+    const row0 = queueSlotArt(0, this.f).y
+    const row1 = queueSlotArt(5, this.f).y
+    for (const y of [cartY + CART_H - 22, Math.round((row0 + row1) / 2) - 8]) {
+      for (let x = -4; x < W; x += 18) g.rect(x, y, 10, 2).fill(C.lane)
+    }
+
+    g.rect(0, roadEnd, W, 1).fill(C.curbShade).rect(0, roadEnd + 1, W, 2).fill(C.curb)
+    g.rect(0, roadEnd + 3, W, H - roadEnd - 3).fill(C.sidewalk)
+    for (let x = 4; x < W; x += 16) g.rect(x, roadEnd + 3, 1, H).fill(C.sidewalkLine)
+
+    // Shop banners on the far sidewalk, either side of the cart.
+    const { cartX } = this.f
+    for (const bx of [cartX - 6, cartX + CART_W + 2]) {
+      if (bx < 2 || bx > W - 6) continue
+      const top = Math.max(2, walkEnd - 34)
+      g.rect(bx + 1, top, 2, walkEnd - top + 2).fill(INK)
+      g.rect(bx - 2, top + 2, 8, 20).fill(INK)
+      g.rect(bx - 1, top + 3, 6, 18).fill(C.red)
+      g.rect(bx - 1, top + 3, 6, 2).fill(C.gold)
+      g.rect(bx, top + 8, 4, 1).fill(C.gold).rect(bx + 1, top + 10, 2, 4).fill(C.cream)
+      g.rect(bx - 1, top + 19, 6, 2).fill(C.gold)
+    }
+
+    // Cart shadow on the road.
+    g.rect(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6).fill({ color: INK, alpha: 0.22 })
+  }
+
+  private drawCart(): void {
+    const g = this.cartArt
+    const stripes = [C.red, C.cream, C.teal, C.cream]
+
+    // Interior.
+    g.rect(6, 20, 100, 31).fill(C.wall)
+    g.rect(8, 35, 96, 2).fill(C.woodDark)
+    const bottles: [number, number][] = [[17, C.red], [23, C.teal], [30, C.gold], [44, 0x78c24a], [65, C.red], [80, C.gold], [86, C.teal], [93, C.red]]
+    for (const [x, col] of bottles) g.rect(x, 29, 4, 6).fill(INK).rect(x + 1, 30, 2, 5).fill(col).rect(x + 1, 28, 2, 1).fill(INK)
+    // Pot (left) and charcoal grill (right).
+    g.rect(12, 38, 16, 12).fill(INK).rect(13, 39, 14, 11).fill(C.steel).rect(13, 39, 14, 2).fill(C.steelDark)
+    g.rect(15, 42, 2, 6).fill(0xd8dde2)
+    g.rect(80, 42, 24, 8).fill(INK).rect(81, 43, 22, 7).fill(C.coal)
+    for (let x = 82; x < 103; x += 3) g.rect(x, 47, 2, 1).fill(C.ember)
+    for (let x = 83; x < 102; x += 5) g.rect(x, 41, 1, 4).fill(C.wood).rect(x - 1, 42, 3, 2).fill(0x9a5a32)
+
+    // Poles.
+    for (const x of [3, 106]) g.rect(x, 10, 4, 68).fill(INK).rect(x + 1, 10, 2, 68).fill(C.wood)
+
+    // Awning with scalloped edge.
+    g.rect(1, 11, 110, 12).fill(INK)
+    for (let i = 0; i < 14; i++) {
+      const sx = 2 + i * 8 - 1
+      const col = stripes[i % 4]
+      const x0 = Math.max(2, sx)
+      const x1 = Math.min(110, sx + 8)
+      g.rect(x0, 12, x1 - x0, 10).fill(col)
+      g.rect(x0, 12, x1 - x0, 2).fill({ color: INK, alpha: 0.12 })
+      if (x1 - x0 < 8) continue
+      g.rect(sx, 22, 8, 1).fill(col)
+      g.rect(sx + 1, 23, 6, 1).fill(col)
+      g.rect(sx + 2, 24, 4, 1).fill(col)
+      g.rect(sx, 23, 1, 1).fill(INK).rect(sx + 7, 23, 1, 1).fill(INK)
+      g.rect(sx + 1, 24, 1, 1).fill(INK).rect(sx + 6, 24, 1, 1).fill(INK)
+      g.rect(sx + 2, 25, 4, 1).fill(INK)
+    }
+
+    // Sign board on the roof.
+    g.rect(26, 9, 2, 3).fill(INK).rect(84, 9, 2, 3).fill(INK)
+    g.rect(20, 0, 72, 11).fill(INK).rect(21, 1, 70, 9).fill(C.cream)
+    g.rect(21, 8, 70, 2).fill(C.gold)
+
+    // Lanterns on strings.
+    for (const x of LANTERNS) {
+      g.rect(x, 25, 1, 2).fill(INK)
+      g.rect(x - 1, 27, 3, 4).fill(INK).rect(x, 28, 1, 2).fill(C.bulb)
+    }
+
+    // Counter.
+    g.rect(1, 49, 110, 5).fill(INK).rect(2, 50, 108, 2).fill(C.woodLight).rect(2, 52, 108, 1).fill(C.wood)
+    g.rect(1, 53, 110, 24).fill(INK).rect(2, 54, 108, 22).fill(C.wood)
+    for (let x = 2; x < 110; x += 4) g.rect(x, 54, 1, 22).fill({ color: C.woodDark, alpha: 0.35 })
+
+    // Skirt with a diamond band.
+    g.rect(1, 76, 110, 14).fill(INK).rect(2, 77, 108, 12).fill(C.red)
+    g.rect(2, 78, 108, 1).fill(C.cream).rect(2, 87, 108, 1).fill(C.cream)
+    for (let x = 2; x < 106; x += 8) {
+      g.rect(x + 4, 80, 1, 1).fill(C.teal)
+      g.rect(x + 3, 81, 3, 1).fill(C.teal)
+      g.rect(x + 2, 82, 5, 1).fill(C.gold)
+      g.rect(x + 3, 83, 3, 1).fill(C.teal)
+      g.rect(x + 4, 84, 1, 1).fill(C.teal)
+    }
+
+    // Leg and wheel.
+    g.rect(10, 90, 5, 10).fill(INK).rect(11, 90, 3, 9).fill(C.woodDark)
+    const wx = 86
+    const wy = 92
+    const R = 9
+    for (let y = -R; y <= R; y++) {
+      for (let x = -R; x <= R; x++) {
+        const d = Math.hypot(x, y)
+        if (d > R + 0.4) continue
+        if (d > R - 0.8) g.rect(wx + x, wy + y, 1, 1).fill(INK)
+        else if (d > R - 2.2) g.rect(wx + x, wy + y, 1, 1).fill(C.woodDark)
+        else if (x === 0 || y === 0 || Math.abs(x) === Math.abs(y) || d < 1.5) g.rect(wx + x, wy + y, 1, 1).fill(INK)
+      }
+    }
+
+    this.vendorEmoteIcon.position.set(2, 1)
+    this.vendorEmote.addChild(this.vendorEmoteBubble, this.vendorEmoteIcon)
+    this.vendorEmote.position.set(19, 0)
+    this.vendorEmote.visible = false
+    this.vendorBody.scale.set(CHAR_SCALE)
+    this.wok.position.x = WOK_X
+    this.wok.visible = false
+    this.vendorRig.addChild(this.wok, this.vendorBody)
+    this.vendor.addChild(this.vendorRig, this.vendorEmote)
+    this.vendor.y = COUNTER_Y - VENDOR_COUNTER_ROW * CHAR_SCALE
+    this.auntie.y = this.vendor.y
+  }
+
+  private makeStation(id: StationId): StationView {
+    const i = STATIONS.findIndex((d) => d.id === id)
+    const root = new Container()
+    const sx = slotX(i)
+    root.position.set(sx + SLOT.w / 2, SLOT.trayY + 7)
+    root.pivot.set(SLOT.w / 2, 7)
+    root.eventMode = 'static'
+    root.cursor = 'pointer'
+    root.hitArea = {
+      contains: (x: number, y: number) =>
+        x >= 0 && x < SLOT.w && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
+    }
+    root.on('pointertap', () => this.onStationTap(id))
+    const tray = new Graphics()
+    tray.rect(0, 0, SLOT.w, 14).fill(INK).rect(1, 1, SLOT.w - 2, 12).fill(C.trayIn)
+    tray.rect(1, 1, SLOT.w - 2, 1).fill({ color: INK, alpha: 0.4 })
+    const dish = new Graphics(spriteContext(`dish:${id}`, DISH[id]))
+    dish.position.set(3, 1)
+    const lock = new Graphics(spriteContext('lock', LOCK))
+    lock.position.set(6, 3)
+    const chef = new Graphics(spriteContext('chef-mini', CHEF_MINI))
+    chef.position.set(-1, -3)
+    const check = new Graphics(spriteContext('check', CHECK))
+    check.position.set(SLOT.w - 5, -4)
+    const bar = new Graphics()
+    root.addChild(tray, dish, lock, bar, chef, check)
+    this.cart.addChild(root)
+    const label = new CashText({ fontFamily: PIXEL_FONT, fontSize: 16, fill: C.cream })
+    this.labels.addChild(label)
+    return { root, tray, dish, lock, chef, check, bar, label, steamClock: 0 }
+  }
+
+  // ---------- state sync ----------
+
+  sync(s: GameState): void {
+    this.darknessGoal = darkness(hourOfDay(s.worldTimeSec))
+    // Snap on the first sync so a save loaded at night doesn't fade in from day.
+    this.darknessShown ??= this.darknessGoal
+    this.cooking.clear()
+    this.work = STATIONS.map((def, i) => {
+      const st = s.stations[def.id]
+      const prev = this.levels.get(def.id)
+      if (prev === 0 && st.level > 0) this.cheerSec = CHEER_SEC
+      this.levels.set(def.id, st.level)
+      return { x: slotX(i) + SLOT.w / 2, cooking: st.cooking !== null, ready: st.readyFor !== null, hasChef: st.hasChef }
+    })
+    this.vendorGoal = Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, vendorTarget(this.work) ?? VENDOR_HOME))
+    this.queueLen = s.queue.length
+    this.queueCap = seatCapacity(s)
+    if (this.hasWaiter === false && s.hasWaiter) this.auntieCheerSec = CHEER_SEC
+    this.hasWaiter = s.hasWaiter
+    this.auntie.visible = s.hasWaiter
+    for (const def of STATIONS) {
+      const st = s.stations[def.id]
+      const v = this.stations.get(def.id)!
+      const locked = st.level === 0
+      const progress = st.cooking ? 1 - st.cooking.remainingSec / cookSec(def, st.level) : st.readyFor !== null ? 1 : 0
+      if (st.cooking) this.cooking.add(def.id)
+
+      v.lock.visible = locked
+      v.chef.visible = st.hasChef
+      v.check.visible = st.readyFor !== null
+      v.dish.context = locked ? silhouette(DISH[def.id], 0x4a2a1a) : spriteContext(`dish:${def.id}`, DISH[def.id])
+      v.dish.alpha = locked ? 1 : st.readyFor !== null ? 1 : 0.4 + 0.6 * Math.min(1, progress)
+
+      v.bar.clear().rect(0, 14, SLOT.w, 3).fill(INK)
+      if (!locked && progress > 0) v.bar.rect(1, 15, Math.max(1, Math.round((SLOT.w - 2) * Math.min(1, progress))), 1).fill(C.gold)
+
+      const text = locked ? this.formatCash(levelCost(def, 0)) : `Lv ${st.level}`
+      v.label.text = text
+      v.label.setStyle({ fill: locked ? C.gold : C.cream })
+    }
+
+    const present = new Set(s.queue.map((c) => c.id))
+    for (const [id, view] of this.customers) {
+      if (present.has(id)) continue
+      this.customers.delete(id)
+      const angry = this.walkedOut.delete(id)
+      this.leavers.push({ view, dir: view.root.x < this.f.artW / 2 ? -1 : 1, age: 0, angry })
+    }
+    const ready = new Set<number>()
+    const onStove = new Set<number>()
+    for (const def of STATIONS) {
+      const st = s.stations[def.id]
+      if (st.readyFor !== null) ready.add(st.readyFor)
+      if (st.cooking) onStove.add(st.cooking.customerId)
+    }
+    s.queue.forEach((c, place) => {
+      let view = this.customers.get(c.id)
+      const slot = queueSlotArt(place, this.f)
+      if (!view) {
+        // Walk in along the aisle between the rows, then step up into the line.
+        view = this.makeCustomer(c.id, c.stationId)
+        const fromRight = hash(c.id) % 2 === 0
+        const aisle = aisleY(this.f)
+        view.root.position.set(fromRight ? this.f.artW + OFFSCREEN : -OFFSCREEN, aisle)
+        this.walk(view, [{ x: slot.x, y: aisle }, slot])
+        this.customers.set(c.id, view)
+      }
+      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id))
+      const cooking = onStove.has(c.id) || ready.has(c.id)
+      if (cooking !== view.cooking) {
+        view.cooking = cooking
+        view.orderBubble.context = bubbleContext(cooking ? C.gold : C.bubbleRing)
+      }
+      this.drawPatience(view, c.waitedSec)
+      const goal = view.path.at(-1) ?? view.to
+      if (goal.x !== slot.x || goal.y !== slot.y) this.walk(view, [slot])
+    })
+    this.people.children.sort((a, b) => a.y - b.y)
+  }
+
+  /** Starts walking from where they stand through the given waypoints. */
+  private walk(v: CustomerView, points: { x: number; y: number }[]): void {
+    v.path = points.slice(1)
+    this.startLeg(v, points[0])
+  }
+
+  private startLeg(v: CustomerView, to: { x: number; y: number }): void {
+    v.from = { x: v.root.x, y: v.root.y }
+    v.to = to
+    v.t = 0
+    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / WALK_SPEED)
+    v.facing = facingFor(to.x - v.from.x, to.y - v.from.y)
+  }
+
+  /** Patience bar over the order bubble; hidden while their dish is on the way. */
+  private drawPatience(v: CustomerView, waitedSec: number): void {
+    v.patience.visible = !v.cooking
+    if (v.cooking) return
+    const left = patienceLeft(waitedSec)
+    const tone = patienceTone(left)
+    const fill = Math.ceil(14 * left)
+    const key = `${fill}:${tone}`
+    if (key === v.patienceKey) return
+    v.patienceKey = key
+    v.patienceTone = tone
+    const color = tone === 'ok' ? C.patienceOk : tone === 'low' ? C.gold : C.red
+    v.patience.clear().rect(0, 0, 16, 4).fill(INK).rect(1, 1, 14, 2).fill(C.coal)
+    if (fill > 0) v.patience.rect(1, 1, fill, 2).fill(color).rect(1, 1, fill, 1).fill({ color: 0xffffff, alpha: 0.35 })
+  }
+
+  private makeCustomer(id: number, order: StationId): CustomerView {
+    const seed = hash(id * 2654435761)
+    const outfit = hash(id * 40503 + 17) % CUSTOMER_OUTFITS.length
+    const root = new Container()
+    const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
+    const body = new Graphics()
+    body.position.set(-12, -31)
+    body.scale.set(CHAR_SCALE)
+    const orderBox = new Container()
+    const bubble = new Graphics(bubbleContext())
+    bubble.position.set(-8, -48)
+    const dish = new Graphics(spriteContext(`dish:${order}`, DISH[order]))
+    dish.position.set(-6, -46)
+    const patience = new Graphics()
+    patience.position.set(-8, -53)
+    orderBox.addChild(bubble, dish, patience)
+    const emote = new Container()
+    const emoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
+    const emoteIcon = new Graphics()
+    emoteIcon.position.set(2, 1)
+    emote.addChild(emoteBubble, emoteIcon)
+    // Sits on top of the hair, just under the order bubble.
+    emote.position.set(-6, -32)
+    emote.visible = false
+    root.addChild(shadow, body, orderBox, emote)
+    this.people.addChild(root)
+    return {
+      root,
+      body,
+      order: orderBox,
+      orderBubble: bubble,
+      patience,
+      patienceKey: '',
+      patienceTone: 'ok',
+      cooking: false,
+      emote,
+      emoteBubble,
+      emoteIcon,
+      outfit,
+      seed,
+      from: { x: 0, y: 0 },
+      to: { x: Number.NaN, y: Number.NaN },
+      path: [],
+      t: 1,
+      dur: MIN_MOVE_SEC,
+      facing: 'back',
+      animClock: 0,
+      anim: 'wait',
+      feeling: { mood: 'neutral', emote: null },
+      key: '',
+      emoteKey: null,
+    }
+  }
+
+  /** Shows one frame of a customer's animation, plus their emote. */
+  private pose(v: CustomerView, view: View, anim: Anim, mood: Mood, emote: Emote | null, dtSec: number): void {
+    if (anim !== v.anim) {
+      v.anim = anim
+      v.animClock = 0
+    }
+    v.animClock += dtSec
+    const frame = Math.floor(v.animClock * ANIM_FPS[anim]) % frameCount(view, anim)
+    const key = `cust:${v.outfit}:${view}:${anim}:${frame}:${mood}`
+    if (key !== v.key) {
+      v.key = key
+      v.body.context = spriteContext(key, customerFrame({ view, anim, frame, mood }), CUSTOMER_OUTFITS[v.outfit])
+    }
+    if (emote !== v.emoteKey) {
+      v.emoteKey = emote
+      v.emote.visible = emote !== null
+      if (emote) {
+        v.emoteBubble.visible = EMOTES[emote].bubble
+        v.emoteIcon.context = spriteContext(`emote:${emote}`, EMOTES[emote].icon)
+      }
+    }
+    v.emote.y = -32 - (Math.floor(this.clock * 3 + v.seed) % 2)
+  }
+
+  private updateVendor(dtSec: number): void {
+    this.serveSec = Math.max(0, this.serveSec - dtSec)
+    this.cheerSec = Math.max(0, this.cheerSec - dtSec)
+    this.excitedSec = Math.max(0, this.excitedSec - dtSec)
+    const gap = this.vendorGoal - this.vendorX
+    const moving = Math.abs(gap) > 0.5 && this.serveSec === 0 && this.cheerSec === 0
+    if (moving) this.vendorX += Math.sign(gap) * Math.min(Math.abs(gap), VENDOR_SPEED * dtSec)
+    const here = this.work.find((w) => !w.hasChef && w.cooking && Math.abs(Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, w.x)) - this.vendorX) < 1)
+    const look = vendorLook({
+      moving,
+      serveSec: this.serveSec,
+      cheerSec: this.cheerSec,
+      excitedSec: this.excitedSec,
+      cooking: here !== undefined,
+      queueEmpty: this.queueLen === 0,
+      busy: this.queueLen >= this.queueCap,
+      clock: this.clock,
+    })
+    if (look.anim !== this.vendorAnim) {
+      this.vendorAnim = look.anim
+      this.vendorClock = 0
+    }
+    this.vendorClock += dtSec
+    const frame = Math.floor(this.vendorClock * VENDOR_FPS[look.anim]) % VENDOR_FRAMES
+    const key = `vendor:${look.anim}:${frame}:${look.mood ?? ''}`
+    if (key !== this.vendorKey) {
+      this.vendorKey = key
+      const s = vendorFrame({ anim: look.anim, frame, mood: look.mood })
+      // Only what shows above the counter.
+      this.vendorBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) })
+    }
+    this.vendor.x = Math.round(this.vendorX) - 12
+    const cooking = look.anim === 'cook'
+    this.wok.visible = cooking
+    if (cooking) {
+      const side = this.vendorX > CART_W / 2 ? -1 : 1
+      if (side !== this.wokSide) {
+        this.wokSide = side
+        this.vendorRig.scale.x = side
+        this.vendorRig.x = side < 0 ? VENDOR_W : 0
+      }
+      if (frame !== this.wokKey) {
+        this.wokKey = frame
+        const w = wokFrame(frame)
+        this.wok.context = spriteContext(`wok:${frame}`, w.sprite)
+        this.wok.y = w.y
+      }
+      this.emitSmoke(dtSec, frame)
+    } else {
+      this.smokeClock = 0
+      if (this.wokSide !== 1) {
+        this.wokSide = 1
+        this.vendorRig.scale.x = 1
+        this.vendorRig.x = 0
+      }
+    }
+    if (look.emote !== this.vendorEmoteKey) {
+      this.vendorEmoteKey = look.emote
+      this.vendorEmote.visible = look.emote !== null
+      if (look.emote) {
+        this.vendorEmoteBubble.visible = EMOTES[look.emote].bubble
+        this.vendorEmoteIcon.context = spriteContext(`emote:${look.emote}`, EMOTES[look.emote].icon)
+      }
+    }
+    this.vendorEmote.y = 2 - (Math.floor(this.clock * 3) % 2)
+  }
+
+  private updateAuntie(dtSec: number): void {
+    if (!this.auntie.visible) return
+    this.auntieServeSec = Math.max(0, this.auntieServeSec - dtSec)
+    this.auntieCheerSec = Math.max(0, this.auntieCheerSec - dtSec)
+    const wokOut = this.wok.visible
+    const target = auntieTarget({
+      goal: this.auntieGoal,
+      at: this.auntieX,
+      vendorX: this.vendorX,
+      gapLeft: wokOut && this.wokSide < 0 ? AUNTIE_WOK_GAP : AUNTIE_GAP,
+      gapRight: wokOut && this.wokSide > 0 ? AUNTIE_WOK_GAP : AUNTIE_GAP,
+      min: VENDOR_MIN_X,
+      max: VENDOR_MAX_X,
+    })
+    const gap = target - this.auntieX
+    const moving = Math.abs(gap) > 0.5 && this.auntieServeSec === 0 && this.auntieCheerSec === 0
+    if (moving) this.auntieX += Math.sign(gap) * Math.min(Math.abs(gap), VENDOR_SPEED * dtSec)
+    else if (this.auntiePending) {
+      this.auntiePending = false
+      this.auntieServeSec = SERVE_SEC
+    } else if (this.auntieGoal !== AUNTIE_HOME && (this.auntieIdleSec += dtSec) >= AUNTIE_IDLE_SEC) this.auntieGoal = AUNTIE_HOME
+
+    // Same rules as the vendor, minus cooking; her wave runs off-beat from theirs.
+    const look = vendorLook({
+      moving,
+      serveSec: this.auntieServeSec,
+      cheerSec: this.auntieCheerSec,
+      excitedSec: 0,
+      cooking: false,
+      queueEmpty: this.queueLen === 0,
+      busy: false,
+      clock: this.clock + 3,
+    })
+    if (look.anim !== this.auntieAnim) {
+      this.auntieAnim = look.anim
+      this.auntieClock = 0
+    }
+    this.auntieClock += dtSec
+    const frame = Math.floor(this.auntieClock * VENDOR_FPS[look.anim]) % VENDOR_FRAMES
+    const key = `auntie:${look.anim}:${frame}:${look.mood ?? ''}`
+    if (key !== this.auntieKey) {
+      this.auntieKey = key
+      const s = vendorFrame({ anim: look.anim, frame, mood: look.mood, who: 'auntie' })
+      this.auntieBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) }, AUNTIE_SWAP)
+    }
+    this.auntie.x = Math.round(this.auntieX) - 12
+  }
+
+  /** Puffs of smoke off the wok, rising from its rim. */
+  private emitSmoke(dtSec: number, frame: number): void {
+    this.smokeClock += dtSec
+    while (this.smokeClock >= SMOKE_EVERY) {
+      this.smokeClock -= SMOKE_EVERY
+      const r = hash(Math.floor(this.clock * 1000) + 977)
+      const g = new Graphics()
+      const wokX = this.wokSide > 0 ? WOK_CX : VENDOR_W - WOK_CX
+      const x = this.f.cartX + this.vendor.x + wokX - 3 + (r % 7)
+      const y = this.f.cartY + this.vendor.y + wokFrame(frame).rimY - 1
+      g.position.set(x, y)
+      this.fx.addChild(g)
+      // Drift away from the vendor's face.
+      const puff: Puff = { g, age: 0, vx: this.wokSide * (1 + ((r >>> 8) % 3)), size: 0, seed: r, x, y }
+      this.drawPuff(puff, 1)
+      this.puffs.push(puff)
+    }
+  }
+
+  /** Stepped pixel cloud of the given size, centred on the puff's position. */
+  private drawPuff(p: Puff, size: number): void {
+    p.size = size
+    const g = p.g.clear()
+    if (size === 1) g.rect(0, -1, 1, 1).fill(SMOKE).rect(-1, 0, 3, 1).fill(SMOKE).rect(0, 1, 1, 1).fill(SMOKE_SHADE)
+    else if (size === 2) g.rect(-1, -2, 2, 1).fill(SMOKE).rect(-2, -1, 4, 2).fill(SMOKE).rect(-1, 1, 2, 1).fill(SMOKE_SHADE)
+    else g.rect(-1, -3, 3, 1).fill(SMOKE).rect(-2, -2, 5, 3).fill(SMOKE).rect(-1, 1, 3, 1).fill(SMOKE_SHADE)
+  }
+
+  private updateSmoke(dtSec: number): void {
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i]
+      p.age += dtSec
+      const t = p.age / SMOKE_LIFE
+      p.y -= 15 * dtSec
+      p.x += (p.vx * 2 + Math.sin(p.age * 5 + p.seed) * 3) * dtSec
+      // Drift and sway, drawn on whole pixels so the cloud stays crisp.
+      p.g.position.set(Math.round(p.x), Math.round(p.y))
+      const size = t < 0.25 ? 1 : t < 0.6 ? 2 : 3
+      if (size !== p.size) this.drawPuff(p, size)
+      p.g.alpha = 0.85 * Math.min(1, (1 - t) * 2.2)
+      if (p.age >= SMOKE_LIFE) {
+        p.g.destroy()
+        this.puffs.splice(i, 1)
+      }
+    }
+  }
+
+  play(events: GameEvent[]): void {
+    for (const e of events) {
+      if (e.type === 'dishReady') {
+        this.pops.set(e.stationId, 0)
+        this.excitedSec = EXCITED_SEC
+      }
+      if (e.type === 'customerLeft') this.walkedOut.add(e.customerId)
+      if (e.type === 'served') {
+        this.floatAmount(e.stationId, e.amount)
+        if (this.hasWaiter) {
+          // The auntie hands it over; the vendor keeps cooking.
+          this.auntieGoal = this.work[STATIONS.findIndex((d) => d.id === e.stationId)].x
+          this.auntiePending = true
+          this.auntieIdleSec = 0
+        } else if (!this.work.find((w, i) => STATIONS[i].id === e.stationId)?.hasChef) this.serveSec = SERVE_SEC
+      }
+    }
+  }
+
+  private floatAmount(id: StationId, amount: Decimal): void {
+    const i = STATIONS.findIndex((d) => d.id === id)
+    const { px, cartX, cartY } = this.f
+    const text = new CashText({
+      fontFamily: PIXEL_FONT,
+      fontSize: Math.round(8 * px),
+      fill: C.gold,
+      stroke: { color: INK, width: Math.round(1.4 * px) },
+    })
+    text.text = `+${this.formatCash(amount)}`
+    text.position.set((cartX + slotX(i) + SLOT.w / 2) * px, (cartY + SLOT.trayY - 4) * px)
+    this.labels.addChild(text)
+    this.floaters.push({ text, age: 0 })
+  }
+
+  // ---------- animation ----------
+
+  /** Advances animations by real time. */
+  update(dtSec: number): void {
+    this.clock += dtSec
+    const { px } = this.f
+    const step = Math.floor(this.clock * 8) % 2
+    this.updateVendor(dtSec)
+    this.updateAuntie(dtSec)
+
+    for (const v of this.customers.values()) {
+      v.order.y = v.cooking ? -(Math.floor(this.clock * 4 + v.seed) % 2) : 0
+      if (!v.cooking) v.patience.alpha = v.patienceTone === 'critical' && Math.floor(this.clock * 6) % 2 ? 0.35 : 1
+      if (v.t < 1) {
+        v.t = Math.min(1, v.t + dtSec / v.dur)
+        v.root.position.set(Math.round(v.from.x + (v.to.x - v.from.x) * v.t), Math.round(v.from.y + (v.to.y - v.from.y) * v.t))
+        this.pose(v, v.facing, 'walk', v.feeling.mood, v.feeling.emote, dtSec)
+        if (v.t >= 1 && v.path.length > 0) this.startLeg(v, v.path.shift()!)
+        continue
+      }
+      const view = queueView(this.clock, v.seed)
+      this.pose(v, view, view === 'back' ? 'wait' : 'idle', v.feeling.mood, v.feeling.emote, dtSec)
+    }
+
+    for (let i = this.leavers.length - 1; i >= 0; i--) {
+      const l = this.leavers[i]
+      const v = l.view
+      l.age += dtSec
+      v.order.visible = false
+      // Step out of the line into the aisle first, then walk off along it, so
+      // the next person can move up without the two standing on one spot.
+      const aisle = aisleY(this.f)
+      const mood = l.angry ? 'angry' : 'happy'
+      const emote = l.angry ? 'anger' : l.age < EAT_SEC ? (v.seed % 2 ? 'heart' : 'note') : null
+      const dy = aisle - v.root.y
+      if (dy !== 0) {
+        const step = Math.sign(dy) * Math.min(Math.abs(dy), Math.max(1, Math.round(WALK_SPEED * dtSec)))
+        v.root.y += step
+        this.pose(v, dy > 0 ? 'front' : 'back', 'walk', mood, emote, dtSec)
+      } else {
+        v.root.x = Math.round(v.root.x + l.dir * WALK_SPEED * dtSec)
+        this.pose(v, l.dir < 0 ? 'left' : 'right', 'walk', mood, emote, dtSec)
+      }
+      if (v.root.x < -OFFSCREEN || v.root.x > this.f.artW + OFFSCREEN) {
+        v.root.destroy({ children: true })
+        this.leavers.splice(i, 1)
+      }
+    }
+
+    // Day/night tint; lanterns burn brighter as it gets dark.
+    this.darknessShown = easeDarkness(this.darknessShown ?? this.darknessGoal, this.darknessGoal, dtSec)
+    const look = nightLook(this.darknessShown)
+    this.night.alpha = look.overlayAlpha
+    this.night.visible = look.overlayAlpha > 0.001
+
+    // Lantern glow flicker.
+    const gl = this.glow.clear()
+    LANTERNS.forEach((x, i) => {
+      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost
+      // A stepped pixel disc around the bulb.
+      for (const [w, h] of [[9, 3], [7, 5], [5, 7], [3, 9]]) gl.rect(x - (w - 1) / 2, 29 - (h - 1) / 2, w, h).fill({ color: C.glow, alpha: a })
+      // The filament itself sits above the night tint, so it stays full-bright.
+      if (look.overlayAlpha > 0) gl.rect(x, 28, 1, 2).fill({ color: C.bulb, alpha: look.overlayAlpha })
+    })
+
+    // Steam from stations that are cooking.
+    STATIONS.forEach((def, i) => {
+      const v = this.stations.get(def.id)!
+      if (!this.cooking.has(def.id)) return
+      v.steamClock += dtSec
+      while (v.steamClock >= STEAM_EVERY) {
+        v.steamClock -= STEAM_EVERY
+        const g = new Graphics().rect(0, 0, 1, 1).fill(C.cream)
+        const r = hash(Math.floor(this.clock * 1000) + i)
+        g.position.set(this.f.cartX + slotX(i) + 5 + (r % 8), this.f.cartY + SLOT.trayY + 2)
+        this.fx.addChild(g)
+        this.particles.push({ g, age: 0, vx: ((r >>> 8) % 3) - 1 })
+      }
+    })
+    this.updateSmoke(dtSec)
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i]
+      p.age += dtSec
+      p.g.y -= 10 * dtSec
+      p.g.x += p.vx * 2 * dtSec
+      p.g.alpha = 0.9 * (1 - p.age / STEAM_LIFE)
+      if (p.age >= STEAM_LIFE) {
+        p.g.destroy()
+        this.particles.splice(i, 1)
+      }
+    }
+
+    for (const v of this.stations.values()) if (v.check.visible) v.check.y = -4 - step
+
+    for (let i = this.floaters.length - 1; i >= 0; i--) {
+      const f = this.floaters[i]
+      f.age += dtSec
+      f.text.y -= 14 * px * dtSec
+      f.text.alpha = 1 - (f.age / FLOAT_SEC) ** 2
+      if (f.age >= FLOAT_SEC) {
+        f.text.destroy({ children: true })
+        this.floaters.splice(i, 1)
+      }
+    }
+
+    for (const [id, age] of this.pops) {
+      const next = age + dtSec
+      const v = this.stations.get(id)!
+      v.root.scale.set(1 + 0.15 * Math.sin(Math.min(1, next / 0.25) * Math.PI))
+      if (next >= 0.25) this.pops.delete(id)
+      else this.pops.set(id, next)
+    }
+  }
+}

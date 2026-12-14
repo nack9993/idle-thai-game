@@ -1,0 +1,304 @@
+/** Dev-only character preview page (sprites.html). Canvas 2D, no Pixi. */
+import '@fontsource/chakra-petch/600.css'
+import '@fontsource/chakra-petch/700.css'
+import '@fontsource/jersey-10/400.css'
+import './sprites.css'
+import {
+  ANIM_FPS,
+  ANIMS,
+  type Anim,
+  CHAR_H,
+  CHAR_SCALE,
+  CHAR_W,
+  CUSTOMER_OUTFITS,
+  customerFrame,
+  EMOTE_BUBBLE,
+  type Emote,
+  EMOTES,
+  frameCount,
+  MOODS,
+  type Mood,
+  VENDOR_ANIMS,
+  VENDOR_COUNTER_ROW,
+  VENDOR_FPS,
+  VENDOR_FRAMES,
+  VENDOR_H,
+  VENDOR_W,
+  type VendorAnim,
+  vendorFrame,
+  VIEWS,
+  type View,
+} from '../art/characters'
+import { hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
+import { ANGRY_SEC, BORED_SEC, queueFeeling } from '../render/customerLook'
+
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+function draw(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, scale: number, swap: Palette = {}): void {
+  for (const r of spriteRuns(s, swap)) {
+    ctx.fillStyle = hex(r.color)
+    ctx.fillRect((x + r.x) * scale, (y + r.y) * scale, r.len * scale, scale)
+  }
+}
+
+function canvas(w: number, h: number, scale: number, label: string): HTMLCanvasElement {
+  const c = document.createElement('canvas')
+  c.width = w * scale
+  c.height = h * scale
+  c.className = 'px'
+  c.setAttribute('aria-label', label)
+  return c
+}
+
+// ---------- inspector ----------
+
+const sel = { view: 'front' as View, anim: 'walk' as Anim, mood: 'neutral' as Mood, outfit: 0 }
+let paused = reduceMotion
+
+function segmented<T extends string | number>(id: string, items: readonly T[], label: (t: T) => string, get: () => T, set: (t: T) => void): void {
+  const root = document.getElementById(id)!
+  const render = () => {
+    root.replaceChildren(
+      ...items.map((item) => {
+        const b = document.createElement('button')
+        b.type = 'button'
+        b.textContent = label(item)
+        b.setAttribute('aria-pressed', String(item === get()))
+        b.onclick = () => {
+          set(item)
+          render()
+          inspectClock = 0
+          renderStrip()
+        }
+        return b
+      }),
+    )
+  }
+  render()
+}
+
+segmented('view', VIEWS, (v) => v, () => sel.view, (v) => (sel.view = v))
+segmented('anim', ANIMS, (a) => a, () => sel.anim, (a) => (sel.anim = a))
+segmented('mood', MOODS, (m) => m, () => sel.mood, (m) => (sel.mood = m))
+segmented('outfit', CUSTOMER_OUTFITS.map((_, i) => i), (i) => String(i + 1), () => sel.outfit, (i) => (sel.outfit = i))
+
+const pause = document.getElementById('pause') as HTMLInputElement
+pause.checked = paused
+pause.onchange = () => (paused = pause.checked)
+
+const big = document.getElementById('big') as HTMLCanvasElement
+const bigCtx = big.getContext('2d')!
+let inspectClock = 0
+let shownFrame = -1
+
+function currentFrame(): number {
+  return Math.floor(inspectClock * ANIM_FPS[sel.anim]) % frameCount(sel.view, sel.anim)
+}
+
+function renderBig(): void {
+  const f = currentFrame()
+  bigCtx.clearRect(0, 0, big.width, big.height)
+  bigCtx.fillStyle = 'rgba(58,36,32,.16)'
+  bigCtx.fillRect(5 * 10, 31 * 10, 14 * 10, 1 * 10)
+  draw(bigCtx, customerFrame({ ...sel, frame: f }), 0, 0, 10, CUSTOMER_OUTFITS[sel.outfit])
+  if (f !== shownFrame) {
+    shownFrame = f
+    document.querySelectorAll('#strip canvas').forEach((c, i) => c.classList.toggle('on', i === f))
+  }
+}
+
+function renderStrip(): void {
+  const strip = document.getElementById('strip')!
+  const n = frameCount(sel.view, sel.anim)
+  strip.replaceChildren(
+    ...Array.from({ length: n }, (_, frame) => {
+      const c = canvas(CHAR_W, CHAR_H, 4, `Frame ${frame + 1} of ${n}`)
+      draw(c.getContext('2d')!, customerFrame({ ...sel, frame }), 0, 0, 4, CUSTOMER_OUTFITS[sel.outfit])
+      c.onclick = () => {
+        paused = true
+        pause.checked = true
+        inspectClock = (frame + 0.5) / ANIM_FPS[sel.anim]
+      }
+      return c
+    }),
+  )
+  shownFrame = -1
+}
+renderStrip()
+
+// ---------- moods + emotes ----------
+
+const HEAD_ROWS = 18
+
+{
+  const root = document.getElementById('moods')!
+  for (const mood of MOODS) {
+    const fig = document.createElement('figure')
+    const c = canvas(CHAR_W * 2 + 4, HEAD_ROWS, 4, `${mood} face, front and side`)
+    const ctx = c.getContext('2d')!
+    // Heads only: the top rows of the front and right views.
+    const crop = (s: Sprite): Sprite => ({ w: s.w, h: HEAD_ROWS, rows: s.rows.slice(0, HEAD_ROWS) })
+    draw(ctx, crop(customerFrame({ view: 'front', anim: 'idle', frame: 0, mood })), 0, 0, 4, CUSTOMER_OUTFITS[0])
+    draw(ctx, crop(customerFrame({ view: 'right', anim: 'idle', frame: 0, mood })), CHAR_W + 4, 0, 4, CUSTOMER_OUTFITS[0])
+    const cap = document.createElement('figcaption')
+    cap.textContent = mood
+    fig.append(c, cap)
+    root.append(fig)
+  }
+  const emotes = document.getElementById('emotes')!
+  for (const [name, e] of Object.entries(EMOTES)) {
+    const fig = document.createElement('figure')
+    const c = canvas(EMOTE_BUBBLE.w, EMOTE_BUBBLE.h, 5, `${name} emote`)
+    const ctx = c.getContext('2d')!
+    if (e.bubble) draw(ctx, EMOTE_BUBBLE, 0, 0, 5)
+    draw(ctx, e.icon, 2, 1, 5)
+    const cap = document.createElement('figcaption')
+    cap.textContent = name
+    fig.append(c, cap)
+    emotes.append(fig)
+  }
+}
+
+// ---------- stage: the queue loop ----------
+
+const STAGE_W = 160
+const STAGE_H = 48
+const SCALE = 4
+const SPEEDUP = 4
+const stage = document.getElementById('stage') as HTMLCanvasElement
+stage.width = STAGE_W * SCALE
+stage.height = STAGE_H * SCALE
+const sctx = stage.getContext('2d')!
+
+interface Beat {
+  until: number
+  view: View
+  anim: Anim
+  mood: Mood
+  emote: Emote | null
+  x: (t: number) => number
+}
+
+const SPOT = STAGE_W / 2
+/** Real seconds per beat, then scaled by SPEEDUP while waiting. */
+const WALK_IN = 1.4
+const WAIT = (ANGRY_SEC + 8) / SPEEDUP
+const READY = 1.2
+const EAT = 1.2
+const WALK_OUT = 1.6
+const script: Beat[] = (() => {
+  let t = 0
+  const at = (d: number) => (t += d)
+  return [
+    { until: at(WALK_IN), view: 'right', anim: 'walk', mood: 'neutral', emote: null, x: (u) => -16 + (SPOT + 16) * Math.min(1, u / WALK_IN) },
+    { until: at(WAIT), view: 'back', anim: 'wait', mood: 'neutral', emote: null, x: () => SPOT },
+    { until: at(READY), view: 'back', anim: 'wait', mood: 'excited', emote: 'excl', x: () => SPOT },
+    { until: at(EAT), view: 'front', anim: 'eat', mood: 'happy', emote: 'heart', x: () => SPOT },
+    { until: at(WALK_OUT), view: 'right', anim: 'walk', mood: 'happy', emote: null, x: (u) => SPOT + (STAGE_W / 2 + 16) * (u / WALK_OUT) },
+  ]
+})()
+const LOOP = script[script.length - 1].until
+let stageClock = WALK_IN * 0.6
+
+function renderStage(): void {
+  const t = stageClock % LOOP
+  let start = 0
+  let beat = script[0]
+  for (const b of script) {
+    beat = b
+    if (t < b.until) break
+    start = b.until
+  }
+  const u = t - start
+  let { mood, emote, view, anim } = beat
+  let label = ''
+  if (beat === script[1]) {
+    const waited = u * SPEEDUP
+    ;({ mood, emote } = queueFeeling(waited, false))
+    // Glance sideways once a cycle so the face shows.
+    if (u % 2.5 > 1.8) {
+      view = 'left'
+      anim = 'idle'
+    }
+    label = `waited ${Math.floor(waited)} s${waited >= ANGRY_SEC ? ' · annoyed' : waited >= BORED_SEC ? ' · bored' : ''}`
+  }
+  const x = Math.round(beat.x(u))
+
+  sctx.fillStyle = '#e9c9a6'
+  sctx.fillRect(0, 0, stage.width, stage.height)
+  sctx.fillStyle = '#d6b08a'
+  for (let gx = 0; gx < STAGE_W; gx += 16) sctx.fillRect(gx * SCALE, 0, SCALE, STAGE_H * SCALE)
+  sctx.fillRect(0, (STAGE_H - 8) * SCALE, STAGE_W * SCALE, SCALE)
+  sctx.fillStyle = 'rgba(58,36,32,.22)'
+  sctx.fillRect((x - 7) * SCALE, (STAGE_H - 10) * SCALE, 14 * SCALE, 2 * SCALE)
+
+  const fps = ANIM_FPS[anim]
+  const frame = Math.floor(u * fps) % frameCount(view, anim)
+  const top = STAGE_H - 10 - 31
+  // Characters are drawn at half an art pixel: twice the position, half the scale.
+  draw(sctx, customerFrame({ view, anim, frame, mood }), (x - 12) / CHAR_SCALE, top / CHAR_SCALE, SCALE * CHAR_SCALE, CUSTOMER_OUTFITS[0])
+  if (emote) {
+    const e = EMOTES[emote]
+    const ey = top + 7 - (Math.floor(stageClock * 3) % 2)
+    if (e.bubble) draw(sctx, EMOTE_BUBBLE, x + 7, ey - 10, SCALE)
+    draw(sctx, e.icon, x + 9, ey - 9, SCALE)
+  }
+  sctx.fillStyle = '#3a2420'
+  sctx.font = `${7 * SCALE}px "Jersey 10", monospace`
+  sctx.fillText(label, 4 * SCALE, 9 * SCALE)
+}
+
+// ---------- vendor ----------
+
+const VENDOR_WHEN: Record<VendorAnim, string> = {
+  idle: 'Nothing to do and customers are queuing',
+  walk: 'Moving to another station',
+  cook: 'Standing at a station that is cooking',
+  serve: 'Handing over a dish, 0.5 s',
+  cheer: 'A new menu was just opened, 1.4 s',
+  wave: 'No customers: calls out to passers-by every 6 s',
+}
+const VS = 6
+const vendorCanvases = VENDOR_ANIMS.map((anim) => {
+  const fig = document.createElement('figure')
+  const c = canvas(VENDOR_W, VENDOR_H, VS, `Vendor ${anim} animation`)
+  const cap = document.createElement('figcaption')
+  cap.innerHTML = `${anim}<small>${VENDOR_WHEN[anim]}</small>`
+  fig.append(c, cap)
+  document.getElementById('vendor')!.append(fig)
+  return { anim, ctx: c.getContext('2d')!, c }
+})
+
+function renderVendor(): void {
+  for (const { anim, ctx, c } of vendorCanvases) {
+    const frame = Math.floor(stageClock * VENDOR_FPS[anim]) % VENDOR_FRAMES
+    const s = vendorFrame({ anim, frame })
+    ctx.clearRect(0, 0, c.width, c.height)
+    draw(ctx, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) }, 0, 0, VS)
+    ctx.fillStyle = '#8a5230'
+    ctx.fillRect(0, VENDOR_COUNTER_ROW * VS, c.width, (VENDOR_H - VENDOR_COUNTER_ROW) * VS)
+    if (anim === 'cook' || anim === 'idle') {
+      // Faint ghost of the hidden part, so the full pose can be checked.
+      ctx.globalAlpha = 0.25
+      draw(ctx, { w: s.w, h: VENDOR_H - VENDOR_COUNTER_ROW, rows: s.rows.slice(VENDOR_COUNTER_ROW) }, 0, VENDOR_COUNTER_ROW, VS)
+      ctx.globalAlpha = 1
+    }
+  }
+}
+
+// ---------- loop ----------
+
+let last = performance.now()
+function tick(now: number): void {
+  const dt = Math.min(0.1, (now - last) / 1000)
+  last = now
+  if (!paused) {
+    inspectClock += dt
+    stageClock += dt
+  }
+  renderBig()
+  renderStage()
+  renderVendor()
+  requestAnimationFrame(tick)
+}
+requestAnimationFrame(tick)

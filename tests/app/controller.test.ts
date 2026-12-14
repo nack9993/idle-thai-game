@@ -1,0 +1,75 @@
+import { describe, expect, it } from 'vitest'
+import { AUTOSAVE_SEC, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, SAVE_KEY } from '../../src/app/controller'
+import { deserialize } from '../../src/core/save'
+import { createMemoryStore } from '../../src/platform/storage'
+
+function setup(start = 1_000_000) {
+  let now = start
+  const store = createMemoryStore()
+  const clock = { advance: (ms: number) => (now += ms), now: () => now }
+  return { store, clock, make: () => new GameController(store, clock.now) }
+}
+
+const flush = () => new Promise((r) => setTimeout(r, 0))
+
+describe('GameController.frame', () => {
+  it('runs whole fixed steps and carries the remainder', async () => {
+    const { make } = setup()
+    const c = make()
+    await c.load()
+    c.frame(0.35)
+    expect(c.stepCount).toBe(3)
+    c.frame(0.05)
+    expect(c.stepCount).toBe(4)
+  })
+
+  it('caps a huge frame at MAX_STEPS_PER_FRAME and drops the backlog', async () => {
+    const { make } = setup()
+    const c = make()
+    await c.load()
+    c.frame(90)
+    expect(c.stepCount).toBe(MAX_STEPS_PER_FRAME)
+    c.frame(0.1)
+    expect(c.stepCount).toBe(MAX_STEPS_PER_FRAME + 1)
+  })
+
+  it('autosaves after AUTOSAVE_SEC of play', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    expect(await store.get(SAVE_KEY)).toBeNull()
+    for (let i = 0; i < AUTOSAVE_SEC * 10; i++) c.frame(0.1)
+    await flush()
+    const raw = await store.get(SAVE_KEY)
+    expect(raw).not.toBeNull()
+    expect(deserialize(raw!)).not.toBeNull()
+  })
+})
+
+describe('GameController.load', () => {
+  it('starts fresh and quarantines a corrupt save', async () => {
+    const { make, store } = setup()
+    await store.set(SAVE_KEY, 'garbage')
+    const c = make()
+    const { offline } = await c.load()
+    expect(offline.seconds).toBe(0)
+    expect(c.state.stations['moo-ping'].level).toBe(1)
+    expect(await store.get(CORRUPT_KEY)).toBe('garbage')
+  })
+
+  it('credits offline time since the last save', async () => {
+    const { make, clock } = setup()
+    const a = make()
+    await a.load()
+    a.dispatch((s) => {
+      s.hasManager = true
+      s.stations['moo-ping'].hasChef = true
+    })
+    await a.save()
+    clock.advance(100_000)
+    const b = make()
+    const { offline } = await b.load()
+    expect(offline.seconds).toBe(100)
+    expect(offline.earned.gt(0)).toBe(true)
+  })
+})

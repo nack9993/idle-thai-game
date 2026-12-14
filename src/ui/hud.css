@@ -1,0 +1,382 @@
+:root {
+  /* Stall materials: brick plates, peach-painted wood, a chalk menu board. */
+  --ink: #2a1712;
+  --brick: #d4643f;
+  --brick-lo: #9c3f26;
+  --brick-hi: #ef9368;
+  --well: #4a2a20;
+  --peach: #f5c08a;
+  --peach-lo: #d99a5e;
+  --peach-hi: #ffe2bd;
+  --paper: #fff0d8;
+  --wood: #9a5a2c;
+  --wood-lo: #6b3a1a;
+  --leaf: #5fbf4a;
+  --leaf-lo: #2f7f2e;
+  --leaf-hi: #a6e88a;
+  --board: #2f5a34;
+  --board-lo: #1f3f24;
+  --chalk: #f3efe0;
+  --gold: #ffcf3f;
+  --gold-lo: #c4861c;
+  --thai: 'Chakra Petch', system-ui, sans-serif;
+  --pixel: 'Jersey 10', ui-monospace, monospace;
+  /* 3px ink outline with notched corners, the pixel-art border. */
+  --edge: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink);
+  --drop: 0 8px 0 0 rgb(42 23 18 / .3);
+  /* A circle drawn in whole pixels: stepped corners instead of a curve. */
+  --px-round: polygon(30% 0, 70% 0, 70% 6%, 84% 6%, 84% 16%, 94% 16%, 94% 30%, 100% 30%, 100% 70%, 94% 70%, 94% 84%, 84% 84%, 84% 94%, 70% 94%, 70% 100%, 30% 100%, 30% 94%, 16% 94%, 16% 84%, 6% 84%, 6% 70%, 0 70%, 0 30%, 6% 30%, 6% 16%, 16% 16%, 16% 6%, 30% 6%);
+  font-family: var(--thai);
+  /* Motion: pops overshoot like a sign swinging on its hook, exits drop fast. */
+  --ease-pop: cubic-bezier(.34, 1.5, .5, 1);
+  --ease-out: cubic-bezier(.22, 1, .36, 1);
+  --ease-in: cubic-bezier(.55, 0, .9, .45);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #9d968f; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#game { position: fixed; inset: 0; }
+#game canvas { image-rendering: pixelated; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: var(--ink); }
+#hud button, #hud .panel, #hud .modal-backdrop { pointer-events: auto; }
+/* Closing popups stay on screen for their exit animation but take no input. */
+#hud .leaving, #hud .leaving * { pointer-events: none; }
+
+button { font: inherit; color: inherit; border: 0; border-radius: 0; background: none; padding: 0; cursor: pointer; }
+button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
+.px-icon { display: block; flex: none; }
+
+/* ---------- Top: meters and the location sign ---------- */
+.hud-top {
+  position: absolute; left: 0; right: 0; top: calc(env(safe-area-inset-top) + 12px);
+  max-width: 520px; margin: 0 auto; padding: 0 12px 0 16px;
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+}
+.meters { display: flex; flex-direction: column; gap: 8px; flex: 1 1 0; max-width: 200px; min-width: 0; }
+
+/* A brick plate with a dark trough; the medal sits over its left end. */
+.bar {
+  position: relative; height: 36px; display: flex; align-items: center;
+  padding: 5px 6px 7px 34px; margin-left: 14px;
+  background: var(--brick);
+  box-shadow: var(--edge), inset 0 -4px 0 0 var(--brick-lo), inset 0 3px 0 0 var(--brick-hi), var(--drop);
+}
+.bar.cash { height: 44px; }
+.well {
+  flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; justify-content: flex-end;
+  padding: 0 8px; background: var(--well); box-shadow: inset 0 3px 0 0 rgb(0 0 0 / .35);
+}
+.cash-amount { font: 400 30px/1 var(--pixel); color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: -2px; text-shadow: 0 2px 0 var(--gold-lo); }
+.cells { justify-content: flex-start; gap: 3px; padding: 0 5px; }
+.cells i { flex: 1; max-width: 14px; height: 12px; background: #6e4335; box-shadow: inset 0 2px 0 0 rgb(0 0 0 / .3); }
+.cells-count { margin-left: auto; padding-left: 4px; font: 400 18px/1 var(--pixel); color: var(--peach); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cells i.on { background: var(--brick-hi); box-shadow: inset 0 -3px 0 0 var(--brick), inset 0 2px 0 0 #ffc2a3; }
+
+.medal {
+  position: absolute; left: -16px; top: 50%; translate: 0 -50%;
+  width: 46px; height: 46px; padding: 3px;
+  background: var(--ink); clip-path: var(--px-round);
+}
+.bar.cash .medal { width: 52px; height: 52px; }
+.medal-face {
+  width: 100%; height: 100%; display: grid; place-items: center;
+  background: var(--peach); clip-path: var(--px-round);
+  box-shadow: inset 0 -4px 0 0 var(--peach-lo), inset 0 3px 0 0 var(--peach-hi);
+}
+.bar.cash .medal-face { background: var(--gold-lo); box-shadow: inset 0 -4px 0 0 #8a5a10, inset 0 3px 0 0 var(--gold); }
+
+/* Location: a brick shop banner hung from two pegs. */
+.soi { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; flex: 0 1 auto; padding-top: 6px; }
+.soi-sign {
+  position: relative; display: flex; flex-direction: column; align-items: center; max-width: 100%;
+  padding: 6px 14px 9px; background: var(--brick); color: var(--paper);
+  box-shadow: var(--edge), inset 0 0 0 3px var(--brick-lo), inset 0 0 0 5px var(--brick-hi), inset 0 -8px 0 0 var(--brick-lo), var(--drop);
+}
+.soi-sign::before, .soi-sign::after {
+  content: ''; position: absolute; top: -10px; width: 6px; height: 9px;
+  background: var(--wood-lo); box-shadow: 0 0 0 2px var(--ink);
+}
+.soi-sign::before { left: 14px; }
+.soi-sign::after { right: 14px; }
+.soi-th { font: 700 17px/1.25 var(--thai); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 2px 0 var(--brick-lo); }
+.soi-en { font: 400 13px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .85; }
+.soi-stars { display: flex; align-items: center; gap: 4px; margin-right: 8px; background: var(--gold); box-shadow: var(--edge), inset 0 -3px 0 0 var(--gold-lo); padding: 1px 8px 3px 5px; font: 400 18px/1.1 var(--pixel); }
+.soi-day { display: flex; align-items: center; gap: 5px; margin-right: 8px; background: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 var(--peach-lo); padding: 1px 8px 3px 5px; font: 700 13px/1.2 var(--thai); transition: background-color .6s, color .6s; }
+.soi-day.night { background: #2b3266; color: var(--paper); box-shadow: var(--edge), inset 0 -3px 0 0 #1a1f45; }
+.soi-clock { font: 400 16px/1 var(--pixel); opacity: .8; }
+
+/* ---------- Bottom: the hotbar ---------- */
+.hotbar {
+  position: absolute; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 24px);
+  max-width: 520px; margin: 0 auto; padding: 0 14px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 64px)) minmax(0, 1fr); gap: 10px; align-items: end;
+}
+/* Peach slot in a brick frame, like the ingredient slots on a prep counter. */
+.slot-btn {
+  position: relative; height: 64px; display: grid; place-items: center;
+  background: var(--peach);
+  box-shadow: var(--edge), inset 0 0 0 4px var(--brick), inset 0 0 0 6px var(--brick-lo), inset 0 -10px 0 0 var(--peach-lo), var(--drop);
+}
+.slot-btn > .px-icon { margin-top: -6px; }
+.slot-label {
+  position: absolute; left: 50%; bottom: -12px; translate: -50% 0;
+  background: var(--ink); color: var(--paper); white-space: nowrap;
+  font: 700 12px/1 var(--thai); padding: 3px 6px 4px;
+}
+.slot-btn:active:not(:disabled), .slot-btn.pressed {
+  transform: translateY(4px);
+  box-shadow: var(--edge), inset 0 0 0 4px var(--brick), inset 0 0 0 6px var(--brick-lo), inset 0 8px 0 0 var(--peach-lo), 0 4px 0 0 rgb(42 23 18 / .3);
+}
+.slot-btn.pressed .slot-label { background: var(--brick-lo); }
+.slot-btn:disabled { cursor: default; }
+
+.slot-btn.wide { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 12px 6px; min-width: 0; }
+.slot-btn.wide > .px-icon { margin-top: 0; }
+.move-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
+.move-label { font: 700 15px/1.1 var(--thai); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.meter { display: block; height: 10px; background: var(--well); box-shadow: 0 0 0 2px var(--ink); }
+.meter i { display: block; height: 100%; background: var(--leaf); box-shadow: inset 0 -3px 0 0 var(--leaf-lo), inset 0 2px 0 0 var(--leaf-hi); }
+.slot-btn.wide:disabled > .px-icon { filter: grayscale(.6) opacity(.7); }
+.slot-btn.wide:disabled .move-label { opacity: .6; }
+/* Ready to move: the slot turns green and the truck rocks, asking to be tapped. */
+.slot-btn.ready {
+  background: var(--leaf);
+  box-shadow: var(--edge), inset 0 0 0 4px var(--brick), inset 0 0 0 6px var(--brick-lo), inset 0 -10px 0 0 var(--leaf-lo), var(--drop);
+}
+.slot-btn.ready .meter i { background: var(--gold); box-shadow: inset 0 -3px 0 0 var(--gold-lo); }
+.slot-btn.ready > .px-icon { animation: rock 0.6s steps(2) infinite; }
+@keyframes rock { 50% { transform: translateY(-3px); } }
+
+.hint {
+  position: absolute; left: 50%; translate: -50% 0; bottom: calc(env(safe-area-inset-bottom) + 112px);
+  background: var(--ink); color: var(--paper); font: 700 13px/1.35 var(--thai);
+  padding: 6px 12px; box-shadow: var(--edge); text-align: center; width: max-content; max-width: calc(100% - 48px);
+}
+.hint::after { content: ''; position: absolute; left: 50%; top: -9px; translate: -50% 0; border: 6px solid transparent; border-bottom-color: var(--ink); border-top: 0; }
+
+/* ---------- Panels: a wood-framed peach card by default ---------- */
+.panel {
+  background: var(--paper);
+  box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink),
+    inset 0 0 0 5px var(--wood), inset 0 0 0 7px var(--wood-lo), 0 12px 0 0 rgb(42 23 18 / .35);
+  display: flex; flex-direction: column; padding: 7px;
+}
+.panel-title {
+  margin: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px 9px 12px;
+  background: var(--brick); color: var(--paper); font: 700 19px/1.2 var(--thai); text-shadow: 0 2px 0 var(--brick-lo);
+  box-shadow: inset 0 -4px 0 0 var(--brick-lo), inset 0 3px 0 0 var(--brick-hi); border-bottom: 3px solid var(--ink);
+}
+.panel-body { padding: 4px 10px 8px; }
+.panel-body.scroll { overflow-y: auto; overscroll-behavior: contain; }
+.close { margin-left: auto; width: 34px; height: 34px; display: grid; place-items: center; background: var(--brick-lo); box-shadow: var(--edge), inset 0 -3px 0 0 #6e2a18; }
+
+.sheet {
+  position: absolute; left: 50%; translate: -50% 0; width: min(100% - 24px, 460px);
+  bottom: calc(env(safe-area-inset-bottom) + 112px); max-height: min(58vh, 480px);
+  transform-origin: var(--ox) 100%;
+  animation: sheet-pop 380ms var(--ease-pop) both, fade-in 160ms var(--ease-out) both;
+}
+/* Each sheet grows out of its own hotbar slot. */
+.sheet.at-shop { --ox: 12%; }
+.sheet.at-staff { --ox: 28%; }
+.sheet.at-upgrades { --ox: 44%; }
+
+/* Shop: the stall's chalkboard menu. */
+.sheet.board { background: var(--board); color: var(--chalk); }
+.sheet.board .panel-title {
+  background: none; color: var(--chalk); text-shadow: none; box-shadow: none;
+  border-bottom: 3px dashed rgb(243 239 224 / .35); font-size: 21px; padding-top: 4px;
+}
+.sheet.board .row { border-bottom-color: rgb(243 239 224 / .2); }
+.sheet.board .row small { opacity: .8; }
+.sheet.board .slot { background: var(--board-lo); }
+.sheet.board .close { background: var(--board-lo); box-shadow: var(--edge), inset 0 -3px 0 0 #142a18; }
+
+/* Staff: a clipboard of hires, with the metal clip over the top edge. */
+.sheet.clip { background: var(--paper); box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), inset 0 0 0 7px var(--wood), 0 12px 0 0 rgb(42 23 18 / .35); padding-top: 14px; overflow: visible; }
+.sheet.clip::before {
+  content: ''; position: absolute; left: 50%; top: -12px; translate: -50% 0; width: 88px; height: 22px;
+  background: #8d8a93; box-shadow: var(--edge), inset 0 -5px 0 0 #5c5961, inset 0 3px 0 0 #c4c1ca;
+}
+.sheet.clip .panel-title { background: none; color: var(--ink); text-shadow: none; box-shadow: none; border-bottom: 3px solid var(--peach-lo); }
+.sheet.clip .panel-body { background-image: repeating-linear-gradient(transparent 0 33px, rgb(217 154 94 / .25) 33px 35px); }
+
+.sheet.leaving { animation: sheet-out 170ms var(--ease-in) both; }
+.title-swap { display: flex; align-items: center; gap: 8px; animation: swap-in 260ms var(--ease-out) both; }
+.sheet .panel-body { animation: swap-in 280ms var(--ease-out) both; }
+/* List rows settle in one after another, top to bottom. */
+.sheet .row { animation: row-in 320ms var(--ease-out) both; animation-delay: 70ms; }
+.sheet .row:nth-child(2) { animation-delay: 110ms; }
+.sheet .row:nth-child(3) { animation-delay: 150ms; }
+.sheet .row:nth-child(4) { animation-delay: 190ms; }
+.sheet .row:nth-child(5) { animation-delay: 230ms; }
+.sheet .row:nth-child(n + 6) { animation-delay: 270ms; }
+
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes sheet-pop { from { transform: translateY(36px) scale(.9); } }
+@keyframes sheet-out { to { transform: translateY(20px) scale(.96); opacity: 0; } }
+@keyframes swap-in { from { transform: translateY(6px); opacity: 0; } }
+@keyframes row-in { from { transform: translateY(12px); opacity: 0; } }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 3px dotted var(--peach-lo); }
+.row:last-child { border-bottom: 0; }
+.slot { width: 48px; height: 48px; flex: none; display: grid; place-items: center; background: var(--well); box-shadow: var(--edge), inset 0 3px 0 0 rgb(0 0 0 / .3); }
+.slot.locked .px-icon { filter: brightness(0) opacity(.45); }
+.sheet.board .slot.locked .px-icon { filter: brightness(0) invert(1) opacity(.3); }
+.row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.row b { font: 700 16px/1.25 var(--thai); }
+.row small { font: 600 13px/1.3 var(--thai); opacity: .72; }
+
+.btn {
+  min-width: 96px; min-height: 48px; padding: 4px 10px 8px; flex: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--peach); color: var(--ink);
+  box-shadow: var(--edge), inset 0 -5px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi);
+}
+.btn.buy { background: var(--leaf); box-shadow: var(--edge), inset 0 -5px 0 0 var(--leaf-lo), inset 0 2px 0 0 var(--leaf-hi); }
+.btn.go { background: var(--brick); color: var(--paper); box-shadow: var(--edge), inset 0 -5px 0 0 var(--brick-lo), inset 0 2px 0 0 var(--brick-hi); }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: var(--edge), inset 0 -2px 0 0 rgb(0 0 0 / .2); }
+.btn:disabled { cursor: default; background: #d9c3a5; color: rgb(42 23 18 / .5); box-shadow: var(--edge), inset 0 -5px 0 0 #bfa684; }
+.sheet.board .btn:disabled { background: #4b6e4e; color: rgb(243 239 224 / .55); box-shadow: var(--edge), inset 0 -5px 0 0 #3a573d; }
+.btn-verb { font: 700 13px/1.2 var(--thai); }
+.btn-price { font: 400 21px/1 var(--pixel); font-variant-numeric: tabular-nums; }
+
+.modal-backdrop { position: absolute; inset: 0; background: rgb(30 16 12 / .55); display: grid; place-items: center; animation: fade-in 220ms var(--ease-out) both; }
+.modal { width: min(340px, calc(100vw - 40px)); text-align: center; animation: modal-pop 420ms var(--ease-pop) both; }
+.modal-backdrop.leaving { animation: fade-out 180ms var(--ease-in) both; }
+.modal-backdrop.leaving .modal { animation: modal-out 160ms var(--ease-in) both; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes modal-pop { from { transform: translateY(18px) scale(.82); } }
+@keyframes modal-out { to { transform: translateY(10px) scale(.94); } }
+/* The reward lands a beat after the dialog, with its own bounce. */
+.modal .big { animation: reward-pop 460ms var(--ease-pop) 140ms both; }
+@keyframes reward-pop { from { transform: scale(.4); opacity: 0; } 40% { opacity: 1; } }
+.modal .panel-title { justify-content: center; }
+.modal p { font: 600 15px/1.45 var(--thai); margin: 12px 0; }
+.modal .big { display: flex; align-items: center; justify-content: center; gap: 10px; font: 400 40px/1 var(--pixel); }
+.modal .unlock-dish { margin: 16px 0 4px; }
+.modal .unlock-dish .slot { width: 72px; height: 72px; }
+.modal .unlock-profit { display: inline-block; margin: 0 0 14px; padding: 2px 10px 3px; background: var(--well); color: var(--gold); font: 400 22px/1.1 var(--pixel); }
+.modal .actions { display: flex; gap: 14px; justify-content: center; padding: 4px 0 6px; }
+
+/* ---------- Location map: a folded paper city map laid on the stall's wood table ---------- */
+.map-backdrop { padding: calc(env(safe-area-inset-top) + 12px) 12px calc(env(safe-area-inset-bottom) + 12px); }
+.map-sheet {
+  --map-paper: #f4e4c1; --map-block: #e7cfa0; --map-park: #cfd99a; --map-fold: rgb(122 84 50 / .22);
+  --river: #4b9bd5; --river-hi: #9fd6f4; --bank: #b9cf86; --road: #fff7e6;
+  width: min(100%, 460px); height: min(100%, 840px); min-height: 0;
+  animation: modal-pop 420ms var(--ease-pop) both;
+}
+.map-backdrop.leaving .map-sheet { animation: modal-out 160ms var(--ease-in) both; }
+/* The table: dark planks around the map; it is also the size container the map fits into. */
+.map-table {
+  flex: 1 1 0; min-height: 0; display: grid; place-items: center; padding: 10px; margin: 6px 0;
+  container-type: size;
+  background: var(--wood) repeating-linear-gradient(90deg, transparent 0 46px, var(--wood-lo) 46px 49px);
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 6px 0 0 rgb(0 0 0 / .25);
+}
+/* One map unit, so landmarks and the truck scale with the paper. The paper keeps 100:160 at any size. */
+.map-paper {
+  --u: calc(min(100cqw - 20px, (100cqh - 20px) * 0.625) / 100);
+  position: relative; width: calc(var(--u) * 100); aspect-ratio: 100 / 160;
+  box-shadow: var(--edge), 0 6px 0 0 rgb(42 23 18 / .4);
+}
+.map-city { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.m-paper { fill: var(--map-paper); }
+.m-block { fill: var(--map-block); }
+.m-park { fill: var(--map-park); }
+.m-bank { fill: var(--bank); }
+.m-water { fill: var(--river); }
+.m-ripple { fill: var(--river-hi); }
+.m-fold { fill: var(--map-fold); }
+.m-road { fill: none; stroke: var(--road); stroke-width: 5; }
+/* Route still ahead is pencilled in; legs already driven are inked in brick. */
+.m-leg { fill: none; stroke: var(--ink); stroke-opacity: .45; stroke-width: 1.2; stroke-dasharray: 2.5 2; }
+.m-leg.done { stroke: var(--brick); stroke-opacity: 1; stroke-width: 2; stroke-dasharray: none; }
+
+/* A landmark: the button sits on its street corner; art stands above, the name plate hangs below. */
+.lm { position: absolute; width: 0; height: 0; z-index: 1; }
+.lm-art { position: absolute; left: 0; bottom: 0; translate: -50% 0; display: block; }
+.lm-art > .px-icon { width: calc(var(--u) * 16); height: auto; }
+.lm-name {
+  position: absolute; left: 0; top: 3px; translate: -50% 0; white-space: nowrap;
+  background: var(--ink); color: var(--paper); font: 700 12px/1 var(--thai); padding: 3px 6px 4px;
+}
+.lm-name { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.lm-price { font: 400 14px/1 var(--pixel); color: var(--gold); letter-spacing: .02em; }
+.lm.locked .lm-price { color: #f1e6d4; }
+.lm.sel .lm-price { color: var(--brick-lo); }
+.lm-badge { position: absolute; right: -6px; top: -6px; }
+.lm.here .lm-name { background: var(--brick); box-shadow: 0 0 0 2px var(--ink); }
+.lm.locked .lm-art > .px-icon { filter: brightness(0) opacity(.28); }
+.lm.locked .lm-name { background: #8a7a6a; color: #f1e6d4; }
+.lm.past .lm-art > .px-icon { filter: saturate(.55); }
+.lm.sel .lm-name { background: var(--gold); color: var(--ink); box-shadow: 0 0 0 2px var(--ink), 0 3px 0 0 var(--gold-lo); }
+.lm:focus-visible { outline: none; }
+.lm:focus-visible .lm-name { outline: 3px solid var(--gold); outline-offset: 3px; }
+.lm:disabled { cursor: default; }
+/* Next spot, ready to move to: its landmark hops in place, asking to be picked. */
+.lm.ready .lm-art { animation: hop .9s steps(2) infinite; }
+@keyframes hop { 50% { transform: translateY(-4px); } }
+
+/* The cart's truck drives down the middle of the route and parks beside the landmark. */
+.map-truck { position: absolute; z-index: 2; translate: -50% -80%; pointer-events: none; }
+.map-truck.park-right { translate: calc(var(--u) * 9) -100%; }
+.map-truck.park-left { translate: calc(var(--u) * -20) -100%; }
+.map-truck > .px-icon { width: calc(var(--u) * 11); height: auto; }
+.map-truck.flip > .px-icon { transform: scaleX(-1); }
+.map-truck.moving > .px-icon { animation: rumble .16s steps(2) infinite; }
+@keyframes rumble { 50% { translate: 0 -1px; } }
+
+/* Ink stamp slammed onto the map where the new shop just opened. */
+.map-stamp {
+  position: absolute; z-index: 3; translate: -50% -230%; rotate: -8deg; white-space: nowrap;
+  padding: 2px 8px 4px; color: var(--brick-lo); font: 700 16px/1.1 var(--thai);
+  background: rgb(255 240 216 / .85); box-shadow: 0 0 0 3px var(--brick-lo);
+  animation: stamp 380ms var(--ease-in) both;
+}
+@keyframes stamp { from { scale: 2.4; opacity: 0; } 70% { scale: .94; opacity: 1; } }
+
+/* Details for the picked spot. */
+.map-card { min-height: 178px; display: flex; flex-direction: column; padding: 4px 6px 2px; animation: swap-in 260ms var(--ease-out) both; }
+.map-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.map-card-name { display: flex; flex-direction: column; min-width: 0; }
+.map-card-name b { font: 700 20px/1.2 var(--thai); }
+.map-card-name small { font: 400 15px/1 var(--pixel); letter-spacing: .1em; text-transform: uppercase; opacity: .7; }
+.map-mult { flex: none; padding: 3px 8px 4px; background: var(--well); color: var(--peach); font: 700 12px/1 var(--thai); display: flex; align-items: baseline; gap: 5px; }
+.map-mult b { font: 400 22px/1 var(--pixel); color: var(--gold); }
+.map-card p { margin: 8px 0; font: 600 14px/1.4 var(--thai); }
+.map-card .map-here { color: var(--brick-lo); font-weight: 700; }
+.map-cash { font: 400 20px/1 var(--pixel); }
+.map-meter { margin-top: 10px; }
+.map-card .map-note { font-size: 12px; font-weight: 600; opacity: .7; margin-top: -2px; }
+.btn.wide .btn-price { font-size: 18px; }
+.map-stars { display: flex; align-items: center; gap: 6px; }
+.map-stars b { font: 400 26px/1 var(--pixel); }
+.map-card .actions { display: flex; margin-top: auto; padding: 2px 0 4px; }
+.btn.wide { flex: 1; }
+.btn.wide .btn-verb { font-size: 16px; }
+
+@media (max-height: 700px) {
+  .map-card { min-height: 150px; }
+  .map-card p { margin: 5px 0; }
+  .map-card-name b { font-size: 18px; }
+}
+
+@media (max-width: 380px) {
+  .hotbar { gap: 8px; padding: 0 10px; grid-template-columns: repeat(3, minmax(0, 56px)) minmax(0, 1fr); }
+  .slot-btn { height: 58px; }
+  .slot-btn.wide { padding: 0 9px 6px; gap: 6px; }
+  .move-label { font-size: 14px; }
+  .cash-amount { font-size: 26px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slot-btn.ready > .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
+  .modal-backdrop, .modal, .modal .big, .map-sheet, .map-card, .map-stamp,
+  .lm.ready .lm-art, .map-truck.moving > .px-icon { animation: none; }
+  /* Keep a plain fade for exits so closing is still legible. */
+  .sheet.leaving, .modal-backdrop.leaving { animation: fade-out 120ms linear both; }
+  .map-backdrop.leaving .map-sheet { animation: none; }
+  .slot-btn, .btn { transition: none; }
+}

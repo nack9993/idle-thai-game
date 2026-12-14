@@ -1,0 +1,135 @@
+import { describe, expect, it } from 'vitest'
+import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
+import { PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
+import { D } from '../../src/core/decimal'
+import { createInitialState } from '../../src/core/state'
+import { tick } from '../../src/core/tick'
+import type { GameState } from '../../src/core/types'
+
+function run(s: GameState, seconds: number) {
+  const steps = Math.round(seconds / STEP_SEC)
+  for (let i = 0; i < steps; i++) tick(s, STEP_SEC)
+}
+
+describe('tick', () => {
+  it('advances the world clock by dt', () => {
+    const s = createInitialState(0)
+    run(s, 3)
+    expect(s.worldTimeSec).toBeCloseTo(3)
+  })
+
+  it('spawns a moo-ping customer after one spawn interval', () => {
+    const s = createInitialState(0)
+    const events = tick(s, 3)
+    expect(events).toHaveLength(1)
+    expect(events[0]).toMatchObject({ type: 'customerArrived', customer: { stationId: 'moo-ping' } })
+    expect(s.queue).toHaveLength(1)
+  })
+
+  it('cooks on tap, readies after cook time, and pays on the second tap', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    const id = s.queue[0].id
+    expect(tapStation(s, 'moo-ping')).toEqual([{ type: 'cookStarted', stationId: 'moo-ping', customerId: id }])
+    expect(tick(s, 2)).toEqual([{ type: 'dishReady', stationId: 'moo-ping', customerId: id }])
+    const served = tapStation(s, 'moo-ping')
+    expect(served).toHaveLength(1)
+    expect(served[0]).toMatchObject({ type: 'served', customerId: id })
+    expect(served[0].type === 'served' && served[0].amount.toNumber()).toBe(1)
+    expect(s.cash.toNumber()).toBe(1)
+    expect(s.runEarned.toNumber()).toBe(1)
+    expect(s.lifetimeEarned.toNumber()).toBe(1)
+    expect(s.queue).toHaveLength(0)
+  })
+
+  it('never queues more customers than seats', () => {
+    const s = createInitialState(0)
+    run(s, 30)
+    expect(s.queue).toHaveLength(3)
+  })
+
+  it('earns with no taps once a chef and waiter are hired', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e6)
+    hireChef(s, 'moo-ping')
+    hireWaiter(s)
+    s.cash = D(0)
+    run(s, 60)
+    expect(s.cash.gt(0)).toBe(true)
+  })
+
+  it('is deterministic for the same seed and inputs', () => {
+    const a = createInitialState(0, 7)
+    const b = createInitialState(0, 7)
+    for (const s of [a, b]) {
+      s.cash = D(1e6)
+      s.stations['som-tam'].level = 1
+      hireChef(s, 'moo-ping')
+      hireChef(s, 'som-tam')
+      hireWaiter(s)
+      run(s, 120)
+    }
+    expect(a.cash.eq(b.cash)).toBe(true)
+    expect({ ...a, cash: 0, runEarned: 0, lifetimeEarned: 0 }).toEqual({ ...b, cash: 0, runEarned: 0, lifetimeEarned: 0 })
+  })
+
+  it('picks among all unlocked stations', () => {
+    const s = createInitialState(0, 3)
+    s.stations['som-tam'].level = 1
+    s.upgrades.seats = 7
+    run(s, 30)
+    const ids = new Set(s.queue.map((c) => c.stationId))
+    expect(ids.has('moo-ping') && ids.has('som-tam')).toBe(true)
+  })
+})
+
+describe('tapStation', () => {
+  it('does nothing on a locked station', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    expect(tapStation(s, 'pad-thai')).toEqual([])
+  })
+
+  it('does nothing when no matching customer waits', () => {
+    const s = createInitialState(0)
+    expect(tapStation(s, 'moo-ping')).toEqual([])
+  })
+})
+
+describe('patience', () => {
+  it('walks out unpaid once patience runs out, freeing the seat', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    const id = s.queue[0].id
+    const cash = s.cash
+    s.spawnTimerSec = -1e9 // no new arrivals
+    s.queue[0].waitedSec = PATIENCE_SEC - 0.05
+    const events = tick(s, 0.1)
+    expect(events).toContainEqual({ type: 'customerLeft', customerId: id })
+    expect(s.queue).toHaveLength(0)
+    expect(s.cash.eq(cash)).toBe(true)
+  })
+
+  it('stops draining while their dish is cooking or waiting to be served', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    s.spawnTimerSec = -1e9
+    s.queue[0].waitedSec = PATIENCE_SEC - 1
+    tapStation(s, 'moo-ping')
+    run(s, 30) // cooks in 2 s, then sits ready unserved
+    expect(s.queue).toHaveLength(1)
+    expect(s.queue[0].waitedSec).toBeCloseTo(PATIENCE_SEC - 1)
+    expect(tapStation(s, 'moo-ping')[0]).toMatchObject({ type: 'served' })
+  })
+
+  it('keeps a full chef-and-waiter shop serving everyone in time', () => {
+    const s = createInitialState(0)
+    s.cash = D(1000)
+    hireChef(s, 'moo-ping')
+    hireWaiter(s)
+    const left: unknown[] = []
+    const steps = Math.round(300 / STEP_SEC)
+    for (let i = 0; i < steps; i++) left.push(...tick(s, STEP_SEC).filter((e) => e.type === 'customerLeft'))
+    expect(left).toHaveLength(0)
+  })
+})

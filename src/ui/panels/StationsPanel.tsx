@@ -1,0 +1,37 @@
+import { buyStationLevel, canAfford } from '../../core/actions'
+import { DISH } from '../../art/pixels'
+import { STATIONS } from '../../core/data'
+import { globalMultiplier, levelCost, profitPerDish } from '../../core/economy'
+import { formatCash } from '../format'
+import { t } from '../i18n'
+import { PixelIcon } from '../PixelIcon'
+import { act, controller, version } from '../store'
+
+export function StationsPanel() {
+  void version.value
+  const s = controller().state
+  return (
+    <ul class="list">
+      {STATIONS.map((def) => {
+        const st = s.stations[def.id]
+        const cost = levelCost(def, st.level)
+        const locked = st.level === 0
+        return (
+          <li class="row" key={def.id}>
+            <span class={`slot${locked ? ' locked' : ''}`}><PixelIcon sprite={DISH[def.id]} scale={3} /></span>
+            <div class="info">
+              <b>{def.nameTh}</b>
+              <small>
+                {locked ? '—' : `Lv ${st.level} · ${formatCash(profitPerDish(def, st.level).mul(globalMultiplier(s)))} ${t('perDish')}`}
+              </small>
+            </div>
+            <button class="btn buy" disabled={!canAfford(s, cost)} onClick={() => act((x) => buyStationLevel(x, def.id))}>
+              <span class="btn-verb">{locked ? t('unlock') : t('levelUp')}</span>
+              <span class="btn-price">{formatCash(cost)}</span>
+            </button>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
