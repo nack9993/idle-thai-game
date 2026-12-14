@@ -13,7 +13,7 @@
 | 1. Core sim + tests | ✅ เสร็จ |
 | 2. เล่นได้ใน browser (ภาพ placeholder) | ✅ เสร็จ |
 | 3. Feel: juice, เสียง, tutorial | ⏳ |
-| 4. Capacitor iOS/Android | ⏳ |
+| 4. Capacitor iOS/Android | 🟡 iOS รันได้แล้ว, เหลือ Preferences/Android |
 | 5. Ads (AdMob), IAP (RevenueCat), analytics (Firebase) | ⏳ |
 | 6. ภาพจริง, 3 ทำเล ~15 เมนู, TH/EN | ⏳ |
 | 7. Soft launch TH/PH | ⏳ |
@@ -40,9 +40,23 @@ npm run dev        # เปิด URL ที่ Vite พิมพ์ (ปกต�
 | `npm run build` | typecheck + build ลง `dist/` |
 | `npm run sim -- --hours 2 --taps 2 [--seed N]` | bot จำลองการเล่น พิมพ์เวลาที่เปิดแต่ละเมนูและเวลาที่ย้ายทำเลได้ แล้วเขียน `sim-out.csv` |
 
+## ลงเครื่อง iPhone
+
+ใช้ Capacitor 9 (Xcode project อยู่ใน `ios/`, bundle id `com.streetfoodidle.game`)
+
+```bash
+npm run ios        # build → cap sync ios → เปิด Xcode
+npm run cap:sync   # build + copy ไป native อย่างเดียว (หลังแก้ code web)
+```
+
+- ครั้งแรก: Xcode → target **App** → Signing & Capabilities → เลือก Team (Apple ID)
+- เสียบ iPhone → เลือกเครื่องด้านบน → ▶︎ Run
+- Apple ID ฟรี: แอปหมดอายุทุก 7 วัน, ครั้งแรกต้องกด trust ที่ Settings → General → VPN & Device Management
+- ล็อกจอแนวตั้ง, save ยังเป็น localStorage ใน WebView (M4 จะย้ายไป Capacitor Preferences)
+
 ## วิธีเล่น (ตอนนี้)
 
-- แตะซุ้มเพื่อทำอาหาร พอขึ้น ✓ แตะอีกครั้งเพื่อเสิร์ฟ แล้วได้เงิน
+- แตะเมนูบนรถเข็นเพื่อทำอาหาร พอขึ้น ✓ แตะอีกครั้งเพื่อเสิร์ฟ แล้วได้เงิน
 - **ร้าน:** เปิดเมนูใหม่ / อัปเลเวล
   - เลเวลเพิ่มเงินต่อจาน
   - Lv 25 ทำอาหารเร็วขึ้น ×2
@@ -74,7 +88,8 @@ src/core/      simulation แบบ pure TS ไม่ import Pixi/DOM (มี te
   bot.ts         bot ปรับ balance
 src/app/       GameController: loop, autosave ทุก 10s, โหลดเซฟ + เงินออฟไลน์
 src/platform/  storage interface (ตอนนี้ localStorage → M4 เปลี่ยนเป็น Capacitor Preferences)
-src/render/    ฉาก Pixi (กล่องสี + emoji)
+src/art/       sprite pixel art แบบ string map (ใช้ร่วมกันทั้ง Pixi และ HUD)
+src/render/    ฉาก Pixi: ซอย + รถเข็น วาดเป็น pixel art ด้วย code ล้วน
 src/ui/        HUD/เมนู Preact, i18n TH/EN, formatCash
 tools/sim.ts   CLI ของ bot
 ```
