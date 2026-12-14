@@ -1,7 +1,8 @@
 import { MANAGER_COST, STATION_BY_ID, UPGRADES, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, upgradeCost } from './economy'
-import type { GameState, StationId, UpgradeId } from './types'
+import { serve, startCooking } from './tick'
+import type { GameEvent, GameState, StationId, UpgradeId } from './types'
 
 export function canAfford(s: GameState, cost: Decimal): boolean {
   return s.cash.gte(cost)
@@ -47,4 +48,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   if (!pay(s, upgradeCost(id, lvl))) return false
   s.upgrades[id] = lvl + 1
   return true
+}
+
+/** Player tap: serve a ready dish, otherwise start cooking for a waiting customer. */
+export function tapStation(s: GameState, id: StationId): GameEvent[] {
+  if (s.stations[id].readyFor !== null) return serve(s, id)
+  return startCooking(s, id)
 }
