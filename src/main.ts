@@ -19,6 +19,7 @@ import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
+import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
 
 async function boot() {
@@ -31,6 +32,7 @@ async function boot() {
   feedback.add(hapticSink)
   setSoundEnabled(parseSound(await localStorageStore.get(SOUND_KEY)))
   feedback.add(soundSink)
+  await loadVnPrefs()
   // Audio may only start from a gesture; every tap also wakes a context iOS suspended.
   window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))

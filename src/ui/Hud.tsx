@@ -19,7 +19,7 @@ import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 import { ShopNameModal } from './ShopNameModal'
-import { Story } from './Story'
+import { VNPlayer } from './vn/VNPlayer'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -131,7 +131,7 @@ export function Hud() {
     <>
       {!home && <HudBody />}
       <Home />
-      <Story />
+      <VNPlayer />
       <ShopNameModal />
     </>
   )

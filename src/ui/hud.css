@@ -557,42 +557,144 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .modal .visitor-prop .slot { width: 72px; height: 72px; display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .boost-chip { animation: none; } }
 
-/* ---------- Opening story: five scenes before a new game ---------- */
-/* A dark theatre with the illustration in a frame, the narration typed into a paper box under it.
-   The last scene drops the theatre and plays over the live street at morning. */
+/* ---------- Story: visual-novel scenes (src/ui/vn) ---------- */
+/* Backdrop full screen; the box, with the speaker's portrait in it, and its controls at the bottom. */
+.vn {
+  position: absolute; inset: 0; z-index: 12; overflow: hidden; pointer-events: auto; cursor: pointer;
+  background: #140c0a; color: var(--paper); user-select: none; -webkit-user-select: none;
+  animation: fade-in 600ms var(--ease-out) both;
+}
+.vn.leaving { animation: fade-out 500ms var(--ease-in) both; }
+
+.vn-bg { position: absolute; inset: 0; }
+.vn-bg-img {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+  image-rendering: pixelated; -webkit-user-drag: none; animation: fade-in 500ms ease both;
+}
+/* An old illustration standing in for a backdrop not drawn yet: it has people in it, so it stays soft and dark. */
+.vn-bg-img.fallback { filter: blur(5px) brightness(.62) saturate(.8); scale: 1.06; }
+.vn-bg.muted .vn-bg-img { filter: saturate(.6) brightness(.85); }
+.vn-bg.muted .vn-bg-img.fallback { filter: blur(5px) brightness(.5) saturate(.45); }
+.vn-bg.muted::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 75% 70% at 50% 45%, transparent 50%, rgb(20 12 10 / .6));
+}
+
+.vn-bottom {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 0 8px calc(var(--safe-bottom) + 8px);
+}
+
+/* The box: dark wood with a cream rule and a gold nameplate tab, as on the shop's signs. */
+.vn-box {
+  position: relative; width: min(100%, 960px); min-height: 126px;
+  padding: 24px 18px 20px 124px;
+  background: linear-gradient(#3e2620, #2e1b17); color: var(--paper);
+  box-shadow:
+    inset 0 0 0 3px #2a1712, inset 0 0 0 5px #e9c992, inset 0 0 0 7px #5a3426,
+    var(--edge), var(--drop);
+}
+.vn-box::before, .vn-box::after {
+  content: ''; position: absolute; bottom: -7px; width: 18px; height: 18px; background: #e9c992;
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 0 0 6px #e9c992, inset 0 0 0 9px var(--ink);
+}
+.vn-box::before { left: -7px; }
+.vn-box::after { right: -7px; }
+.vn-box.narrator { padding-left: 22px; }
+.vn-box.narrator .vn-text { font-style: italic; color: var(--peach-hi); }
+.vn-name {
+  position: absolute; left: 14px; top: -20px; min-width: 96px; padding: 4px 18px 7px; text-align: center;
+  font: 700 17px/1.2 var(--thai); color: var(--ink); background: var(--gold);
+  box-shadow: var(--edge), inset 0 -4px 0 0 var(--gold-lo), inset 0 3px 0 0 #fff0a8;
+}
+.vn-box.faceless { padding-left: 22px; }
+/* The sprites are drawn as busts: sit them on the box's bottom rule, head room above. */
+.vn-face {
+  position: absolute; left: 10px; bottom: 9px; width: 104px; height: 104px;
+  display: flex; align-items: flex-end; justify-content: center; pointer-events: none;
+}
+.vn-face-img { display: block; width: 100%; height: auto; image-rendering: auto; -webkit-user-drag: none; }
+.vn-text { margin: 0; min-height: 3.1em; font: 600 18px/1.55 var(--thai); text-wrap: pretty; overflow-wrap: anywhere; }
+.vn-ghost { visibility: hidden; }
+.vn-next {
+  position: absolute; right: 16px; bottom: 11px; width: 0; height: 0; opacity: 0;
+  border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 8px solid var(--peach-hi);
+  transition: opacity 200ms ease;
+}
+.vn-next.on { opacity: 1; animation: hop 900ms ease-in-out infinite; }
+
+.vn-controls { display: flex; justify-content: center; gap: 6px; width: min(100%, 960px); cursor: default; }
+.vn-ctl {
+  flex: 1 1 0; max-width: 150px; min-height: 44px; padding: 4px 2px 6px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px;
+  color: var(--paper); background: #4a2c24;
+  box-shadow: var(--edge), inset 0 0 0 2px #8f6040, inset 0 -3px 0 0 #2e1b17;
+}
+.vn-ctl:active { translate: 0 2px; }
+.vn-ctl.on { background: var(--brick); box-shadow: var(--edge), inset 0 0 0 2px var(--brick-hi), inset 0 -3px 0 0 var(--brick-lo); }
+.vn-ctl-icon { font: 400 14px/1 var(--pixel); letter-spacing: -2px; }
+.vn-ctl-label { font: 600 12px/1.2 var(--thai); white-space: nowrap; }
+
+.vn-toast {
+  position: absolute; left: 50%; top: calc(var(--safe-top) + 18px); z-index: 4; translate: -50% 0;
+  padding: 6px 16px 8px; font: 700 15px/1.2 var(--thai); color: var(--ink); background: var(--paper);
+  box-shadow: var(--edge), var(--drop); pointer-events: none;
+  animation: rise-in 220ms var(--ease-out) both, fade-out 300ms var(--ease-in) 1100ms both;
+}
+
+.vn-dip { position: absolute; inset: 0; z-index: 3; background: #000; opacity: 0; pointer-events: none; transition: opacity var(--vn-dip-ms, 320ms) ease; }
+.vn-dip.on { opacity: 1; }
+
+/* Log, Prefs and the skip question: a paper sheet over a dimmed scene. */
+.vn-scrim { position: absolute; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; cursor: default; background: rgb(20 12 10 / .62); animation: fade-in 160ms ease both; }
+.vn-sheet {
+  display: flex; flex-direction: column; gap: 12px; width: min(100%, 520px); max-height: min(80%, 640px);
+  padding: 14px 18px 18px; color: var(--ink); background: var(--paper);
+  box-shadow: var(--edge), inset 0 -4px 0 0 var(--peach), var(--drop);
+  animation: sheet-pop 320ms var(--ease-pop) both;
+}
+.vn-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.vn-sheet-head h2 { margin: 0; font: 700 19px/1.2 var(--thai); }
+.vn-x { width: 40px; height: 40px; font: 700 18px/1 var(--thai); }
+.vn-log { margin: 0; padding: 0 4px 0 0; list-style: none; overflow-y: auto; overscroll-behavior: contain; }
+.vn-log li { display: flex; flex-direction: column; gap: 2px; padding: 9px 0; border-bottom: 2px dashed rgb(42 23 18 / .15); font: 500 16px/1.5 var(--thai); }
+.vn-log li:last-child { border-bottom: 0; }
+.vn-log b { font-weight: 700; color: var(--brick-lo); }
+.vn-log li.narrator { font-style: italic; color: rgb(42 23 18 / .7); }
+.vn-pref { display: flex; flex-direction: column; gap: 6px; font: 600 15px/1.3 var(--thai); }
+.vn-pref-row { display: flex; justify-content: space-between; }
+.vn-pref output { font: 400 18px/1 var(--pixel); color: var(--brick-lo); }
+.vn-pref input { width: 100%; accent-color: var(--brick); }
+.vn-confirm-body { margin: 0; font: 500 16px/1.5 var(--thai); }
+.vn-confirm-row { display: flex; gap: 10px; }
+.vn-confirm-row .btn { flex: 1; min-height: 52px; }
+
+@media (min-width: 600px) {
+  .vn-box { padding-left: 164px; min-height: 150px; }
+  .vn-face { width: 140px; height: 140px; left: 14px; }
+  .vn-text { font-size: 20px; }
+  .vn-ctl { flex-direction: row; gap: 8px; }
+  .vn-ctl-label { font-size: 14px; }
+}
+
+/* The title card after the last line, over the live street at morning. */
 .story {
-  position: absolute; inset: 0; z-index: 12; pointer-events: auto; cursor: pointer;
+  position: absolute; inset: 0; z-index: 12; pointer-events: auto;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px;
   padding: calc(var(--safe-top) + 56px) 0 calc(var(--safe-bottom) + 28px);
   background: #140c0a; color: var(--paper);
   animation: fade-in 600ms var(--ease-out) both;
-  transition: background-color 900ms ease;
 }
 .story.leaving { animation: fade-out 500ms var(--ease-in) both; }
 .story.title {
-  cursor: default; justify-content: space-between;
+  justify-content: space-between;
   background:
     radial-gradient(ellipse 90% 40% at 50% 0%, rgb(255 214 140 / .42), transparent 72%),
     linear-gradient(rgb(40 22 14 / .55), rgb(30 16 12 / .5) 45%, rgb(30 16 12 / .72) 75%, rgb(30 16 12 / .9));
   /* Morning on the street behind, softened so the pair and the logo read first. */
   -webkit-backdrop-filter: blur(4px) saturate(.8) brightness(1.08);
   backdrop-filter: blur(4px) saturate(.8) brightness(1.08);
-}
-
-/* The frame: full width on phones, a wide window on desktop. The stage inside is the whole
-   3:2 illustration, moved by the camera in Story.tsx; effects ride along with it. */
-.story-frame {
-  position: relative; flex: none; overflow: hidden;
-  width: min(100%, 960px); aspect-ratio: 4 / 5; max-height: 62%;
-  box-shadow: 0 -4px 0 0 #000, 0 4px 0 0 #000;
-  background: #000;
-}
-.story-stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
-.story-img { display: block; width: 100%; height: 100%; image-rendering: pixelated; user-select: none; -webkit-user-drag: none; animation: fade-in 500ms ease both; }
-.story-frame.muted .story-img { filter: saturate(.62) brightness(.92); }
-.story-frame.muted::after {
-  content: ''; position: absolute; inset: 0; pointer-events: none;
-  background: radial-gradient(ellipse 70% 70% at 50% 50%, transparent 55%, rgb(20 12 10 / .55));
 }
 
 /* Steam: three pixel puffs rising and fading in turn. */
@@ -609,47 +711,6 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   50% { translate: 5px -26px; }
   100% { translate: -3px -56px; opacity: 0; }
 }
-/* Lamp glow: a soft pool that breathes, with a quick flicker now and then. */
-.fx-glow {
-  position: absolute; aspect-ratio: 1; translate: -50% -50%; pointer-events: none; mix-blend-mode: screen;
-  background: radial-gradient(circle, rgb(255 196 92 / .55), rgb(255 160 60 / .18) 45%, transparent 70%);
-  animation: glow 3.2s ease-in-out infinite;
-}
-.fx-glow.warm { background: radial-gradient(circle, rgb(255 180 120 / .28), transparent 68%); animation-duration: 5s; }
-.fx-glow.gold { background: radial-gradient(circle, rgb(255 232 140 / .8), rgb(255 200 90 / .25) 40%, transparent 70%); animation-duration: 2.2s; }
-@keyframes glow { 0%, 100% { opacity: .75; scale: 1; } 46% { opacity: 1; scale: 1.08; } 50% { opacity: .6; } 54% { opacity: 1; } }
-/* Sparkle: a four-point pixel star that twinkles. */
-.fx-sparkle {
-  position: absolute; width: 4px; height: 4px; background: #fff8d8; pointer-events: none;
-  box-shadow: 0 -4px 0 #ffe27a, 0 4px 0 #ffe27a, -4px 0 0 #ffe27a, 4px 0 0 #ffe27a;
-  animation: twinkle 1.8s steps(1) infinite both;
-}
-@keyframes twinkle { 0% { opacity: 0; scale: .5; } 20% { opacity: 1; scale: 1; } 40% { opacity: 1; scale: 1.5; } 60% { opacity: .6; scale: 1; } 80%, 100% { opacity: 0; } }
-
-/* Narration: a paper slip with a pixel edge; untyped letters hold their space so nothing jumps. */
-.story-say {
-  position: relative; flex: none; width: min(calc(100% - 36px), 560px); min-height: 104px;
-  padding: 16px 20px 26px; background: var(--paper); color: var(--ink);
-  box-shadow: var(--edge), inset 0 -4px 0 0 var(--peach), var(--drop);
-}
-.story-line { margin: 0; font: 600 19px/1.5 var(--thai); text-wrap: pretty; }
-.story-ghost { visibility: hidden; }
-.story-next {
-  position: absolute; right: 14px; bottom: 9px; width: 0; height: 0; opacity: 0;
-  border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 7px solid var(--brick);
-  transition: opacity 200ms ease;
-}
-.story-next.on { opacity: 1; animation: hop 900ms ease-in-out infinite; }
-
-.story-skip {
-  position: absolute; top: calc(var(--safe-top) + 14px); right: 14px; min-height: 40px; padding: 0 14px 2px;
-  font: 700 14px/1 var(--thai); color: var(--peach-hi); background: rgb(255 240 216 / .1);
-  box-shadow: inset 0 0 0 2px rgb(255 226 189 / .35);
-}
-.story-skip:active { background: rgb(255 240 216 / .2); }
-
-.story-dip { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; transition: opacity 300ms ease; }
-.story-dip.on { opacity: 1; }
 
 /* Scene 5: the title card. Logo drops in, the pair pop up behind their counter, the button rises last. */
 .story-card {
@@ -683,18 +744,14 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .story-start-text { font: 700 21px/1 var(--thai); text-shadow: 0 3px 0 var(--brick-lo); letter-spacing: .02em; }
 @keyframes cta-pulse { 50% { scale: 1.04; } }
 
-@media (min-aspect-ratio: 1 / 1) {
-  .story-frame { aspect-ratio: 16 / 9; max-height: 66%; }
-}
 @media (max-height: 660px) {
   .story { gap: 12px; padding-top: calc(var(--safe-top) + 48px); }
-  .story-say { min-height: 88px; padding-top: 12px; }
-  .story-line { font-size: 17px; }
   .story-logo { width: min(70vw, 280px); }
+  .vn-text { font-size: 16px; }
+  .vn-box { min-height: 96px; padding-top: 20px; padding-bottom: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .story, .story-img, .story-card-head, .story-sub, .story-crew, .btn.story-start, .story-next.on { animation: none; }
-  .btn.story-start::after, .fx-steam, .fx-sparkle { display: none; }
-  .fx-glow { animation: none; }
-  .story.leaving { animation: fade-out 120ms linear both; }
+  .story, .vn, .vn-bg-img, .vn-sheet, .story-card-head, .story-sub, .story-crew, .btn.story-start, .vn-next.on { animation: none; }
+  .btn.story-start::after, .fx-steam { display: none; }
+  .story.leaving, .vn.leaving { animation: fade-out 120ms linear both; }
 }

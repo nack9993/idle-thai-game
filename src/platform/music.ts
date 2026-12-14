@@ -87,6 +87,8 @@ const BAR_SEC = BAR_EIGHTHS * EIGHTH_SEC
 const LOOKAHEAD = 0.4
 const VOLUME = 0.6
 
+/** Player's music level, 0..1, on top of VOLUME. */
+let level = 1
 let timer: ReturnType<typeof setInterval> | null = null
 let bus: GainNode | null = null
 let mood: MusicMood = 'warm'
@@ -140,11 +142,22 @@ export function startMusic(m: MusicMood): void {
   fb.connect(g.out)
   const now = g.ctx.currentTime
   bus.gain.setValueAtTime(0, now)
-  bus.gain.linearRampToValueAtTime(VOLUME, now + 1.5)
+  bus.gain.linearRampToValueAtTime(VOLUME * level, now + 1.5)
   bar = 0
   nextBarAt = now + 0.1
   pump()
   timer = setInterval(pump, 100)
+}
+
+/** Sets the player's music level (0..1); a playing tune follows within a moment. */
+export function setMusicVolume(v: number): void {
+  level = Math.min(1, Math.max(0, v))
+  const g = audioGraph()
+  if (!g || !bus) return
+  const now = g.ctx.currentTime
+  bus.gain.cancelScheduledValues(now)
+  bus.gain.setValueAtTime(bus.gain.value, now)
+  bus.gain.linearRampToValueAtTime(VOLUME * level, now + 0.15)
 }
 
 /** Switches mood from the next bar on. */

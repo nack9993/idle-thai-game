@@ -83,12 +83,18 @@ const ATTACK = 0.005
 const RELEASE = 0.03
 
 let enabled = true
+/** Player's effects level, 0..1. */
+let sfxLevel = 1
 let ctx: AudioContext | null = null
 let master: GainNode | null = null
 let noise: AudioBuffer | null = null
 
 export function setSoundEnabled(on: boolean): void {
   enabled = on
+}
+
+export function setSfxVolume(v: number): void {
+  sfxLevel = Math.min(1, Math.max(0, v))
 }
 
 export function soundEnabled(): boolean {
@@ -128,7 +134,7 @@ export function suspendAudio(): void {
 }
 
 export function soundSink(cue: Cue): void {
-  if (!enabled || !ctx || !master || ctx.state !== 'running') return
+  if (!enabled || !sfxLevel || !ctx || !master || ctx.state !== 'running') return
   const t0 = ctx.currentTime + 0.005
   for (const n of SCORE[cue]) play(ctx, master, n, t0)
 }
@@ -138,8 +144,9 @@ function play(ac: AudioContext, out: AudioNode, n: Note, t0: number): void {
   const end = start + n.dur
   const env = ac.createGain()
   env.gain.setValueAtTime(0, start)
-  env.gain.linearRampToValueAtTime(n.gain, start + ATTACK)
-  env.gain.setValueAtTime(n.gain, Math.max(start + ATTACK, end - RELEASE))
+  const peak = n.gain * sfxLevel
+  env.gain.linearRampToValueAtTime(peak, start + ATTACK)
+  env.gain.setValueAtTime(peak, Math.max(start + ATTACK, end - RELEASE))
   env.gain.linearRampToValueAtTime(0, end)
   env.connect(out)
 
