@@ -1,3 +1,4 @@
+import { customerIdentity, isArchetypeId } from './customers'
 import { STATIONS, UPGRADE_IDS } from './data'
 import { cleanShopName } from './shopName'
 import { maxTier } from './economy'
@@ -53,6 +54,18 @@ function migrateDecor(up: Record<string, number>): boolean {
   return UPGRADE_IDS.every((id) => Number.isInteger(up[id]) && up[id] >= 0 && up[id] <= maxTier(id))
 }
 
+/** Saves from before customer archetypes have queued customers without one; give them one. */
+function migrateQueue(queue: unknown[]): boolean {
+  for (const c of queue) {
+    if (!c || typeof c !== 'object') return false
+    const q = c as Record<string, unknown>
+    if (typeof q.id !== 'number' || !Number.isFinite(q.id)) return false
+    const seedOk = Number.isInteger(q.appearanceSeed) && (q.appearanceSeed as number) >= 0 && (q.appearanceSeed as number) <= 0xffffffff
+    if (!isArchetypeId(q.archetype) || !seedOk) Object.assign(q, customerIdentity(0, q.id))
+  }
+  return true
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -61,6 +74,7 @@ export function deserialize(raw: string): GameState | null {
     const d = parsed.data as Record<string, unknown>
     if (!isValidShape(d)) return null
     if (!migrateDecor(d.upgrades as Record<string, number>)) return null
+    if (!migrateQueue(d.queue as unknown[])) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

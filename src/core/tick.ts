@@ -1,5 +1,6 @@
 import { STATION_BY_ID, STATIONS } from './data'
 import { cookSec, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { customerIdentity } from './customers'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
 
@@ -47,7 +48,13 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
     const unlocked = STATIONS.filter(({ id }) => s.stations[id].level > 0)
     const [r, seed] = nextRandom(s.rngSeed)
     s.rngSeed = seed
-    const customer: Customer = { id: s.nextCustomerId++, stationId: unlocked[Math.floor(r * unlocked.length)].id, waitedSec: 0 }
+    const id = s.nextCustomerId++
+    const customer: Customer = {
+      id,
+      stationId: unlocked[Math.floor(r * unlocked.length)].id,
+      ...customerIdentity(s.rngSeed, id),
+      waitedSec: 0,
+    }
     s.queue.push(customer)
     events.push({ type: 'customerArrived', customer: { ...customer } })
   }

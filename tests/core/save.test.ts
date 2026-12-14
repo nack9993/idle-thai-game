@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter } from '../../src/core/actions'
 import { STEP_SEC } from '../../src/core/data'
+import { isArchetypeId } from '../../src/core/customers'
 import { D } from '../../src/core/decimal'
 import { checksum, deserialize, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
@@ -72,6 +73,36 @@ describe('save', () => {
   it('rejects a negative world clock', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     obj.data.worldTimeSec = -5
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
+  it('keeps queued customers\' archetypes through a round trip', () => {
+    const s = midGame()
+    expect(s.queue.length).toBeGreaterThan(0)
+    expect(deserialize(serialize(s))!.queue).toEqual(s.queue)
+  })
+
+  it('gives queued customers from a pre-archetype save an identity', () => {
+    const s = midGame()
+    const obj = JSON.parse(serialize(s))
+    for (const c of obj.data.queue) {
+      delete c.archetype
+      delete c.appearanceSeed
+    }
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const back = deserialize(JSON.stringify(obj))!
+    expect(back).not.toBeNull()
+    for (const c of back.queue) {
+      expect(isArchetypeId(c.archetype)).toBe(true)
+      expect(Number.isInteger(c.appearanceSeed)).toBe(true)
+    }
+    expect(deserialize(JSON.stringify(obj))!.queue).toEqual(back.queue)
+  })
+
+  it('rejects a queued customer without an id', () => {
+    const obj = JSON.parse(serialize(midGame()))
+    obj.data.queue = [{ stationId: 'moo-ping', waitedSec: 0 }]
     obj.sum = checksum(JSON.stringify(obj.data))
     expect(deserialize(JSON.stringify(obj))).toBeNull()
   })

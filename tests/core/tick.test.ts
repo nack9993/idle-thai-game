@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
 import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
+import { isArchetypeId } from '../../src/core/customers'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
 import type { GameState } from '../../src/core/types'
@@ -141,5 +142,37 @@ describe('patience', () => {
     const steps = Math.round(300 / STEP_SEC)
     for (let i = 0; i < steps; i++) left.push(...tick(s, STEP_SEC).filter((e) => e.type === 'customerLeft'))
     expect(left).toHaveLength(0)
+  })
+})
+
+describe('customer identity', () => {
+  function spawnRun(seed: number) {
+    const s = createInitialState(0, seed)
+    for (const id of ['som-tam', 'pad-thai', 'kuay-tiew'] as const) s.stations[id].level = 1
+    s.upgrades.seats = 3
+    const arrivals = []
+    for (let i = 0; i < 300; i++) for (const e of tick(s, STEP_SEC)) if (e.type === 'customerArrived') arrivals.push(e.customer)
+    return { s, arrivals }
+  }
+
+  it('gives every arrival an archetype and appearance seed', () => {
+    for (const c of spawnRun(7).arrivals) {
+      expect(isArchetypeId(c.archetype)).toBe(true)
+      expect(Number.isInteger(c.appearanceSeed)).toBe(true)
+    }
+  })
+
+  it('repeats the same customers for the same seed', () => {
+    expect(spawnRun(7).arrivals).toEqual(spawnRun(7).arrivals)
+  })
+
+  // Recorded before archetypes existed: picking who a customer is must not shift
+  // which dish they order, or balance and the sim would change.
+  it('leaves the order sequence and main seed as they were before archetypes', () => {
+    const { s, arrivals } = spawnRun(7)
+    expect(arrivals.map((c) => c.stationId)).toEqual([
+      'moo-ping', 'moo-ping', 'kuay-tiew', 'pad-thai', 'pad-thai', 'som-tam', 'som-tam', 'moo-ping', 'pad-thai', 'pad-thai',
+    ])
+    expect(s.rngSeed).toBe(1135788953)
   })
 })

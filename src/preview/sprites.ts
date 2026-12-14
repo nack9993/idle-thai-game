@@ -10,13 +10,20 @@ import {
   CHAR_H,
   CHAR_SCALE,
   CHAR_W,
+  CHILD_FPS,
+  CHILD_H,
+  CHILD_OUTFITS,
+  childFrame,
+  childFrameCount,
   CUSTOMER_OUTFITS,
   customerFrame,
   EMOTE_BUBBLE,
   type Emote,
   EMOTES,
+  fidgetSec,
   frameCount,
   type Hair,
+  jumpRows,
   HAIRS,
   MOODS,
   type Mood,
@@ -34,7 +41,8 @@ import {
 import { DISH, hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
 import { LOCATIONS, MENUS } from '../core/data'
 import { DECOR } from '../art/decor'
-import { ANGRY_SEC, BORED_SEC, queueFeeling } from '../render/customerLook'
+import { ARCHETYPES } from '../core/customers'
+import { ANGRY_SEC, archetypeLook, BORED_SEC, IDLE_STYLES, queueFeeling } from '../render/customerLook'
 import { decorPieces, type DecorTiers } from '../render/decor'
 import { CART_H, frame, FRONT_STRIP } from '../render/layout'
 import { bakeLightmap } from '../render/lightmap'
@@ -138,6 +146,65 @@ renderStrip()
 // ---------- moods + emotes ----------
 
 const HEAD_ROWS = 18
+
+// Archetypes: a row of looks each, then their fidgets looping from behind.
+{
+  const root = document.getElementById('archetypes')!
+  const SCALE = 3
+  const VARIANTS = 4
+  const players: (() => void)[] = []
+  for (const a of ARCHETYPES) {
+    const fig = document.createElement('figure')
+    const looks = Array.from({ length: VARIANTS }, (_, i) => archetypeLook(a.id, Math.imul(i + 1, 2654435761) >>> 0))
+    const cellW = CHAR_W + 12
+    const c = canvas(cellW * VARIANTS, CHAR_H * 2 + 2, SCALE, `${a.nameEn}: ${VARIANTS} looks, front and back`)
+    const ctx = c.getContext('2d')!
+    looks.forEach((l, i) => {
+      ;(['front', 'back'] as const).forEach((view, row) => {
+        const y = row * (CHAR_H + 2)
+        draw(ctx, customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', hair: l.hair, gear: l.gear }), i * cellW, y, SCALE, CUSTOMER_OUTFITS[l.outfit])
+        if (l.child)
+          draw(ctx, childFrame({ view, anim: 'idle', frame: 0, mood: 'happy', hair: l.child.hair }), i * cellW + 16, y + CHAR_H - CHILD_H + 1, SCALE, CHILD_OUTFITS[l.child.outfit])
+      })
+    })
+    // Live fidget loop for the first look.
+    const live = canvas(CHAR_W + 12, CHAR_H + 4, SCALE, `${a.nameEn} fidgets`)
+    const lctx = live.getContext('2d')!
+    const l = looks[0]
+    const pool = IDLE_STYLES[a.id].fidgets
+    let t = 0
+    let k = 0
+    let last = performance.now()
+    players.push(() => {
+      const now = performance.now()
+      t += (now - last) / 1000
+      last = now
+      const f = pool[k % pool.length]
+      if (t >= fidgetSec(f)) {
+        t = 0
+        k++
+      }
+      const anim = pool[k % pool.length]
+      const fr = Math.min(frameCount('back', anim) - 1, Math.floor(t * ANIM_FPS[anim]))
+      lctx.clearRect(0, 0, live.width, live.height)
+      draw(lctx, customerFrame({ view: 'back', anim, frame: fr, mood: 'neutral', hair: l.hair, gear: l.gear }), 0, 4 - jumpRows(anim, fr), SCALE, CUSTOMER_OUTFITS[l.outfit])
+      if (l.child) {
+        const ca = anim === 'peek' ? 'peek' : 'idle'
+        const cf = Math.floor(now / 1000 * CHILD_FPS[ca]) % childFrameCount(ca)
+        draw(lctx, childFrame({ view: 'back', anim: ca, frame: cf, mood: 'happy', hair: l.child.hair }), 16, 4 + CHAR_H - CHILD_H + 1, SCALE, CHILD_OUTFITS[l.child.outfit])
+      }
+    })
+    const cap = document.createElement('figcaption')
+    cap.textContent = `${a.nameTh} · ${a.nameEn} · ${pool.filter((f, i) => pool.indexOf(f) === i).join(', ')}`
+    fig.append(c, live, cap)
+    root.append(fig)
+  }
+  const loop = () => {
+    for (const p of players) p()
+    if (!reduceMotion) requestAnimationFrame(loop)
+  }
+  loop()
+}
 
 {
   const root = document.getElementById('moods')!

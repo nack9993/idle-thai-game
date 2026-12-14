@@ -1,3 +1,4 @@
+import type { ArchetypeId } from './customers'
 import type { Decimal } from './decimal'
 
 export type StationId = 'moo-ping' | 'som-tam' | 'pad-thai' | 'kuay-tiew' | 'cha-thai'
@@ -54,6 +55,10 @@ export interface UpgradeDef {
 export interface Customer {
   id: number
   stationId: StationId
+  /** Who they are; picks their look and idle behaviour. No effect on the economy. */
+  archetype: ArchetypeId
+  /** Picks the look within the archetype; stable for the visit. */
+  appearanceSeed: number
   /** Seconds spent waiting with no dish on the way; at patienceSec() they leave. */
   waitedSec: number
 }

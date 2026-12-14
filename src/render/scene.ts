@@ -9,8 +9,15 @@ import {
   AUNTIE_SWAP,
   type Anim,
   CHAR_SCALE,
+  CHILD_FPS,
+  CHILD_H,
+  CHILD_OUTFITS,
+  type ChildAnim,
+  type ChildHair,
+  childFrame,
+  childFrameCount,
   CUSTOMER_OUTFITS,
-  HAIRS,
+  type Gear,
   type Hair,
   customerFrame,
   EMOTE_BUBBLE,
@@ -19,6 +26,7 @@ import {
   type Fidget,
   fidgetSec,
   frameCount,
+  jumpRows,
   type Mood,
   type View,
   VENDOR_COUNTER_ROW,
@@ -42,13 +50,14 @@ import {
 import { dishFor, STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
-import type { GameEvent, GameState, StationId, UpgradeId } from '../core/types'
+import type { ArchetypeId } from '../core/customers'
+import type { Customer, GameEvent, GameState, StationId, UpgradeId } from '../core/types'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
 import { DEFAULT_SHOP_NAME, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
-import { type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
+import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
 import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
 import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX } from './layout'
 
@@ -227,8 +236,12 @@ interface CustomerView {
   emote: Container
   emoteBubble: Graphics
   emoteIcon: Graphics
+  archetype: ArchetypeId
   outfit: number
   hair: Hair
+  gear: Gear
+  /** The kid a family brings along, standing just in front and to one side. */
+  child: ChildView | null
   seed: number
   from: { x: number; y: number }
   to: { x: number; y: number }
@@ -249,6 +262,17 @@ interface CustomerView {
   feeling: Feeling
   key: string
   emoteKey: Emote | null
+}
+
+interface ChildView {
+  body: Graphics
+  rim: Graphics
+  outfit: number
+  hair: ChildHair
+  anim: ChildAnim
+  clock: number
+  key: string
+  rimKey: string
 }
 
 interface Leaver {
@@ -655,14 +679,14 @@ export class ShopScene {
       const slot = queueSlotArt(place, this.f)
       if (!view) {
         // Walk in along the aisle between the rows, then step up into the line.
-        view = this.makeCustomer(c.id, c.stationId)
+        view = this.makeCustomer(c)
         const fromRight = hash(c.id) % 2 === 0
         const aisle = aisleY(this.f)
         view.root.position.set(fromRight ? this.f.artW + OFFSCREEN : -OFFSCREEN, aisle)
         this.walk(view, [{ x: slot.x, y: aisle }, slot])
         this.customers.set(c.id, view)
       }
-      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id))
+      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id), c.archetype)
       const cooking = onStove.has(c.id) || ready.has(c.id)
       if (cooking !== view.cooking) {
         view.cooking = cooking
@@ -705,10 +729,10 @@ export class ShopScene {
     if (fill > 0) v.patience.rect(1, 1, fill, 2).fill(color).rect(1, 1, fill, 1).fill({ color: 0xffffff, alpha: 0.35 })
   }
 
-  private makeCustomer(id: number, order: StationId): CustomerView {
-    const seed = hash(id * 2654435761)
-    const outfit = hash(id * 40503 + 17) % CUSTOMER_OUTFITS.length
-    const hair = HAIRS[hash(id * 7919 + 101) % HAIRS.length]
+  private makeCustomer(c: Customer): CustomerView {
+    const order = c.stationId
+    const seed = c.appearanceSeed
+    const look = archetypeLook(c.archetype, seed)
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
     const body = new Graphics()
@@ -734,7 +758,24 @@ export class ShopScene {
     // Sits on top of the hair, just under the order bubble.
     emote.position.set(-6, -32)
     emote.visible = false
-    root.addChild(shadow, body, rim, orderBox, emote)
+    root.addChild(shadow, body, rim)
+    let child: ChildView | null = null
+    if (look.child) {
+      // Half a step in front of the parent and off to one side, so both read.
+      const side = seed % 2 ? 1 : -1
+      const kid = new Container()
+      kid.position.set(side * 8, 3)
+      const kidShadow = new Graphics().rect(-5, -1, 10, 2).fill({ color: INK, alpha: 0.25 })
+      const kidBody = new Graphics()
+      kidBody.position.set(-8, -CHILD_H + 1)
+      const kidRim = new Graphics()
+      kidRim.position.copyFrom(kidBody.position)
+      kidRim.blendMode = 'add'
+      kid.addChild(kidShadow, kidBody, kidRim)
+      root.addChild(kid)
+      child = { body: kidBody, rim: kidRim, ...look.child, anim: 'idle', clock: 0, key: '', rimKey: '' }
+    }
+    root.addChild(orderBox, emote)
     this.people.addChild(root)
     return {
       root,
@@ -750,8 +791,11 @@ export class ShopScene {
       emote,
       emoteBubble,
       emoteIcon,
-      outfit,
-      hair,
+      archetype: c.archetype,
+      outfit: look.outfit,
+      hair: look.hair,
+      gear: look.gear,
+      child,
       seed,
       from: { x: 0, y: 0 },
       to: { x: Number.NaN, y: Number.NaN },
@@ -764,7 +808,7 @@ export class ShopScene {
       blinkIn: blinkGap(seed, 0),
       blinks: 0,
       fidget: null,
-      fidgetIn: fidgetGap(seed, 0),
+      fidgetIn: fidgetGap(seed, 0, c.archetype),
       fidgets: 0,
       feeling: { mood: 'neutral', emote: null },
       key: '',
@@ -782,9 +826,9 @@ export class ShopScene {
       // Done once the clock would wrap past its last frame.
       if (v.anim === v.fidget && v.animClock + dtSec >= fidgetSec(v.fidget)) {
         v.fidget = null
-        v.fidgetIn = fidgetGap(v.seed, ++v.fidgets)
+        v.fidgetIn = fidgetGap(v.seed, ++v.fidgets, v.archetype)
       }
-    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood)
+    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood, v.archetype)
     return v.fidget ?? 'wait'
   }
 
@@ -799,21 +843,23 @@ export class ShopScene {
     v.blinkIn -= dtSec
     if (v.blinkIn <= -BLINK_SEC) v.blinkIn = blinkGap(v.seed, ++v.blinks)
     const blink = v.blinkIn <= 0
-    const spec = { view, anim, frame, mood, hair: v.hair, blink }
-    const key = `cust:${v.outfit}:${v.hair}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
+    const spec = { view, anim, frame, mood, hair: v.hair, blink, gear: v.gear }
+    const key = `cust:${v.outfit}:${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
     if (key !== v.key) {
       v.key = key
       v.body.context = spriteContext(key, customerFrame(spec), CUSTOMER_OUTFITS[v.outfit])
     }
+    v.body.y = v.rim.y = -31 - jumpRows(anim, frame)
     // The lit side follows where they stand relative to the cart.
     const dx = this.f.cartX + CART_W / 2 - v.root.x
     const side = Math.abs(dx) < RIM_SIDE_DEADZONE ? 0 : dx < 0 ? -1 : 1
-    const shape = `${v.hair}:${view}:${anim}:${frame}:${mood}`
+    const shape = `${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}`
     const rimKey = `rim:${side}:${shape}`
     if (rimKey !== v.rimKey) {
       v.rimKey = rimKey
       v.rim.context = spriteContext(rimKey, rimOf(customerFrame(spec), side), { [RIM_CHAR]: RIM_COLOR })
     }
+    if (v.child) this.poseChild(v.child, view, anim, mood, blink, side, dtSec)
     if (emote !== v.emoteKey) {
       v.emoteKey = emote
       v.emote.visible = emote !== null
@@ -823,6 +869,30 @@ export class ShopScene {
       }
     }
     v.emote.y = -32 - (Math.floor(this.clock * 3 + v.seed) % 2)
+  }
+
+  /** The kid copies the parent: walks when they walk, peeks when they peek, else just breathes. */
+  private poseChild(k: ChildView, view: View, anim: Anim, mood: Mood, blink: boolean, side: -1 | 0 | 1, dtSec: number): void {
+    const want: ChildAnim = anim === 'walk' ? 'walk' : anim === 'peek' ? 'peek' : 'idle'
+    if (want !== k.anim) {
+      k.anim = want
+      k.clock = 0
+    }
+    k.clock += dtSec
+    const frame = Math.floor(k.clock * CHILD_FPS[want]) % childFrameCount(want)
+    // Kids smile unless the grown-up is fed up.
+    const kidMood: Mood = mood === 'angry' || mood === 'bored' ? mood : 'happy'
+    const spec = { view, anim: want, frame, mood: kidMood, hair: k.hair, blink }
+    const key = `kid:${k.outfit}:${k.hair}:${view}:${want}:${frame}:${kidMood}:${blink ? 1 : 0}`
+    if (key !== k.key) {
+      k.key = key
+      k.body.context = spriteContext(key, childFrame(spec), CHILD_OUTFITS[k.outfit])
+    }
+    const rimKey = `kidrim:${side}:${k.hair}:${view}:${want}:${frame}:${kidMood}`
+    if (rimKey !== k.rimKey) {
+      k.rimKey = rimKey
+      k.rim.context = spriteContext(rimKey, rimOf(childFrame(spec), side), { [RIM_CHAR]: RIM_COLOR })
+    }
   }
 
   private updateVendor(dtSec: number): void {
@@ -1139,6 +1209,11 @@ export class ShopScene {
       v.body.tint = characterTint(light, dark)
       v.rim.alpha = Math.min(1, dark * light * 1.6)
       v.rim.visible = v.rim.alpha > 0.02
+      if (v.child) {
+        v.child.body.tint = v.body.tint
+        v.child.rim.alpha = v.rim.alpha
+        v.child.rim.visible = v.rim.visible
+      }
     }
 
     // Lantern glow flicker.

@@ -1,7 +1,21 @@
 import { BASE_PATIENCE_SEC as PATIENCE_SEC } from '../../src/core/data'
 import { describe, expect, it } from 'vitest'
-import { FIDGETS } from '../../src/art/characters'
-import { ANGRY_SEC, BORED_SEC, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone } from '../../src/render/customerLook'
+import { CHILD_OUTFITS, CUSTOMER_OUTFITS, FIDGETS, HAIRS } from '../../src/art/characters'
+import { ARCHETYPE_IDS } from '../../src/core/customers'
+import {
+  ANGRY_SEC,
+  ARCHETYPE_LOOKS,
+  archetypeLook,
+  BORED_SEC,
+  facingFor,
+  fidgetGap,
+  IDLE_STYLES,
+  pickFidget,
+  queueFeeling,
+  queueView,
+  patienceLeft,
+  patienceTone,
+} from '../../src/render/customerLook'
 
 describe('queueFeeling', () => {
   it('goes neutral → bored → angry as the wait grows', () => {
@@ -65,8 +79,85 @@ describe('fidgets in the queue', () => {
 
   it('mixes all fidgets when calm and mostly taps when bored', () => {
     const calm = new Set(Array.from({ length: 60 }, (_, n) => pickFidget(7, n, 'neutral')))
-    expect(calm.size).toBe(FIDGETS.length)
+    // Without an archetype (previews) customers keep the original four.
+    expect([...calm].sort()).toEqual(['peek', 'scratch', 'stretch', 'tap'])
     const taps = Array.from({ length: 60 }, (_, n) => pickFidget(7, n, 'bored')).filter((f) => f === 'tap').length
     expect(taps).toBeGreaterThan(36)
+  })
+})
+
+describe('archetype looks', () => {
+  it('only uses outfits and hairstyles that exist', () => {
+    for (const id of ARCHETYPE_IDS) {
+      for (const o of ARCHETYPE_LOOKS[id].outfits) expect(CUSTOMER_OUTFITS[o]).toBeDefined()
+      for (const h of ARCHETYPE_LOOKS[id].hairs) expect(HAIRS).toContain(h)
+    }
+  })
+
+  it('gives every archetype at least three distinct looks', () => {
+    for (const id of ARCHETYPE_IDS) {
+      const looks = new Set(Array.from({ length: 200 }, (_, i) => JSON.stringify(archetypeLook(id, i * 2654435761 >>> 0))))
+      expect(looks.size, id).toBeGreaterThanOrEqual(3)
+    }
+  })
+
+  it('is stable for the same appearance seed', () => {
+    expect(archetypeLook('office', 12345)).toEqual(archetypeLook('office', 12345))
+  })
+
+  it('dresses office workers in a tie and students with a backpack', () => {
+    for (let i = 0; i < 20; i++) {
+      expect(archetypeLook('office', i).gear).toBe('tie')
+      expect(archetypeLook('student', i).gear).toBe('backpack')
+    }
+  })
+
+  it('brings a child only with families', () => {
+    for (const id of ARCHETYPE_IDS) {
+      for (let i = 0; i < 20; i++) {
+        const { child } = archetypeLook(id, i * 7919)
+        if (id === 'family') expect(CHILD_OUTFITS[child!.outfit]).toBeDefined()
+        else expect(child).toBeNull()
+      }
+    }
+  })
+})
+
+describe('archetype idling', () => {
+  it('gives every archetype at least two fidgets that exist', () => {
+    for (const id of ARCHETYPE_IDS) {
+      const pool = new Set(IDLE_STYLES[id].fidgets)
+      expect(pool.size, id).toBeGreaterThanOrEqual(2)
+      for (const f of pool) expect(FIDGETS).toContain(f)
+    }
+  })
+
+  it('has office workers check their watch and food lovers hop', () => {
+    const picks = (id: 'office' | 'foodie') => new Set(Array.from({ length: 60 }, (_, n) => pickFidget(3, n, 'neutral', id)))
+    expect(picks('office').has('watch')).toBe(true)
+    expect(picks('foodie').has('hop')).toBe(true)
+    expect(picks('office').has('hop')).toBe(false)
+  })
+
+  it('still mostly taps when bored, whatever the archetype', () => {
+    for (const id of ARCHETYPE_IDS) {
+      const taps = Array.from({ length: 60 }, (_, n) => pickFidget(7, n, 'bored', id)).filter((f) => f === 'tap').length
+      expect(taps, id).toBeGreaterThan(36)
+    }
+  })
+
+  it('keeps office workers restless and locals unhurried', () => {
+    const mean = (id: 'office' | 'local') => Array.from({ length: 100 }, (_, n) => fidgetGap(9, n, id)).reduce((a, b) => a + b) / 100
+    expect(mean('office')).toBeLessThan(mean('local'))
+    for (let n = 0; n < 50; n++) {
+      const [lo, hi] = IDLE_STYLES.local.gap
+      const g = fidgetGap(9, n, 'local')
+      expect(g >= lo && g < hi).toBe(true)
+    }
+  })
+
+  it('shows a heart when a food lover\'s dish is ready', () => {
+    expect(queueFeeling(0, true, 'foodie')).toEqual({ mood: 'excited', emote: 'heart' })
+    expect(queueFeeling(0, true, 'office')).toEqual({ mood: 'excited', emote: 'excl' })
   })
 })

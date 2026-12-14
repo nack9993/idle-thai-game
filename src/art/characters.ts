@@ -14,17 +14,20 @@ export const CHAR_SCALE = 1
 
 export type View = 'front' | 'back' | 'left' | 'right'
 /** Short one-shot moves a queuing customer plays now and then, then goes back to waiting. */
-export type Fidget = 'scratch' | 'stretch' | 'peek' | 'tap'
+export type Fidget = 'scratch' | 'stretch' | 'peek' | 'tap' | 'watch' | 'hop'
 export type Anim = 'idle' | 'walk' | 'wait' | 'eat' | Fidget
 export type Mood = 'neutral' | 'happy' | 'bored' | 'angry' | 'excited'
 
 export const VIEWS: readonly View[] = ['front', 'right', 'back', 'left']
-export const FIDGETS: readonly Fidget[] = ['scratch', 'stretch', 'peek', 'tap']
+export const FIDGETS: readonly Fidget[] = ['scratch', 'stretch', 'peek', 'tap', 'watch', 'hop']
 export const ANIMS: readonly Anim[] = ['idle', 'walk', 'wait', 'eat', ...FIDGETS]
 export const MOODS: readonly Mood[] = ['neutral', 'happy', 'excited', 'bored', 'angry']
+/** What they carry or wear over the shirt. A tie comes with long trousers. */
+export type Gear = 'backpack' | 'tie' | 'plain'
+export const GEARS: readonly Gear[] = ['backpack', 'tie', 'plain']
 
 /** Frames per second each animation is designed for. */
-export const ANIM_FPS: Record<Anim, number> = { idle: 5, walk: 10, wait: 3, eat: 5, scratch: 8, stretch: 6, peek: 5, tap: 8 }
+export const ANIM_FPS: Record<Anim, number> = { idle: 5, walk: 10, wait: 3, eat: 5, scratch: 8, stretch: 6, peek: 5, tap: 8, watch: 5, hop: 6 }
 
 export function frameCount(view: View, anim: Anim): number {
   if (anim === 'walk') return 8
@@ -36,6 +39,11 @@ export function frameCount(view: View, anim: Anim): number {
 /** Seconds a fidget takes to play once. */
 export function fidgetSec(f: Fidget): number {
   return FIDGET_POSES[f].length / ANIM_FPS[f]
+}
+
+/** Rows the whole character is lifted off the ground this frame (the hop leaves the floor). */
+export function jumpRows(anim: Anim, frame: number): number {
+  return anim === 'hop' ? HOP_JUMP[frame % HOP_JUMP.length] : 0
 }
 
 // ---------- grid helpers ----------
@@ -380,35 +388,48 @@ const SHIRT = (x: number, y: number): boolean => {
 }
 const SHORTS_FRONT = any(box(7, 23, 16, 24), box(7, 25, 11, 25), box(12, 25, 16, 25))
 
-function torsoFront(g: Grid, view: 'front' | 'back'): void {
+function torsoFront(g: Grid, view: 'front' | 'back', gear: Gear): void {
   part(g, (p) => {
     fill(p, SHIRT, 'x', 'X', 'z')
     if (view === 'front') {
-      // Collar and backpack straps.
+      // Collar, then backpack straps or a tie.
       for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [11, 17], [12, 17]]) p[y][x] = y === 16 ? 'S' : 's'
-      for (let y = 17; y <= 22; y++) {
-        p[y][8] = 'u'
-        p[y][15] = 'U'
+      if (gear === 'backpack')
+        for (let y = 17; y <= 22; y++) {
+          p[y][8] = 'u'
+          p[y][15] = 'U'
+        }
+      if (gear === 'tie') {
+        p[17][11] = 'r'
+        p[17][12] = 'R'
+        for (let y = 18; y <= 21; y++) {
+          p[y][11] = 'r'
+          p[y][12] = y === 21 ? 'r' : 'R'
+        }
       }
-    } else {
+    } else if (gear === 'backpack') {
       // Backpack: body with a flap and a buckle.
       fill(p, any(box(8, 17, 15, 22), box(9, 16, 14, 16)), 'u', 'U')
       for (let x = 8; x <= 15; x++) p[19][x] = 'k'
       p[20][11] = p[20][12] = 'e'
+    } else {
+      // Plain back: a shoulder seam.
+      for (let x = 8; x <= 15; x++) if (p[18][x] === 'x') p[18][x] = 'X'
     }
     fill(p, SHORTS_FRONT, 'v', 'V')
   })
 }
 
 /** Facing left; the near arm is added separately. */
-function torsoSide(g: Grid): void {
+function torsoSide(g: Grid, gear: Gear): void {
   // Backpack sits behind the body.
-  part(g, (p) => fill(p, any(box(14, 17, 17, 22), box(15, 16, 16, 16)), 'u', 'U'))
+  if (gear === 'backpack') part(g, (p) => fill(p, any(box(14, 17, 17, 22), box(15, 16, 16, 16)), 'u', 'U'))
   part(g, (p) => {
     fill(p, any(box(8, 17, 14, 22), box(9, 16, 13, 16)), 'x', 'X', 'z')
     fill(p, any(box(8, 23, 14, 24), box(9, 25, 13, 25)), 'v', 'V')
-    // Strap over the shoulder.
-    for (let y = 16; y <= 20; y++) p[y][13] = 'u'
+    // Strap over the shoulder, or the tie hanging at the chest.
+    if (gear === 'backpack') for (let y = 16; y <= 20; y++) p[y][13] = 'u'
+    if (gear === 'tie') for (let y = 17; y <= 20; y++) p[y][8] = y === 17 ? 'R' : 'r'
   })
 }
 
@@ -417,18 +438,18 @@ function torsoSide(g: Grid): void {
 /** Lift of the left and right foot in the front view, in rows (0 = planted). */
 type FrontLegs = readonly [number, number]
 
-function legFront(g: Grid, x: number, lift: number, shoeX: number): void {
+function legFront(g: Grid, x: number, lift: number, shoeX: number, trousers: boolean): void {
   part(g, (p) => {
-    fill(p, box(x, 26, x + 2, 28 - lift), 's', 'S')
+    fill(p, box(x, 26, x + 2, 28 - lift), trousers ? 'v' : 's', trousers ? 'V' : 'S')
     const y = 29 - lift
     fill(p, box(shoeX, y, shoeX + 3, y), 'w', 'p')
     for (let sx = shoeX; sx <= shoeX + 3; sx++) p[y + 1][sx] = 'E'
   })
 }
 
-function legsFront(g: Grid, pose: FrontLegs): void {
-  legFront(g, 8, pose[0], 7)
-  legFront(g, 13, pose[1], 13)
+function legsFront(g: Grid, pose: FrontLegs, trousers: boolean): void {
+  legFront(g, 8, pose[0], 7, trousers)
+  legFront(g, 13, pose[1], 13, trousers)
 }
 
 interface Foot {
@@ -437,12 +458,13 @@ interface Foot {
 }
 
 /** Side legs (facing left): far leg in shade, near leg on top. */
-function legsSide(g: Grid, near: Foot, far: Foot): void {
+function legsSide(g: Grid, near: Foot, far: Foot, trousers: boolean): void {
+  const [lit, mid, deep] = trousers ? ['v', 'V', 'V'] : ['s', 'S', 'd']
   const leg = (hipX: number, foot: Foot, shade: boolean) =>
     part(g, (p) => {
       const ankleY = 28 - foot.lift
       const fx = hipX + foot.dx
-      limb(p, hipX, 25, fx, ankleY, () => (shade ? 'S' : 's'), () => (shade ? 'd' : 'S'))
+      limb(p, hipX, 25, fx, ankleY, () => (shade ? mid : lit), () => (shade ? deep : mid))
       for (let x = fx - 1; x <= fx + 2; x++) {
         p[ankleY + 1][x] = shade ? 'p' : 'w'
         p[ankleY + 2][x] = shade ? 'E' : 'e'
@@ -621,7 +643,34 @@ const FIDGET_POSES: Record<Fidget, readonly Partial<Pose>[]> = {
     {},
     {},
   ],
+  // Lifts the left wrist to the chest and glances down at the watch, twice.
+  watch: [
+    {},
+    UP([6, 20], null),
+    { ...UP([7, 18], null), headDx: -1, headDy: 1 },
+    { ...UP([7, 18], null), headDx: -1, headDy: 1 },
+    { ...UP([7, 18], null), headDx: -1, headDy: 1, blink: true },
+    { ...UP([7, 18], null), headDx: -1, headDy: 1 },
+    UP([6, 20], null),
+    {},
+  ],
+  // Crouch, spring up with both arms high, land: a happy little hop. The lift
+  // off the ground comes from jumpRows().
+  hop: [
+    {},
+    { bob: 1 },
+    { ...UP([3, 12], [20, 12]), front: [1, 1], near: { dx: -1, lift: 1 }, far: { dx: 1, lift: 1 } },
+    { ...UP([2, 9], [21, 9]), front: [1, 1], near: { dx: -1, lift: 1 }, far: { dx: 1, lift: 1 } },
+    UP([3, 12], [20, 12]),
+    { bob: 1 },
+    // Two plain frames: the hair settles after the landing.
+    {},
+    {},
+  ],
 }
+
+/** Rows off the ground per hop frame. */
+const HOP_JUMP: readonly number[] = [0, 0, 2, 3, 1, 0, 0, 0]
 
 function pose(view: View, anim: Anim, i: number): Pose {
   const side = view === 'left' || view === 'right'
@@ -661,13 +710,15 @@ export interface FrameSpec {
   hair?: Hair
   /** Eyes shut this frame, on top of any blink the animation has. */
   blink?: boolean
+  /** Backpack (the base look), tie with trousers, or nothing. */
+  gear?: Gear
 }
 
 const cache = new Map<string, Sprite>()
 
 /** One frame of the base customer. Cached; the same spec always returns the same object. */
 export function customerFrame(spec: FrameSpec): Sprite {
-  const key = `${spec.view}:${spec.anim}:${spec.frame}:${spec.mood}:${spec.hair ?? 'bowl'}:${spec.blink ? 1 : 0}`
+  const key = `${spec.view}:${spec.anim}:${spec.frame}:${spec.mood}:${spec.hair ?? 'bowl'}:${spec.blink ? 1 : 0}:${spec.gear ?? 'backpack'}`
   const hit = cache.get(key)
   if (hit) return hit
   const r = spec.view === 'right' ? flipRows(drawFrame({ ...spec, view: 'left' })) : drawFrame(spec)
@@ -741,25 +792,26 @@ function trailHair(g: Grid, top: number, lag: number): Grid {
   return out
 }
 
-function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false }: FrameSpec): string[] {
+function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear = 'backpack' }: FrameSpec): string[] {
   const p = pose(view, anim, frame)
   const side = view === 'left' || view === 'right'
   const shut = p.blink || blink
+  const trousers = gear === 'tie'
   const g = blank()
-  if (side) legsSide(g, p.near, p.far)
-  else legsFront(g, p.front)
+  if (side) legsSide(g, p.near, p.far, trousers)
+  else legsFront(g, p.front, trousers)
 
   // Body behind the head, the head itself, then whatever is held in front of it.
   const behind = blank(CHAR_W, 27)
   const before = blank(CHAR_W, 27)
   const head = HEADS[hair][side ? 'side' : view === 'back' ? 'back' : 'front'].map((r) => [...r])
   if (side) {
-    torsoSide(behind)
+    torsoSide(behind, gear)
     faceSide(head, mood, shut)
     armSide(before, p.swing)
   } else {
     const holding = view === 'front' && p.bowl !== undefined
-    torsoFront(behind, view === 'back' ? 'back' : 'front')
+    torsoFront(behind, view === 'back' ? 'back' : 'front', gear)
     if (holding) armsHold(behind)
     else
       ([4, 18] as const).forEach((x, i) => {
@@ -810,6 +862,27 @@ export const CUSTOMER_OUTFITS: readonly Palette[] = [
   { h: 0x3a2a24, H: 0x241a16, x: 0xe85d3a, X: 0xb8432a, v: 0xf2e3c4, V: 0xc9b892, s: 0xe8b48a, S: 0xc48a62 },
   { h: 0x2e2430, H: 0x1c1620, x: 0xd58ac4, X: 0xa8649a, v: 0x3b4a6b, V: 0x28324a, u: 0x78c24a, U: 0x3f8a3a },
   { h: 0x5a3a2a, H: 0x3a241a, x: 0x8bc34a, X: 0x5f8f2e, v: 0x5a4a8a, V: 0x3e3366, s: 0xc98a62, S: 0xa36a48 },
+  // 6–8 office: pressed shirts, dark trousers.
+  { h: 0x241c22, H: 0x16101a, x: 0xb4d2ee, X: 0x7f9fc4, v: 0x34363f, V: 0x22232a },
+  { h: 0x4a2e22, H: 0x2e1c14, x: 0xf4d0d0, X: 0xcc9c9e, v: 0x2a2f45, V: 0x1b1f30, s: 0xf0c49a, S: 0xcf9a6e },
+  { h: 0x1c1620, H: 0x100c14, x: 0xf2efe6, X: 0xc8c2b2, v: 0x4a4038, V: 0x302a24, s: 0xd9a27a, S: 0xb57c56 },
+  // 9–11 students: white shirt, school shorts, a bag of their own colour.
+  { h: 0x221a20, H: 0x140f14, x: 0xffffff, X: 0xd6d0c6, v: 0x24315e, V: 0x172042, u: 0x3d6fc4, U: 0x27488a },
+  { h: 0x3a2620, H: 0x241612, x: 0xffffff, X: 0xd6d0c6, v: 0x2a2a30, V: 0x18181c, u: 0xd9473b, U: 0xa8302b, s: 0xe8b48a, S: 0xc48a62 },
+  { h: 0x2a2026, H: 0x181216, x: 0xfdfbf2, X: 0xd2cbb8, v: 0xa8884e, V: 0x7c6236, u: 0x5f9e4a, U: 0x3f7232 },
+  // 12–13 locals: faded, comfortable.
+  { h: 0x8c8a88, H: 0x5e5c5a, x: 0xa4a876, X: 0x787c52, v: 0x6a4e3a, V: 0x4a3626, s: 0xd8a07a, S: 0xb47e58 },
+  { h: 0x2e2430, H: 0x1c1620, x: 0xb6b0a6, X: 0x8a857c, v: 0x3e5a88, V: 0x2a3e62, s: 0xc98a62, S: 0xa36a48 },
+  // 14–15 family adults: warm weekend colours.
+  { h: 0x3a2620, H: 0x241612, x: 0xf08a6a, X: 0xc4654a, v: 0x4a6a9a, V: 0x334c72 },
+  { h: 0x1c1620, H: 0x100c14, x: 0xb69ad8, X: 0x8a70b0, v: 0x3a3450, V: 0x26223a, s: 0xe8b48a, S: 0xc48a62 },
+].map(outfit)
+
+/** Kids walking with a family: bright tees and shorts. */
+export const CHILD_OUTFITS: readonly Palette[] = [
+  { h: 0x2e2430, H: 0x1c1620, x: 0xffd447, X: 0xe0a92a, v: 0x3d6fc4, V: 0x27488a },
+  { h: 0x4a2e22, H: 0x2e1c14, x: 0x78c24a, X: 0x3f8a3a, v: 0xd9473b, V: 0xa8302b },
+  { h: 0x1c1620, H: 0x100c14, x: 0xf08cb4, X: 0xc9638e, v: 0x5a4a8a, V: 0x3e3366, s: 0xe8b48a, S: 0xc48a62 },
 ].map(outfit)
 
 // ---------- emotes ----------
@@ -1046,3 +1119,132 @@ export function vendorFrame(spec: VendorSpec): Sprite {
   vendorCache.set(key, s)
   return s
 }
+
+// ---------- child ----------
+
+/** A small kid who tags along with a family, 16×21 on the same grid as the adults. */
+export const CHILD_W = 16
+export const CHILD_H = 21
+
+export type ChildAnim = 'idle' | 'walk' | 'peek'
+export type ChildHair = 'tuft' | 'pigtails'
+export const CHILD_HAIRS: readonly ChildHair[] = ['tuft', 'pigtails']
+export const CHILD_FPS: Record<ChildAnim, number> = { idle: 4, walk: 10, peek: 4 }
+
+interface ChildPose {
+  bob: number
+  headDx: number
+  /** Lift of the left and right foot. */
+  lift: readonly [number, number]
+}
+
+const CHILD_POSES: Record<ChildAnim, readonly Partial<ChildPose>[]> = {
+  idle: [{}, {}, { bob: 1 }, { bob: 1 }],
+  walk: [{ lift: [1, 0] }, { lift: [1, 0], bob: 1 }, { lift: [0, 1] }, { lift: [0, 1], bob: 1 }],
+  peek: [{}, { headDx: -1 }, { headDx: -1 }, {}, { headDx: 1 }, { headDx: 1 }],
+}
+
+export function childFrameCount(anim: ChildAnim): number {
+  return CHILD_POSES[anim].length
+}
+
+export interface ChildSpec {
+  view: View
+  anim: ChildAnim
+  frame: number
+  mood: Mood
+  hair: ChildHair
+  blink?: boolean
+}
+
+const CHILD_HEAD = ellipse(8, 6.5, 5.6, 5.4)
+
+function childHead(view: View, hair: ChildHair, mood: Mood, blink: boolean): Grid {
+  const g = blank(CHILD_W, 13)
+  const side = view === 'left' || view === 'right'
+  const hairMask: Mask =
+    view === 'back' ? both(CHILD_HEAD, above(9)) : side ? any(both(CHILD_HEAD, above(4)), both(CHILD_HEAD, (x) => x >= 9)) : both(CHILD_HEAD, above(4))
+  fill(g, CHILD_HEAD, 's', 'S')
+  fill(g, hairMask, 'h', 'H')
+  if (hair === 'tuft') g[0][8] = g[1][8] = 'h'
+  else {
+    // Pigtails tied with red, either side of the head (one shows from the side).
+    const tails: [number, number][] = side ? [[13, 6], [14, 7]] : [[1, 6], [1, 7], [14, 6], [14, 7]]
+    for (const [x, y] of tails) g[y][x] = 'h'
+    if (!side) g[5][2] = g[5][13] = 'r'
+    else g[5][13] = 'r'
+  }
+  if (view !== 'back') {
+    const happy = mood === 'happy' || mood === 'excited'
+    // Open eyes are two pixels tall; shut or smiling ones a single line.
+    for (const x of side ? [4] : [5, 10]) {
+      if (!blink && !happy) g[7][x] = 'k'
+      g[8][x] = blink || happy ? 'k' : 'i'
+    }
+    if (side) {
+      g[10][4] = happy ? 'R' : 'k'
+      g[9][6] = 'c'
+    } else {
+      g[10][7] = 'k'
+      g[10][8] = happy ? 'R' : 'k'
+      g[9][3] = g[9][12] = 'c'
+    }
+  }
+  for (let y = 1; y < g.length; y++) for (let x = 0; x < CHILD_W; x++) if (g[y][x] === 's' && 'hH'.includes(g[y - 1][x])) g[y][x] = 'S'
+  return outline(g)
+}
+
+function drawChild({ view, anim, frame, mood, hair, blink = false }: ChildSpec): string[] {
+  const p: ChildPose = { bob: 0, headDx: 0, lift: [0, 0], ...CHILD_POSES[anim][frame % CHILD_POSES[anim].length] }
+  const side = view === 'left' || view === 'right'
+  const g = blank(CHILD_W, CHILD_H)
+  // Legs.
+  if (side)
+    part(g, (q) => {
+      for (const [x, l, c] of [[8, p.lift[1], 'S'], [6, p.lift[0], 's']] as const) {
+        const dx = l ? -1 : 0
+        fill(q, box(x + dx, 17, x + dx + 1, 18 - l), c)
+        for (let sx = x + dx - 1; sx <= x + dx + 1; sx++) q[19 - l][sx] = 'e'
+      }
+    })
+  else
+    for (const [x, l] of [[5, p.lift[0]], [9, p.lift[1]]] as const)
+      part(g, (q) => {
+        fill(q, box(x, 17, x + 1, 18 - l), 's', 'S')
+        fill(q, box(x - (x < 8 ? 1 : 0), 19 - l, x + (x < 8 ? 1 : 2), 19 - l), 'e', 'E')
+      })
+  // Body and arms.
+  part(
+    g,
+    (q) => {
+      fill(q, side ? box(5, 11, 10, 15) : any(box(4, 12, 11, 15), box(5, 11, 10, 11)), 'x', 'X', 'z')
+      fill(q, side ? box(5, 16, 10, 16) : box(4, 16, 11, 16), 'v', 'V')
+      if (side) limb(q, 7, 12, 7 + (p.lift[0] ? -1 : p.lift[1] ? 1 : 0), 14, () => 'x', () => 'X')
+      else
+        for (const x of [2, 12]) {
+          limb(q, x, 12, x, 14, () => 'x', () => 'X')
+          q[15][x] = 's'
+          q[15][x + 1] = 'S'
+        }
+    },
+    0,
+    p.bob,
+  )
+  const head = childHead(side ? 'left' : view, hair, mood, blink)
+  stamp(g, rows(head), p.headDx, p.bob)
+  return rows(g)
+}
+
+const childCache = new Map<string, Sprite>()
+
+/** One frame of the child. Cached like customerFrame. */
+export function childFrame(spec: ChildSpec): Sprite {
+  const key = `${spec.view}:${spec.anim}:${spec.frame}:${spec.mood}:${spec.hair}:${spec.blink ? 1 : 0}`
+  const hit = childCache.get(key)
+  if (hit) return hit
+  const r = spec.view === 'right' ? flipRows(drawChild({ ...spec, view: 'left' })) : drawChild(spec)
+  const out: Sprite = { w: CHILD_W, h: CHILD_H, rows: r }
+  childCache.set(key, out)
+  return out
+}
+
