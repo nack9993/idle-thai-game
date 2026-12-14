@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hair editor · Street Food Idle</title>
+  </head>
+  <body>
+    <main class="app">
+      <header class="top">
+        <h1>วาดทรงผม <span>หัว 24×18 · ลูกค้า</span></h1>
+        <p>วาดทับหัวทีละ pixel ดูตัวเต็มเดินได้ทันทางขวา กด <b>Save</b> แล้วเกมใช้ทรงใหม่เลย. หน้านี้ใช้ได้เฉพาะตอน <code>npm run dev</code></p>
+      </header>
+
+      <nav class="bar" aria-label="เลือกทรงผมและมุม">
+        <div class="group" role="group" aria-label="ทรงผม" id="hairs"></div>
+        <div class="group" role="group" aria-label="มุมมอง" id="views"></div>
+      </nav>
+
+      <section class="work">
+        <div class="board">
+          <canvas id="grid" aria-label="ตารางวาดหัว 24 คูณ 18 pixel"></canvas>
+          <div class="under">
+            <label class="check"><input type="checkbox" id="guide" checked /> แสดงจุดตา ปาก (ห้ามทับ)</label>
+            <span id="coords" class="coords">x – · y –</span>
+          </div>
+        </div>
+
+        <aside class="side">
+          <section class="panel" aria-labelledby="pal-h">
+            <h2 id="pal-h">สี</h2>
+            <div id="palette" class="palette"></div>
+          </section>
+
+          <section class="panel" aria-labelledby="tool-h">
+            <h2 id="tool-h">เครื่องมือ</h2>
+            <div class="group" role="group" aria-label="เครื่องมือ" id="tools"></div>
+            <p class="hint">คลิกขวา = ลบ · Alt+คลิก = ดูดสี · Ctrl/⌘+Z = ย้อน · Shift+Ctrl/⌘+Z = ทำซ้ำ</p>
+            <div class="actions">
+              <button id="undo" type="button">ย้อน</button>
+              <button id="redo" type="button">ทำซ้ำ</button>
+              <button id="reset" type="button">กลับเป็นแบบเดิม</button>
+            </div>
+          </section>
+
+          <section class="panel" aria-labelledby="prev-h">
+            <h2 id="prev-h">ตัวอย่าง <span class="note">มุมขวากลับด้านจากมุมข้างอัตโนมัติ</span></h2>
+            <div id="previews" class="previews"></div>
+            <div class="group small" role="group" aria-label="ชุดสี" id="outfits"></div>
+          </section>
+
+          <div class="save">
+            <button id="save" type="button" class="primary">Save</button>
+            <span id="status" class="status" role="status"></span>
+          </div>
+        </aside>
+      </section>
+    </main>
+    <script type="module" src="/src/preview/hairEditor.ts"></script>
+  </body>
+</html>

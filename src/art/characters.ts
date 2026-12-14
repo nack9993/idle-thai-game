@@ -5,6 +5,7 @@
  * procedurally, then outlined; faces are small hand-drawn patches per mood.
  * Pure data and string maps: no Pixi or DOM imports.
  */
+import { DRAWN_HEADS } from './drawnHeads'
 import type { Palette, Sprite } from './pixels'
 
 export const CHAR_W = 24
@@ -157,7 +158,7 @@ function neck(g: Grid, x0: number): Grid {
   return g
 }
 
-const HEAD_H = 18
+export const HEAD_H = 18
 
 /** Bottom edge of the fringe per column, from column `x0`. Face shows at or below it. */
 const bangs = (x0: number, ys: readonly number[]): Record<number, number> => Object.fromEntries(ys.map((y, i) => [i + x0, y]))
@@ -175,7 +176,8 @@ const HEAD_SIDE = ellipse(13, 8.5, 8, 7.6)
 export type Hair = 'bowl' | 'short' | 'long' | 'ponytail' | 'cap'
 export const HAIRS: readonly Hair[] = ['bowl', 'short', 'long', 'ponytail', 'cap']
 
-type HeadView = 'front' | 'back' | 'side'
+export type HeadView = 'front' | 'back' | 'side'
+export const HEAD_VIEWS: readonly HeadView[] = ['front', 'side', 'back']
 
 interface HairStyle {
   /** Hair masks per view; side faces left. */
@@ -766,12 +768,35 @@ export function customerFrame(spec: FrameSpec): Sprite {
   return s
 }
 
-const HEADS = Object.fromEntries(
+/** Heads built from HAIR_STYLES, before any hand-drawn replacement. */
+const BUILT_HEADS = Object.fromEntries(
   HAIRS.map((hair) => {
     const h = HAIR_STYLES[hair]
     return [hair, { front: headFront(h), back: headBack(h), side: headSide(h) }]
   }),
 ) as Record<Hair, Record<HeadView, Grid>>
+
+/** The heads in use: a hand-drawn head from drawnHeads.ts where there is one, else the built one. */
+const HEADS = Object.fromEntries(
+  HAIRS.map((hair) => [hair, Object.fromEntries(HEAD_VIEWS.map((v) => [v, (DRAWN_HEADS[hair]?.[v] ?? BUILT_HEADS[hair][v]).map((r) => [...r])]))]),
+) as Record<Hair, Record<HeadView, Grid>>
+
+/**
+ * A head's rows (24×18, no face: the face is stamped per frame). `built` gives the head
+ * made from HAIR_STYLES, ignoring any hand-drawn one. Side faces left.
+ */
+export function headRows(hair: Hair, view: HeadView, built = false): string[] {
+  return rows((built ? BUILT_HEADS : HEADS)[hair][view])
+}
+
+/**
+ * Swaps in a head for the hair editor's live preview (null goes back to the built one).
+ * Clears cached frames so customerFrame draws with it at once.
+ */
+export function previewHead(hair: Hair, view: HeadView, head: readonly string[] | null): void {
+  HEADS[hair][view] = (head ?? rows(BUILT_HEADS[hair][view])).map((r) => [...r])
+  cache.clear()
+}
 
 const HAIR_PX = 'hHj'
 
