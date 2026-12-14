@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
-import { STEP_SEC } from '../../src/core/data'
+import { PATIENCE_SEC, STEP_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
@@ -12,6 +12,12 @@ function run(s: GameState, seconds: number) {
 }
 
 describe('tick', () => {
+  it('advances the world clock by dt', () => {
+    const s = createInitialState(0)
+    run(s, 3)
+    expect(s.worldTimeSec).toBeCloseTo(3)
+  })
+
   it('spawns a moo-ping customer after one spawn interval', () => {
     const s = createInitialState(0)
     const events = tick(s, 3)
@@ -87,5 +93,43 @@ describe('tapStation', () => {
   it('does nothing when no matching customer waits', () => {
     const s = createInitialState(0)
     expect(tapStation(s, 'moo-ping')).toEqual([])
+  })
+})
+
+describe('patience', () => {
+  it('walks out unpaid once patience runs out, freeing the seat', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    const id = s.queue[0].id
+    const cash = s.cash
+    s.spawnTimerSec = -1e9 // no new arrivals
+    s.queue[0].waitedSec = PATIENCE_SEC - 0.05
+    const events = tick(s, 0.1)
+    expect(events).toContainEqual({ type: 'customerLeft', customerId: id })
+    expect(s.queue).toHaveLength(0)
+    expect(s.cash.eq(cash)).toBe(true)
+  })
+
+  it('stops draining while their dish is cooking or waiting to be served', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    s.spawnTimerSec = -1e9
+    s.queue[0].waitedSec = PATIENCE_SEC - 1
+    tapStation(s, 'moo-ping')
+    run(s, 30) // cooks in 2 s, then sits ready unserved
+    expect(s.queue).toHaveLength(1)
+    expect(s.queue[0].waitedSec).toBeCloseTo(PATIENCE_SEC - 1)
+    expect(tapStation(s, 'moo-ping')[0]).toMatchObject({ type: 'served' })
+  })
+
+  it('keeps a full chef-and-waiter shop serving everyone in time', () => {
+    const s = createInitialState(0)
+    s.cash = D(1000)
+    hireChef(s, 'moo-ping')
+    hireWaiter(s)
+    const left: unknown[] = []
+    const steps = Math.round(300 / STEP_SEC)
+    for (let i = 0; i < steps; i++) left.push(...tick(s, STEP_SEC).filter((e) => e.type === 'customerLeft'))
+    expect(left).toHaveLength(0)
   })
 })

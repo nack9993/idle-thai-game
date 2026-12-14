@@ -1,92 +1,117 @@
-import { COIN, ICON, type Sprite, STAR } from '../art/pixels'
-import { prestige } from '../core/actions'
+import { COIN, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
-import { canPrestige, prestigeStarsFor } from '../core/offline'
+import { dayNumber, hourOfDay, isNight } from '../core/daytime'
+import { seatCapacity } from '../core/economy'
+import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
+import { LocationMap } from './LocationMap'
+import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
+import { UnlockModal } from './UnlockModal'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
-import { act, controller, openTab, prestigeOpen, type Tab, version } from './store'
+import { controller, mapOpen, openTab, type Tab, version } from './store'
 
 type PanelTab = Exclude<Tab, null>
 
-const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey }> = {
-  shop: { icon: ICON.cart, label: 'tabShop' },
-  staff: { icon: ICON.chef, label: 'tabStaff' },
-  upgrades: { icon: ICON.up, label: 'tabUpgrades' },
+/** Each panel is a different object from the stall: the menu is the chalkboard. */
+const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
+  shop: { icon: ICON.cart, label: 'tabShop', skin: 'board' },
+  staff: { icon: ICON.chef, label: 'tabStaff', skin: 'clip' },
+  upgrades: { icon: ICON.up, label: 'tabUpgrades', skin: 'card' },
 }
 
-function TabButton({ id, corner }: { id: PanelTab; corner: string }) {
+/** Round pixel badge that holds the icon at the left end of a meter bar. */
+function Medal({ sprite, scale = 3 }: { sprite: Sprite; scale?: number }) {
+  return (
+    <span class="medal">
+      <span class="medal-face">
+        <PixelIcon sprite={sprite} scale={scale} />
+      </span>
+    </span>
+  )
+}
+
+function TabButton({ id }: { id: PanelTab }) {
   const open = openTab.value === id
   return (
     <button
-      class={`tile ${corner}${open ? ' pressed' : ''}`}
+      class={`slot-btn${open ? ' pressed' : ''}`}
       aria-pressed={open}
       onClick={() => (openTab.value = open ? null : id)}
     >
       <PixelIcon sprite={TABS[id].icon} scale={3} />
-      <span class="tile-label">{t(TABS[id].label)}</span>
+      <span class="slot-label">{t(TABS[id].label)}</span>
     </button>
   )
 }
 
 function MoveButton() {
   const s = controller().state
-  const req = LOCATIONS[s.locationIndex].prestigeRequirement
-  const last = !Number.isFinite(req)
+  const lease = nextLeaseCost(s)
+  const last = lease === null
   const ready = canPrestige(s)
-  const progress = last ? 0 : Math.min(1, s.runEarned.div(req).toNumber())
+  // Meter fills with cash saved toward the next lease.
+  const progress = last ? 0 : Math.min(1, s.cash.div(lease).toNumber())
   return (
     <button
-      class={`tile br${ready ? ' ready' : ''}`}
-      disabled={!ready}
-      onClick={() => (prestigeOpen.value = true)}
+      class={`slot-btn wide${ready ? ' ready' : ''}`}
+      aria-haspopup="dialog"
+      onClick={() => (mapOpen.value = true)}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
     >
       <PixelIcon sprite={ICON.truck} scale={3} />
-      <span class="tile-label">{t('prestige')}</span>
-      {!last && (
-        <span class="tile-meter" aria-hidden="true">
-          <i style={{ width: `${progress * 100}%` }} />
-        </span>
-      )}
+      <span class="move-text">
+        <span class="move-label">{t('prestige')}</span>
+        {!last && (
+          <span class="meter" aria-hidden="true">
+            <i style={{ width: `${progress * 100}%` }} />
+          </span>
+        )}
+      </span>
     </button>
   )
 }
 
-function PrestigeSheet() {
-  if (!prestigeOpen.value) return null
+/** Waiting customers against seats, one cell per seat. */
+function SeatsBar() {
   const s = controller().state
-  const next = LOCATIONS[s.locationIndex + 1]
+  const cap = seatCapacity(s)
+  const used = Math.min(cap, s.queue.length)
   return (
-    <div class="modal-backdrop">
-      <div class="panel modal" role="dialog" aria-labelledby="prestige-title">
-        <h2 id="prestige-title" class="panel-title">
-          <PixelIcon sprite={ICON.truck} scale={2} /> {t('prestigeTitle')} {next?.nameTh}
-        </h2>
-        <div class="panel-body">
-          <p>{t('prestigeBody')}</p>
-          <p class="big">
-            <PixelIcon sprite={STAR} scale={3} /> +{prestigeStarsFor(s)}
-          </p>
-          <div class="actions">
-            <button class="btn" onClick={() => (prestigeOpen.value = false)}>{t('cancel')}</button>
-            <button
-              class="btn go"
-              onClick={() => {
-                act((x) => prestige(x, Date.now()))
-                prestigeOpen.value = false
-                void controller().save()
-              }}
-            >
-              {t('confirm')}
-            </button>
-          </div>
-        </div>
-      </div>
+    <div class="bar" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
+      <Medal sprite={ICON.stool} />
+      <span class="well cells">
+        {Array.from({ length: cap }, (_, i) => (
+          <i key={i} class={i < used ? 'on' : undefined} />
+        ))}
+        <span class="cells-count">
+          {used}/{cap}
+        </span>
+      </span>
+    </div>
+  )
+}
+
+/** In-game day count and clock, e.g. "วันที่ 12 · 18:30". */
+function DayBadge() {
+  const s = controller().state
+  const hour = hourOfDay(s.worldTimeSec)
+  const night = isNight(hour)
+  const hh = Math.floor(hour)
+  const mm = Math.floor((hour - hh) * 6) * 10
+  const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
+  const day = dayNumber(s.worldTimeSec)
+  return (
+    <div class={`soi-day${night ? ' night' : ''}`} aria-label={`${t('day')} ${day} ${clock}`}>
+      <PixelIcon sprite={night ? MOON : SUN} scale={2} />
+      <span>
+        {t('day')} {day}
+      </span>
+      <span class="soi-clock">{clock}</span>
     </div>
   )
 }
@@ -95,11 +120,20 @@ export function Hud() {
   void version.value
   const s = controller().state
   const tab = openTab.value
+  const { item: shown, leaving } = usePresence(tab)
   const loc = LOCATIONS[s.locationIndex]
   return (
     <>
-      <header class="hud-row top">
-        <TabButton id="shop" corner="tl" />
+      <header class="hud-top">
+        <div class="meters">
+          <div class="bar cash" aria-live="off">
+            <Medal sprite={COIN} />
+            <span class="well">
+              <span class="cash-amount">{formatCash(s.cash)}</span>
+            </span>
+          </div>
+          <SeatsBar />
+        </div>
         <div class="soi">
           <div class="soi-sign">
             <span class="soi-th">{loc.nameTh}</span>
@@ -109,39 +143,43 @@ export function Hud() {
             <PixelIcon sprite={STAR} scale={2} />
             {s.stars}
           </div>
+          <DayBadge />
         </div>
-        <TabButton id="upgrades" corner="tr" />
       </header>
 
       {s.lifetimeEarned.lt(20) && !tab && <div class="hint">{t('tapHint')}</div>}
 
-      {tab && (
-        <section class="panel sheet" aria-label={t(TABS[tab].label)}>
+      {shown && (
+        <section
+          class={`panel sheet ${TABS[shown].skin} at-${shown}${leaving ? ' leaving' : ''}`}
+          aria-label={t(TABS[shown].label)}
+        >
           <h2 class="panel-title">
-            <PixelIcon sprite={TABS[tab].icon} scale={2} />
-            {t(TABS[tab].label)}
+            <span key={shown} class="title-swap">
+              <PixelIcon sprite={TABS[shown].icon} scale={2} />
+              {t(TABS[shown].label)}
+            </span>
             <button class="close" aria-label={t('close')} onClick={() => (openTab.value = null)}>
               <PixelIcon sprite={ICON.close} scale={2} />
             </button>
           </h2>
-          <div class="panel-body scroll">
-            {tab === 'shop' && <StationsPanel />}
-            {tab === 'staff' && <StaffPanel />}
-            {tab === 'upgrades' && <UpgradesPanel />}
+          <div key={shown} class="panel-body scroll">
+            {shown === 'shop' && <StationsPanel />}
+            {shown === 'staff' && <StaffPanel />}
+            {shown === 'upgrades' && <UpgradesPanel />}
           </div>
         </section>
       )}
 
-      <footer class="hud-row bottom">
-        <TabButton id="staff" corner="bl" />
-        <div class="cash" aria-live="off">
-          <PixelIcon sprite={COIN} scale={4} class="cash-coin" />
-          <span class="cash-amount">{formatCash(s.cash)}</span>
-        </div>
+      <nav class="hotbar">
+        <TabButton id="shop" />
+        <TabButton id="staff" />
+        <TabButton id="upgrades" />
         <MoveButton />
-      </footer>
+      </nav>
 
-      <PrestigeSheet />
+      <LocationMap />
+      <UnlockModal />
       <OfflineModal />
     </>
   )

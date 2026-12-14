@@ -6,18 +6,24 @@ import { canPrestige, prestigeStarsFor } from '../../src/core/offline'
 import { createInitialState } from '../../src/core/state'
 
 describe('prestige', () => {
-  const req = LOCATIONS[0].prestigeRequirement
+  const req = LOCATIONS[1].leaseCost
 
-  it('unlocks once run earnings reach the location requirement', () => {
+  it('starts free and charges a growing lease for each later location', () => {
+    expect(LOCATIONS[0].leaseCost).toBe(0)
+    for (let i = 2; i < LOCATIONS.length; i++) expect(LOCATIONS[i].leaseCost).toBeGreaterThan(LOCATIONS[i - 1].leaseCost)
+  })
+
+  it('needs the next lease in cash on hand, not just in earnings', () => {
     const s = createInitialState(0)
-    s.runEarned = D(req - 1)
+    s.runEarned = D(req * 10)
+    s.cash = D(req - 1)
     expect(canPrestige(s)).toBe(false)
     expect(prestige(s, 0)).toBe(false)
-    s.runEarned = D(req)
+    s.cash = D(req)
     expect(canPrestige(s)).toBe(true)
   })
 
-  it('awards 10 stars at the requirement, scaling with the square root beyond it', () => {
+  it('awards 10 stars when the run earned the lease, scaling with the square root beyond it', () => {
     const s = createInitialState(0)
     s.runEarned = D(req)
     expect(prestigeStarsFor(s)).toBe(10)
@@ -29,9 +35,10 @@ describe('prestige', () => {
     const s = createInitialState(0, 9)
     s.runEarned = D(req)
     s.lifetimeEarned = D(req * 2)
-    s.cash = D(12345)
+    s.cash = D(req + 12345)
     s.stations['som-tam'].level = 5
     s.hasWaiter = true
+    s.worldTimeSec = 4321
     const stars = prestigeStarsFor(s)
     expect(prestige(s, 777)).toBe(true)
     expect(s.stars).toBe(stars)
@@ -43,12 +50,13 @@ describe('prestige', () => {
     expect(s.stations['som-tam'].level).toBe(0)
     expect(s.hasWaiter).toBe(false)
     expect(s.lastSavedAt).toBe(777)
+    expect(s.worldTimeSec).toBe(4321)
   })
 
   it('cannot prestige from the last location', () => {
     const s = createInitialState(0)
     s.locationIndex = LOCATIONS.length - 1
-    s.runEarned = D('1e300')
+    s.cash = D('1e300')
     expect(canPrestige(s)).toBe(false)
   })
 })

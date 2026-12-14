@@ -48,6 +48,20 @@ describe('save', () => {
     expect(deserialize(JSON.stringify({ ...obj, v: 99 }))).toBeNull()
   })
 
+  it('loads a save from before day/night at day 1', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    delete obj.data.worldTimeSec
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))!.worldTimeSec).toBe(0)
+  })
+
+  it('rejects a negative world clock', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    obj.data.worldTimeSec = -5
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
   it('rejects a payload with a valid checksum but missing fields', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     delete obj.data.stations

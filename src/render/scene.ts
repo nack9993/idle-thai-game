@@ -1,21 +1,45 @@
 import { Application, Container, Graphics, GraphicsContext, Text } from 'pixi.js'
+import { darkness, hourOfDay } from '../core/daytime'
+import { easeDarkness, NIGHT_COLOR, nightLook } from './nightLook'
+import {
+  ANIM_FPS,
+  AUNTIE_SWAP,
+  type Anim,
+  CHAR_SCALE,
+  CUSTOMER_OUTFITS,
+  customerFrame,
+  EMOTE_BUBBLE,
+  type Emote,
+  EMOTES,
+  frameCount,
+  type Mood,
+  type View,
+  VENDOR_COUNTER_ROW,
+  VENDOR_FPS,
+  VENDOR_FRAMES,
+  type VendorAnim,
+  vendorFrame,
+  VENDOR_W,
+  WOK_CX,
+  WOK_X,
+  wokFrame,
+} from '../art/characters'
 import {
   CHECK,
-  CUSTOMER,
   DISH,
   LOCK,
-  OUTFITS,
   type Palette,
   type Sprite,
   spriteRuns,
-  VENDOR,
 } from '../art/pixels'
 import { STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { cookSec, levelCost } from '../core/economy'
+import { cookSec, levelCost, seatCapacity } from '../core/economy'
 import type { GameEvent, GameState, StationId } from '../core/types'
 import { CashText } from './cashText'
-import { CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX } from './layout'
+import { type Feeling, facingFor, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
+import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
+import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX } from './layout'
 
 const INK = 0x3a2420
 const C = {
@@ -47,14 +71,41 @@ const C = {
   glow: 0xffd56a,
   trayIn: 0x6e3f22,
   bubbleRing: 0xf39a3a,
+  patienceOk: 0x5cc46a,
   gold: 0xffd447,
 } as const
 
-const MOVE_SEC = 0.45
-const LEAVE_SEC = 0.6
+/** Customer walking speed, art pixels per second. */
+const WALK_SPEED = 70
+const MIN_MOVE_SEC = 0.35
+/** After being served they walk off eating, showing a heart or note this long. */
+const EAT_SEC = 1.2
+/** How far past the screen edge someone walks before they are removed. */
+const OFFSCREEN = 16
+/** Vendor: walking speed inside the cart, where they stand when free, and the cart's counter top. */
+const VENDOR_SPEED = 60
+const VENDOR_HOME = 56
+/** The auntie (hired with the waiter): where she waits, and how far she keeps from the vendor's centre. */
+const AUNTIE_HOME = 88
+const AUNTIE_GAP = 22
+/** Wider on the side the vendor holds the wok out. */
+const AUNTIE_WOK_GAP = 36
+/** Seconds with nothing to serve before she goes back to her spot. */
+const AUNTIE_IDLE_SEC = 3
+const VENDOR_MIN_X = 20
+const VENDOR_MAX_X = 92
+const COUNTER_Y = 51
+const SERVE_SEC = 0.5
+const CHEER_SEC = 1.4
+const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
 const STEAM_LIFE = 0.8
+/** Wok smoke: a puff this often while the vendor cooks, each living this long. */
+const SMOKE_EVERY = 0.14
+const SMOKE_LIFE = 1.4
+const SMOKE = 0xd6d0ca
+const SMOKE_SHADE = 0xa89f97
 const LANTERNS = [12, 38, 74, 100]
 
 const CHEF_MINI: Sprite = { w: 5, h: 5, rows: ['.k.k.', 'kwkwk', 'kwwwk', '.kwk.', '.kkk.'] }
@@ -77,9 +128,10 @@ function silhouette(s: Sprite, color: number): GraphicsContext {
   return spriteContext(`sil:${s.rows.join('')}`, s, swap)
 }
 
-/** Order bubble: a pixel ellipse with an ink edge, orange ring and a tail. */
-function bubbleContext(): GraphicsContext {
-  const cached = contexts.get('bubble')
+/** Order bubble: a pixel ellipse with an ink edge, coloured ring and a tail. */
+function bubbleContext(ring: number = C.bubbleRing): GraphicsContext {
+  const key = `bubble:${ring}`
+  const cached = contexts.get(key)
   if (cached) return cached
   const ctx = new GraphicsContext()
   const W = 16
@@ -91,15 +143,15 @@ function bubbleContext(): GraphicsContext {
   for (let y = 0; y < H; y++) {
     for (let x = 0; x < W; x++) {
       if (!inside(x, y, 0)) continue
-      const color = !inside(x, y, 1) ? INK : !inside(x, y, 2) ? C.bubbleRing : C.cream
+      const color = !inside(x, y, 1) ? INK : !inside(x, y, 2) ? ring : C.cream
       ctx.rect(x, y, 1, 1).fill(color)
     }
   }
-  ctx.rect(6, H - 1, 4, 1).fill(C.bubbleRing)
+  ctx.rect(6, H - 1, 4, 1).fill(ring)
   ctx.rect(6, H, 4, 1).fill(INK)
-  ctx.rect(7, H, 2, 1).fill(C.bubbleRing)
+  ctx.rect(7, H, 2, 1).fill(ring)
   ctx.rect(7, H + 1, 2, 1).fill(INK)
-  contexts.set('bubble', ctx)
+  contexts.set(key, ctx)
   return ctx
 }
 
@@ -125,21 +177,54 @@ interface StationView {
 interface CustomerView {
   root: Container
   body: Graphics
+  order: Container
+  orderBubble: Graphics
+  patience: Graphics
+  /** Last drawn bar fill (art px) and tone, to skip redundant redraws. */
+  patienceKey: string
+  patienceTone: PatienceTone
+  /** Their dish is on a station right now; the bubble turns gold and bobs. */
+  cooking: boolean
+  emote: Container
+  emoteBubble: Graphics
+  emoteIcon: Graphics
+  outfit: number
+  seed: number
   from: { x: number; y: number }
   to: { x: number; y: number }
+  /** Waypoints still to walk after `to`; the last one is where they are headed. */
+  path: { x: number; y: number }[]
   t: number
+  dur: number
+  facing: View
+  animClock: number
+  anim: Anim
+  feeling: Feeling
+  key: string
+  emoteKey: Emote | null
 }
 
 interface Leaver {
   view: CustomerView
   dir: number
   age: number
+  /** Ran out of patience: skips eating and stomps off. */
+  angry: boolean
 }
 
 interface Particle {
   g: Graphics
   age: number
   vx: number
+}
+
+interface Puff extends Particle {
+  /** Drawn size step; the puff swells as it rises. */
+  size: number
+  seed: number
+  /** Unrounded position; the drawing snaps to whole pixels. */
+  x: number
+  y: number
 }
 
 interface Floater {
@@ -157,7 +242,51 @@ export class ShopScene {
   private readonly cart = new Container()
   private readonly cartArt = new Graphics()
   private readonly glow = new Graphics()
-  private readonly vendor = new Graphics(spriteContext('vendor', VENDOR))
+  /** Night tint over the street, under the lantern glow and effects. */
+  private readonly night = new Graphics()
+  /** Holds the glow above the night tint, aligned with the cart. */
+  private readonly glowLayer = new Container()
+  private darknessGoal = 0
+  private darknessShown: number | null = null
+  private readonly vendor = new Container()
+  private readonly vendorBody = new Graphics()
+  /** Body and wok; mirrored so the wok is always held out toward the middle of the cart. */
+  private readonly vendorRig = new Container()
+  private readonly wok = new Graphics()
+  private wokKey = -1
+  /** 1: wok on the vendor's right (screen right), -1: mirrored to the left. */
+  private wokSide = 1
+  private readonly vendorEmote = new Container()
+  private readonly vendorEmoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
+  private readonly vendorEmoteIcon = new Graphics()
+  private vendorX = VENDOR_HOME
+  private vendorGoal = VENDOR_HOME
+  private vendorAnim: VendorAnim = 'idle'
+  private vendorClock = 0
+  private vendorKey = ''
+  private vendorEmoteKey: Emote | null = null
+  /** The auntie who serves once the waiter is hired. Drawn behind the vendor. */
+  private readonly auntie = new Container()
+  private readonly auntieBody = new Graphics()
+  private auntieX = AUNTIE_HOME
+  private auntieGoal = AUNTIE_HOME
+  /** A dish was served and she is on her way to hand it over. */
+  private auntiePending = false
+  private auntieIdleSec = 0
+  private auntieServeSec = 0
+  private auntieCheerSec = 0
+  private auntieAnim: VendorAnim = 'idle'
+  private auntieClock = 0
+  private auntieKey = ''
+  /** Null until the first sync, so a loaded save doesn't play the hiring cheer. */
+  private hasWaiter: boolean | null = null
+  private serveSec = 0
+  private cheerSec = 0
+  private excitedSec = 0
+  private work: StationWork[] = []
+  private queueLen = 0
+  private queueCap = 1
+  private levels = new Map<StationId, number>()
   private readonly people = new Container()
   private readonly fx = new Container()
   private readonly labels = new Container()
@@ -165,7 +294,10 @@ export class ShopScene {
   private readonly stations = new Map<StationId, StationView>()
   private readonly customers = new Map<number, CustomerView>()
   private readonly leavers: Leaver[] = []
+  private readonly walkedOut = new Set<number>()
   private readonly particles: Particle[] = []
+  private readonly puffs: Puff[] = []
+  private smokeClock = 0
   private readonly floaters: Floater[] = []
   private readonly pops = new Map<StationId, number>()
   private readonly cooking = new Set<StationId>()
@@ -178,8 +310,12 @@ export class ShopScene {
     private readonly dpr = 1,
   ) {
     this.glow.blendMode = 'add'
-    this.cart.addChild(this.cartArt, this.vendor, this.glow)
-    this.world.addChild(this.bg, this.cart, this.people, this.fx)
+    this.auntieBody.scale.set(CHAR_SCALE)
+    this.auntie.addChild(this.auntieBody)
+    this.auntie.visible = false
+    this.cart.addChild(this.cartArt, this.auntie, this.vendor)
+    this.glowLayer.addChild(this.glow)
+    this.world.addChild(this.bg, this.cart, this.people, this.night, this.glowLayer, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
       text: 'อร่อยริมทาง',
@@ -198,6 +334,8 @@ export class ShopScene {
     const { px, cartX, cartY } = this.f
     this.world.scale.set(px)
     this.cart.position.set(cartX, cartY)
+    this.glowLayer.position.set(cartX, cartY)
+    this.night.clear().rect(0, 0, Math.ceil(this.f.artW), Math.ceil(this.f.artH)).fill(NIGHT_COLOR)
     this.drawBackground()
     this.sign.position.set((cartX + CART_W / 2) * px, (cartY + 5.5) * px)
     this.sign.style.fontSize = Math.round(6 * px)
@@ -349,7 +487,17 @@ export class ShopScene {
       }
     }
 
-    this.vendor.position.set(50, 38)
+    this.vendorEmoteIcon.position.set(2, 1)
+    this.vendorEmote.addChild(this.vendorEmoteBubble, this.vendorEmoteIcon)
+    this.vendorEmote.position.set(19, 0)
+    this.vendorEmote.visible = false
+    this.vendorBody.scale.set(CHAR_SCALE)
+    this.wok.position.x = WOK_X
+    this.wok.visible = false
+    this.vendorRig.addChild(this.wok, this.vendorBody)
+    this.vendor.addChild(this.vendorRig, this.vendorEmote)
+    this.vendor.y = COUNTER_Y - VENDOR_COUNTER_ROW * CHAR_SCALE
+    this.auntie.y = this.vendor.y
   }
 
   private makeStation(id: StationId): StationView {
@@ -387,7 +535,23 @@ export class ShopScene {
   // ---------- state sync ----------
 
   sync(s: GameState): void {
+    this.darknessGoal = darkness(hourOfDay(s.worldTimeSec))
+    // Snap on the first sync so a save loaded at night doesn't fade in from day.
+    this.darknessShown ??= this.darknessGoal
     this.cooking.clear()
+    this.work = STATIONS.map((def, i) => {
+      const st = s.stations[def.id]
+      const prev = this.levels.get(def.id)
+      if (prev === 0 && st.level > 0) this.cheerSec = CHEER_SEC
+      this.levels.set(def.id, st.level)
+      return { x: slotX(i) + SLOT.w / 2, cooking: st.cooking !== null, ready: st.readyFor !== null, hasChef: st.hasChef }
+    })
+    this.vendorGoal = Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, vendorTarget(this.work) ?? VENDOR_HOME))
+    this.queueLen = s.queue.length
+    this.queueCap = seatCapacity(s)
+    if (this.hasWaiter === false && s.hasWaiter) this.auntieCheerSec = CHEER_SEC
+    this.hasWaiter = s.hasWaiter
+    this.auntie.visible = s.hasWaiter
     for (const def of STATIONS) {
       const st = s.stations[def.id]
       const v = this.stations.get(def.id)!
@@ -413,46 +577,327 @@ export class ShopScene {
     for (const [id, view] of this.customers) {
       if (present.has(id)) continue
       this.customers.delete(id)
-      this.leavers.push({ view, dir: view.root.x < this.f.artW / 2 ? -1 : 1, age: 0 })
+      const angry = this.walkedOut.delete(id)
+      this.leavers.push({ view, dir: view.root.x < this.f.artW / 2 ? -1 : 1, age: 0, angry })
     }
-    s.queue.forEach((c, i) => {
+    const ready = new Set<number>()
+    const onStove = new Set<number>()
+    for (const def of STATIONS) {
+      const st = s.stations[def.id]
+      if (st.readyFor !== null) ready.add(st.readyFor)
+      if (st.cooking) onStove.add(st.cooking.customerId)
+    }
+    s.queue.forEach((c, place) => {
       let view = this.customers.get(c.id)
-      const slot = queueSlotArt(i, this.f)
+      const slot = queueSlotArt(place, this.f)
       if (!view) {
+        // Walk in along the aisle between the rows, then step up into the line.
         view = this.makeCustomer(c.id, c.stationId)
         const fromRight = hash(c.id) % 2 === 0
-        view.root.position.set(fromRight ? this.f.artW + 16 : -16, slot.y + 6)
+        const aisle = aisleY(this.f)
+        view.root.position.set(fromRight ? this.f.artW + OFFSCREEN : -OFFSCREEN, aisle)
+        this.walk(view, [{ x: slot.x, y: aisle }, slot])
         this.customers.set(c.id, view)
       }
-      if (view.to.x !== slot.x || view.to.y !== slot.y) {
-        view.from = { x: view.root.x, y: view.root.y }
-        view.to = slot
-        view.t = 0
+      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id))
+      const cooking = onStove.has(c.id) || ready.has(c.id)
+      if (cooking !== view.cooking) {
+        view.cooking = cooking
+        view.orderBubble.context = bubbleContext(cooking ? C.gold : C.bubbleRing)
       }
+      this.drawPatience(view, c.waitedSec)
+      const goal = view.path.at(-1) ?? view.to
+      if (goal.x !== slot.x || goal.y !== slot.y) this.walk(view, [slot])
     })
     this.people.children.sort((a, b) => a.y - b.y)
   }
 
+  /** Starts walking from where they stand through the given waypoints. */
+  private walk(v: CustomerView, points: { x: number; y: number }[]): void {
+    v.path = points.slice(1)
+    this.startLeg(v, points[0])
+  }
+
+  private startLeg(v: CustomerView, to: { x: number; y: number }): void {
+    v.from = { x: v.root.x, y: v.root.y }
+    v.to = to
+    v.t = 0
+    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / WALK_SPEED)
+    v.facing = facingFor(to.x - v.from.x, to.y - v.from.y)
+  }
+
+  /** Patience bar over the order bubble; hidden while their dish is on the way. */
+  private drawPatience(v: CustomerView, waitedSec: number): void {
+    v.patience.visible = !v.cooking
+    if (v.cooking) return
+    const left = patienceLeft(waitedSec)
+    const tone = patienceTone(left)
+    const fill = Math.ceil(14 * left)
+    const key = `${fill}:${tone}`
+    if (key === v.patienceKey) return
+    v.patienceKey = key
+    v.patienceTone = tone
+    const color = tone === 'ok' ? C.patienceOk : tone === 'low' ? C.gold : C.red
+    v.patience.clear().rect(0, 0, 16, 4).fill(INK).rect(1, 1, 14, 2).fill(C.coal)
+    if (fill > 0) v.patience.rect(1, 1, fill, 2).fill(color).rect(1, 1, fill, 1).fill({ color: 0xffffff, alpha: 0.35 })
+  }
+
   private makeCustomer(id: number, order: StationId): CustomerView {
-    const variant = hash(id * 2654435761) % CUSTOMER.length
-    const outfit = hash(id * 40503 + 17) % OUTFITS.length
+    const seed = hash(id * 2654435761)
+    const outfit = hash(id * 40503 + 17) % CUSTOMER_OUTFITS.length
     const root = new Container()
-    const shadow = new Graphics().rect(-5, -1, 10, 2).fill({ color: INK, alpha: 0.25 }).rect(-4, 1, 8, 1).fill({ color: INK, alpha: 0.18 })
-    const body = new Graphics(spriteContext(`cust:${variant}:${outfit}`, CUSTOMER[variant], OUTFITS[outfit]))
-    body.position.set(-6, -16)
+    const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
+    const body = new Graphics()
+    body.position.set(-12, -31)
+    body.scale.set(CHAR_SCALE)
+    const orderBox = new Container()
     const bubble = new Graphics(bubbleContext())
-    bubble.position.set(-8, -34)
+    bubble.position.set(-8, -48)
     const dish = new Graphics(spriteContext(`dish:${order}`, DISH[order]))
-    dish.position.set(-6, -32)
-    root.addChild(shadow, body, bubble, dish)
+    dish.position.set(-6, -46)
+    const patience = new Graphics()
+    patience.position.set(-8, -53)
+    orderBox.addChild(bubble, dish, patience)
+    const emote = new Container()
+    const emoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
+    const emoteIcon = new Graphics()
+    emoteIcon.position.set(2, 1)
+    emote.addChild(emoteBubble, emoteIcon)
+    // Sits on top of the hair, just under the order bubble.
+    emote.position.set(-6, -32)
+    emote.visible = false
+    root.addChild(shadow, body, orderBox, emote)
     this.people.addChild(root)
-    return { root, body, from: { x: 0, y: 0 }, to: { x: Number.NaN, y: Number.NaN }, t: 1 }
+    return {
+      root,
+      body,
+      order: orderBox,
+      orderBubble: bubble,
+      patience,
+      patienceKey: '',
+      patienceTone: 'ok',
+      cooking: false,
+      emote,
+      emoteBubble,
+      emoteIcon,
+      outfit,
+      seed,
+      from: { x: 0, y: 0 },
+      to: { x: Number.NaN, y: Number.NaN },
+      path: [],
+      t: 1,
+      dur: MIN_MOVE_SEC,
+      facing: 'back',
+      animClock: 0,
+      anim: 'wait',
+      feeling: { mood: 'neutral', emote: null },
+      key: '',
+      emoteKey: null,
+    }
+  }
+
+  /** Shows one frame of a customer's animation, plus their emote. */
+  private pose(v: CustomerView, view: View, anim: Anim, mood: Mood, emote: Emote | null, dtSec: number): void {
+    if (anim !== v.anim) {
+      v.anim = anim
+      v.animClock = 0
+    }
+    v.animClock += dtSec
+    const frame = Math.floor(v.animClock * ANIM_FPS[anim]) % frameCount(view, anim)
+    const key = `cust:${v.outfit}:${view}:${anim}:${frame}:${mood}`
+    if (key !== v.key) {
+      v.key = key
+      v.body.context = spriteContext(key, customerFrame({ view, anim, frame, mood }), CUSTOMER_OUTFITS[v.outfit])
+    }
+    if (emote !== v.emoteKey) {
+      v.emoteKey = emote
+      v.emote.visible = emote !== null
+      if (emote) {
+        v.emoteBubble.visible = EMOTES[emote].bubble
+        v.emoteIcon.context = spriteContext(`emote:${emote}`, EMOTES[emote].icon)
+      }
+    }
+    v.emote.y = -32 - (Math.floor(this.clock * 3 + v.seed) % 2)
+  }
+
+  private updateVendor(dtSec: number): void {
+    this.serveSec = Math.max(0, this.serveSec - dtSec)
+    this.cheerSec = Math.max(0, this.cheerSec - dtSec)
+    this.excitedSec = Math.max(0, this.excitedSec - dtSec)
+    const gap = this.vendorGoal - this.vendorX
+    const moving = Math.abs(gap) > 0.5 && this.serveSec === 0 && this.cheerSec === 0
+    if (moving) this.vendorX += Math.sign(gap) * Math.min(Math.abs(gap), VENDOR_SPEED * dtSec)
+    const here = this.work.find((w) => !w.hasChef && w.cooking && Math.abs(Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, w.x)) - this.vendorX) < 1)
+    const look = vendorLook({
+      moving,
+      serveSec: this.serveSec,
+      cheerSec: this.cheerSec,
+      excitedSec: this.excitedSec,
+      cooking: here !== undefined,
+      queueEmpty: this.queueLen === 0,
+      busy: this.queueLen >= this.queueCap,
+      clock: this.clock,
+    })
+    if (look.anim !== this.vendorAnim) {
+      this.vendorAnim = look.anim
+      this.vendorClock = 0
+    }
+    this.vendorClock += dtSec
+    const frame = Math.floor(this.vendorClock * VENDOR_FPS[look.anim]) % VENDOR_FRAMES
+    const key = `vendor:${look.anim}:${frame}:${look.mood ?? ''}`
+    if (key !== this.vendorKey) {
+      this.vendorKey = key
+      const s = vendorFrame({ anim: look.anim, frame, mood: look.mood })
+      // Only what shows above the counter.
+      this.vendorBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) })
+    }
+    this.vendor.x = Math.round(this.vendorX) - 12
+    const cooking = look.anim === 'cook'
+    this.wok.visible = cooking
+    if (cooking) {
+      const side = this.vendorX > CART_W / 2 ? -1 : 1
+      if (side !== this.wokSide) {
+        this.wokSide = side
+        this.vendorRig.scale.x = side
+        this.vendorRig.x = side < 0 ? VENDOR_W : 0
+      }
+      if (frame !== this.wokKey) {
+        this.wokKey = frame
+        const w = wokFrame(frame)
+        this.wok.context = spriteContext(`wok:${frame}`, w.sprite)
+        this.wok.y = w.y
+      }
+      this.emitSmoke(dtSec, frame)
+    } else {
+      this.smokeClock = 0
+      if (this.wokSide !== 1) {
+        this.wokSide = 1
+        this.vendorRig.scale.x = 1
+        this.vendorRig.x = 0
+      }
+    }
+    if (look.emote !== this.vendorEmoteKey) {
+      this.vendorEmoteKey = look.emote
+      this.vendorEmote.visible = look.emote !== null
+      if (look.emote) {
+        this.vendorEmoteBubble.visible = EMOTES[look.emote].bubble
+        this.vendorEmoteIcon.context = spriteContext(`emote:${look.emote}`, EMOTES[look.emote].icon)
+      }
+    }
+    this.vendorEmote.y = 2 - (Math.floor(this.clock * 3) % 2)
+  }
+
+  private updateAuntie(dtSec: number): void {
+    if (!this.auntie.visible) return
+    this.auntieServeSec = Math.max(0, this.auntieServeSec - dtSec)
+    this.auntieCheerSec = Math.max(0, this.auntieCheerSec - dtSec)
+    const wokOut = this.wok.visible
+    const target = auntieTarget({
+      goal: this.auntieGoal,
+      at: this.auntieX,
+      vendorX: this.vendorX,
+      gapLeft: wokOut && this.wokSide < 0 ? AUNTIE_WOK_GAP : AUNTIE_GAP,
+      gapRight: wokOut && this.wokSide > 0 ? AUNTIE_WOK_GAP : AUNTIE_GAP,
+      min: VENDOR_MIN_X,
+      max: VENDOR_MAX_X,
+    })
+    const gap = target - this.auntieX
+    const moving = Math.abs(gap) > 0.5 && this.auntieServeSec === 0 && this.auntieCheerSec === 0
+    if (moving) this.auntieX += Math.sign(gap) * Math.min(Math.abs(gap), VENDOR_SPEED * dtSec)
+    else if (this.auntiePending) {
+      this.auntiePending = false
+      this.auntieServeSec = SERVE_SEC
+    } else if (this.auntieGoal !== AUNTIE_HOME && (this.auntieIdleSec += dtSec) >= AUNTIE_IDLE_SEC) this.auntieGoal = AUNTIE_HOME
+
+    // Same rules as the vendor, minus cooking; her wave runs off-beat from theirs.
+    const look = vendorLook({
+      moving,
+      serveSec: this.auntieServeSec,
+      cheerSec: this.auntieCheerSec,
+      excitedSec: 0,
+      cooking: false,
+      queueEmpty: this.queueLen === 0,
+      busy: false,
+      clock: this.clock + 3,
+    })
+    if (look.anim !== this.auntieAnim) {
+      this.auntieAnim = look.anim
+      this.auntieClock = 0
+    }
+    this.auntieClock += dtSec
+    const frame = Math.floor(this.auntieClock * VENDOR_FPS[look.anim]) % VENDOR_FRAMES
+    const key = `auntie:${look.anim}:${frame}:${look.mood ?? ''}`
+    if (key !== this.auntieKey) {
+      this.auntieKey = key
+      const s = vendorFrame({ anim: look.anim, frame, mood: look.mood, who: 'auntie' })
+      this.auntieBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) }, AUNTIE_SWAP)
+    }
+    this.auntie.x = Math.round(this.auntieX) - 12
+  }
+
+  /** Puffs of smoke off the wok, rising from its rim. */
+  private emitSmoke(dtSec: number, frame: number): void {
+    this.smokeClock += dtSec
+    while (this.smokeClock >= SMOKE_EVERY) {
+      this.smokeClock -= SMOKE_EVERY
+      const r = hash(Math.floor(this.clock * 1000) + 977)
+      const g = new Graphics()
+      const wokX = this.wokSide > 0 ? WOK_CX : VENDOR_W - WOK_CX
+      const x = this.f.cartX + this.vendor.x + wokX - 3 + (r % 7)
+      const y = this.f.cartY + this.vendor.y + wokFrame(frame).rimY - 1
+      g.position.set(x, y)
+      this.fx.addChild(g)
+      // Drift away from the vendor's face.
+      const puff: Puff = { g, age: 0, vx: this.wokSide * (1 + ((r >>> 8) % 3)), size: 0, seed: r, x, y }
+      this.drawPuff(puff, 1)
+      this.puffs.push(puff)
+    }
+  }
+
+  /** Stepped pixel cloud of the given size, centred on the puff's position. */
+  private drawPuff(p: Puff, size: number): void {
+    p.size = size
+    const g = p.g.clear()
+    if (size === 1) g.rect(0, -1, 1, 1).fill(SMOKE).rect(-1, 0, 3, 1).fill(SMOKE).rect(0, 1, 1, 1).fill(SMOKE_SHADE)
+    else if (size === 2) g.rect(-1, -2, 2, 1).fill(SMOKE).rect(-2, -1, 4, 2).fill(SMOKE).rect(-1, 1, 2, 1).fill(SMOKE_SHADE)
+    else g.rect(-1, -3, 3, 1).fill(SMOKE).rect(-2, -2, 5, 3).fill(SMOKE).rect(-1, 1, 3, 1).fill(SMOKE_SHADE)
+  }
+
+  private updateSmoke(dtSec: number): void {
+    for (let i = this.puffs.length - 1; i >= 0; i--) {
+      const p = this.puffs[i]
+      p.age += dtSec
+      const t = p.age / SMOKE_LIFE
+      p.y -= 15 * dtSec
+      p.x += (p.vx * 2 + Math.sin(p.age * 5 + p.seed) * 3) * dtSec
+      // Drift and sway, drawn on whole pixels so the cloud stays crisp.
+      p.g.position.set(Math.round(p.x), Math.round(p.y))
+      const size = t < 0.25 ? 1 : t < 0.6 ? 2 : 3
+      if (size !== p.size) this.drawPuff(p, size)
+      p.g.alpha = 0.85 * Math.min(1, (1 - t) * 2.2)
+      if (p.age >= SMOKE_LIFE) {
+        p.g.destroy()
+        this.puffs.splice(i, 1)
+      }
+    }
   }
 
   play(events: GameEvent[]): void {
     for (const e of events) {
-      if (e.type === 'dishReady') this.pops.set(e.stationId, 0)
-      if (e.type === 'served') this.floatAmount(e.stationId, e.amount)
+      if (e.type === 'dishReady') {
+        this.pops.set(e.stationId, 0)
+        this.excitedSec = EXCITED_SEC
+      }
+      if (e.type === 'customerLeft') this.walkedOut.add(e.customerId)
+      if (e.type === 'served') {
+        this.floatAmount(e.stationId, e.amount)
+        if (this.hasWaiter) {
+          // The auntie hands it over; the vendor keeps cooking.
+          this.auntieGoal = this.work[STATIONS.findIndex((d) => d.id === e.stationId)].x
+          this.auntiePending = true
+          this.auntieIdleSec = 0
+        } else if (!this.work.find((w, i) => STATIONS[i].id === e.stationId)?.hasChef) this.serveSec = SERVE_SEC
+      }
     }
   }
 
@@ -478,34 +923,58 @@ export class ShopScene {
     this.clock += dtSec
     const { px } = this.f
     const step = Math.floor(this.clock * 8) % 2
+    this.updateVendor(dtSec)
+    this.updateAuntie(dtSec)
 
     for (const v of this.customers.values()) {
-      if (v.t >= 1) {
-        v.body.y = -16
+      v.order.y = v.cooking ? -(Math.floor(this.clock * 4 + v.seed) % 2) : 0
+      if (!v.cooking) v.patience.alpha = v.patienceTone === 'critical' && Math.floor(this.clock * 6) % 2 ? 0.35 : 1
+      if (v.t < 1) {
+        v.t = Math.min(1, v.t + dtSec / v.dur)
+        v.root.position.set(Math.round(v.from.x + (v.to.x - v.from.x) * v.t), Math.round(v.from.y + (v.to.y - v.from.y) * v.t))
+        this.pose(v, v.facing, 'walk', v.feeling.mood, v.feeling.emote, dtSec)
+        if (v.t >= 1 && v.path.length > 0) this.startLeg(v, v.path.shift()!)
         continue
       }
-      v.t = Math.min(1, v.t + dtSec / MOVE_SEC)
-      const k = 1 - (1 - v.t) ** 2
-      v.root.position.set(Math.round(v.from.x + (v.to.x - v.from.x) * k), Math.round(v.from.y + (v.to.y - v.from.y) * k))
-      v.body.y = -16 - step
+      const view = queueView(this.clock, v.seed)
+      this.pose(v, view, view === 'back' ? 'wait' : 'idle', v.feeling.mood, v.feeling.emote, dtSec)
     }
 
     for (let i = this.leavers.length - 1; i >= 0; i--) {
       const l = this.leavers[i]
+      const v = l.view
       l.age += dtSec
-      l.view.root.x = Math.round(l.view.root.x + l.dir * 90 * dtSec)
-      l.view.body.y = -16 - step
-      l.view.root.alpha = 1 - l.age / LEAVE_SEC
-      if (l.age >= LEAVE_SEC) {
-        l.view.root.destroy({ children: true })
+      v.order.visible = false
+      // Step out of the line into the aisle first, then walk off along it, so
+      // the next person can move up without the two standing on one spot.
+      const aisle = aisleY(this.f)
+      const mood = l.angry ? 'angry' : 'happy'
+      const emote = l.angry ? 'anger' : l.age < EAT_SEC ? (v.seed % 2 ? 'heart' : 'note') : null
+      const dy = aisle - v.root.y
+      if (dy !== 0) {
+        const step = Math.sign(dy) * Math.min(Math.abs(dy), Math.max(1, Math.round(WALK_SPEED * dtSec)))
+        v.root.y += step
+        this.pose(v, dy > 0 ? 'front' : 'back', 'walk', mood, emote, dtSec)
+      } else {
+        v.root.x = Math.round(v.root.x + l.dir * WALK_SPEED * dtSec)
+        this.pose(v, l.dir < 0 ? 'left' : 'right', 'walk', mood, emote, dtSec)
+      }
+      if (v.root.x < -OFFSCREEN || v.root.x > this.f.artW + OFFSCREEN) {
+        v.root.destroy({ children: true })
         this.leavers.splice(i, 1)
       }
     }
 
+    // Day/night tint; lanterns burn brighter as it gets dark.
+    this.darknessShown = easeDarkness(this.darknessShown ?? this.darknessGoal, this.darknessGoal, dtSec)
+    const look = nightLook(this.darknessShown)
+    this.night.alpha = look.overlayAlpha
+    this.night.visible = look.overlayAlpha > 0.001
+
     // Lantern glow flicker.
     const gl = this.glow.clear()
     LANTERNS.forEach((x, i) => {
-      const a = 0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)
+      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost
       // A stepped pixel disc around the bulb.
       for (const [w, h] of [[9, 3], [7, 5], [5, 7], [3, 9]]) gl.rect(x - (w - 1) / 2, 29 - (h - 1) / 2, w, h).fill({ color: C.glow, alpha: a })
     })
@@ -524,6 +993,7 @@ export class ShopScene {
         this.particles.push({ g, age: 0, vx: ((r >>> 8) % 3) - 1 })
       }
     })
+    this.updateSmoke(dtSec)
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i]
       p.age += dtSec

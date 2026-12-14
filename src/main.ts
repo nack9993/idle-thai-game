@@ -11,7 +11,7 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, offlineReward, setController } from './ui/store'
+import { bump, offlineReward, setController, unlockPrompt } from './ui/store'
 
 async function boot() {
   const controller = new GameController(localStorageStore, Date.now)
@@ -39,6 +39,10 @@ async function boot() {
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
   scene.onStationTap = (id) => {
+    if (controller.state.stations[id].level === 0) {
+      unlockPrompt.value = id
+      return
+    }
     scene.play(controller.dispatch((s) => tapStation(s, id)))
     bump()
   }

@@ -33,11 +33,13 @@ export const TOP_HUD = 96
 export const BOTTOM_HUD = 100
 const ROW_GAP = 34
 const QUEUE_COLS = 5
-/** Queue fills from the middle outwards, so a short queue stands in front of the cart. */
-const COL_ORDER = [2, 1, 3, 0, 4]
 
 export function frame(viewW: number, viewH: number, dpr = 1): Frame {
-  const px = Math.max(1, Math.floor(Math.min(viewW / DESIGN_W, viewH / DESIGN_H) * dpr)) / dpr
+  // Characters are drawn at half an art pixel, so from 6 device pixels up keep the
+  // count even: each character pixel then lands on whole device pixels too.
+  let device = Math.max(1, Math.floor(Math.min(viewW / DESIGN_W, viewH / DESIGN_H) * dpr))
+  if (device >= 6) device -= device % 2
+  const px = device / dpr
   const artW = viewW / px
   const artH = viewH / px
   const cartX = Math.round((artW - CART_W) / 2)
@@ -60,10 +62,16 @@ export function stationRect(i: number, viewW: number, viewH: number, dpr = 1): R
   }
 }
 
-/** Feet position (art pixels) of queue slot i: two staggered rows of five below the cart. */
+/**
+ * Feet position (art pixels) of queue place i, where 0 is first in line.
+ * The line snakes through staggered rows of five below the cart: the front row
+ * runs left to right, the next right to left, so when someone is served
+ * everyone behind steps one place forward and nobody crosses paths.
+ */
 export function queueSlotArt(i: number, f: Frame): { x: number; y: number } {
-  const col = COL_ORDER[i % QUEUE_COLS]
   const row = Math.floor(i / QUEUE_COLS)
+  const k = i % QUEUE_COLS
+  const col = row % 2 === 0 ? k : QUEUE_COLS - 1 - k
   const top = f.cartY + CART_H
   const bottom = f.artH - BOTTOM_HUD / f.px
   const gap = Math.min(ROW_GAP, (bottom - top) / 2)
@@ -79,4 +87,13 @@ export function queueSlot(i: number, viewW: number, viewH: number, dpr = 1): { x
   const f = frame(viewW, viewH, dpr)
   const p = queueSlotArt(i, f)
   return { x: p.x * f.px, y: p.y * f.px }
+}
+
+
+/**
+ * Feet y (art pixels) of the walkway between the two queue rows. Customers walk
+ * in and out along it, so they pass between the lines instead of through people.
+ */
+export function aisleY(f: Frame): number {
+  return Math.round((queueSlotArt(0, f).y + queueSlotArt(QUEUE_COLS, f).y) / 2)
 }

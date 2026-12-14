@@ -1,15 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { CHECK, COIN, CUSTOMER, DISH, ICON, LOCK, PAL, type Sprite, STAR, spriteRuns, VENDOR } from '../../src/art/pixels'
+import { CHECK, COIN, DISH, ICON, LANDMARK, LOCK, MOON, PAL, type Sprite, STAR, SUN, spriteRuns } from '../../src/art/pixels'
 
 const all: [string, Sprite][] = [
   ...Object.entries(DISH),
   ...Object.entries(ICON),
+  ...Object.entries(LANDMARK),
   ['coin', COIN],
   ['star', STAR],
+  ['sun', SUN],
+  ['moon', MOON],
   ['check', CHECK],
   ['lock', LOCK],
-  ['vendor', VENDOR],
-  ...CUSTOMER.map((s, i): [string, Sprite] => [`customer${i}`, s]),
 ]
 
 describe('sprites', () => {

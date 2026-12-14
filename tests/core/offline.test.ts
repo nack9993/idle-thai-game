@@ -36,6 +36,20 @@ describe('offline earnings', () => {
     expect(applyOffline(s, 10 * HOUR).seconds).toBe(7200)
   })
 
+  it('advances the world clock by the whole gap, past the income cap', () => {
+    const s = managedState(0)
+    s.worldTimeSec = 30
+    applyOffline(s, 10 * HOUR)
+    expect(s.worldTimeSec).toBe(30 + 36_000)
+  })
+
+  it('does not rewind the world clock when lastSavedAt is in the future', () => {
+    const s = managedState(2 * HOUR)
+    s.worldTimeSec = 30
+    applyOffline(s, HOUR)
+    expect(s.worldTimeSec).toBe(30)
+  })
+
   it('gives nothing and resets the clock when lastSavedAt is in the future', () => {
     const now = 5 * HOUR
     const s = managedState(now + HOUR)

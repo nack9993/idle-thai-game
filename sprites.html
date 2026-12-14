@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="th">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Character preview · Street Food Idle</title>
+  </head>
+  <body>
+    <main class="sheet">
+      <header class="top">
+        <h1>ตัวละคร <span>Customer + vendor · 24×32</span></h1>
+        <p>Preview for checking art only. It is not part of the game build. Every frame here comes from <code>src/art/characters.ts</code></p>
+      </header>
+
+      <section class="card stage-card" aria-labelledby="stage-h">
+        <h2 id="stage-h">ในฉาก</h2>
+        <p class="hint">Walk in → queue (bored at 15 s, annoyed at 30 s) → dish ready → eat → walk off. Time is sped up 4×.</p>
+        <canvas id="stage" class="px" aria-label="A customer walking through the queue loop"></canvas>
+      </section>
+
+      <section class="card inspect" aria-labelledby="inspect-h">
+        <h2 id="inspect-h">ลูกค้า · ดูทีละท่า</h2>
+        <div class="inspect-body">
+          <canvas id="big" class="px" width="240" height="320" aria-label="Selected animation, enlarged"></canvas>
+          <div class="controls">
+            <fieldset><legend>View</legend><div class="seg" id="view"></div></fieldset>
+            <fieldset><legend>Animation</legend><div class="seg" id="anim"></div></fieldset>
+            <fieldset><legend>Mood</legend><div class="seg" id="mood"></div></fieldset>
+            <fieldset><legend>Outfit</legend><div class="seg" id="outfit"></div></fieldset>
+            <label class="toggle"><input type="checkbox" id="pause" /> Pause</label>
+          </div>
+        </div>
+        <h3>Frames</h3>
+        <div class="strip" id="strip"></div>
+      </section>
+
+      <section class="card" aria-labelledby="vendor-h">
+        <h2 id="vendor-h">คนขาย</h2>
+        <p class="hint">Upper body only. The counter hides everything below the brown line. The vendor walks to the station that is cooking or has a dish ready, and skips stations that have their own chef.</p>
+        <div class="vendor-grid" id="vendor"></div>
+      </section>
+
+      <section class="card" aria-labelledby="moods-h">
+        <h2 id="moods-h">อารมณ์</h2>
+        <div class="moods" id="moods"></div>
+        <h3>Emotes</h3>
+        <div class="moods" id="emotes"></div>
+      </section>
+    </main>
+    <script type="module" src="/src/preview/sprites.ts"></script>
+  </body>
+</html>

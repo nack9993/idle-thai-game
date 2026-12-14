@@ -25,6 +25,8 @@ export function offlineCapSec(_s: GameState): number {
 export function applyOffline(s: GameState, nowMs: number): { seconds: number; earned: Decimal } {
   const elapsed = (nowMs - s.lastSavedAt) / 1000
   s.lastSavedAt = nowMs
+  // The clock keeps running for the whole gap; only income is capped.
+  if (elapsed > 0) s.worldTimeSec += elapsed
   const seconds = elapsed > 0 ? Math.min(elapsed, offlineCapSec(s)) : 0
   const earned = offlineIncomePerSec(s).mul(seconds)
   s.cash = s.cash.add(earned)
@@ -33,13 +35,20 @@ export function applyOffline(s: GameState, nowMs: number): { seconds: number; ea
   return { seconds, earned }
 }
 
-/** 10 stars at the location's requirement, growing with the square root of earnings beyond it. */
-export function prestigeStarsFor(s: GameState): number {
-  const req = LOCATIONS[s.locationIndex].prestigeRequirement
-  if (!Number.isFinite(req)) return 0
-  return Math.floor(Math.sqrt(s.runEarned.div(req).toNumber()) * 10)
+/** Lease for the next location, or null at the last one. */
+export function nextLeaseCost(s: GameState): number | null {
+  return LOCATIONS[s.locationIndex + 1]?.leaseCost ?? null
 }
 
+/** 10 stars when the run earned exactly the next lease, growing with the square root of earnings beyond it. */
+export function prestigeStarsFor(s: GameState): number {
+  const lease = nextLeaseCost(s)
+  if (lease === null) return 0
+  return Math.floor(Math.sqrt(s.runEarned.div(lease).toNumber()) * 10)
+}
+
+/** Moving needs the next location's lease in cash on hand. */
 export function canPrestige(s: GameState): boolean {
-  return s.locationIndex < LOCATIONS.length - 1 && s.runEarned.gte(LOCATIONS[s.locationIndex].prestigeRequirement)
+  const lease = nextLeaseCost(s)
+  return lease !== null && s.cash.gte(lease)
 }

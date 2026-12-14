@@ -2,3 +2,4 @@ node_modules
 dist
 .superpowers
 sim-out.csv
+.DS_Store

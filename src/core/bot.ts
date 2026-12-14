@@ -1,8 +1,8 @@
-import { buyStationLevel, buyUpgrade, hireChef, hireWaiter, tapStation } from './actions'
+import { buyStationLevel, buyUpgrade, hireChef, hireWaiter, prestige, tapStation } from './actions'
 import { STATION_BY_ID, STATIONS, STEP_SEC, UPGRADES, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, levelCost, profitPerDish, spawnIntervalSec, upgradeCost } from './economy'
-import { canPrestige } from './offline'
+import { canPrestige, nextLeaseCost } from './offline'
 import { createInitialState } from './state'
 import { tick } from './tick'
 import type { GameState, StationId, UpgradeId } from './types'
@@ -10,6 +10,8 @@ import type { GameState, StationId, UpgradeId } from './types'
 export interface BotReport {
   unlockTimesSec: Partial<Record<StationId, number>>
   firstPrestigeReadySec: number | null
+  /** With `autoMove`: seconds spent at each location before moving on (index = location left). */
+  runSecByLocation: number[]
   samples: { t: number; cash: string; runEarned: string }[]
 }
 
@@ -21,6 +23,8 @@ interface Option {
 }
 
 const INCOME_WINDOW_SEC = 30
+/** Once the next lease is this close in saving time, stop buying and save for the move. */
+const SAVE_FOR_LEASE_SEC = 600
 
 function options(s: GameState, incomePerSec: number): Option[] {
   const opts: Option[] = []
@@ -56,6 +60,8 @@ function options(s: GameState, incomePerSec: number): Option[] {
 /** Spends cash on the best-payback purchase; waits (saves up) when it is not yet affordable. */
 function shop(s: GameState, incomePerSec: number): void {
   const income = Math.max(incomePerSec, 0.1)
+  const lease = nextLeaseCost(s)
+  if (lease !== null && (lease - s.cash.toNumber()) / income <= SAVE_FOR_LEASE_SEC) return
   // Time until the purchase pays off, counting the time spent saving up for it.
   const score = (o: Option) => Math.max(0, o.cost.sub(s.cash).toNumber()) / income + o.cost.toNumber() / o.gain
   for (let guard = 0; guard < 100; guard++) {
@@ -71,13 +77,14 @@ function smartTap(s: GameState): void {
   }
 }
 
-export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: number }): BotReport {
+export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: number; autoMove?: boolean }): BotReport {
   const s = createInitialState(0, opts.seed ?? 1)
-  const report: BotReport = { unlockTimesSec: { 'moo-ping': 0 }, firstPrestigeReadySec: null, samples: [] }
+  const report: BotReport = { unlockTimesSec: { 'moo-ping': 0 }, firstPrestigeReadySec: null, runSecByLocation: [], samples: [] }
   const steps = Math.round(opts.seconds / STEP_SEC)
   const tapEvery = opts.tapsPerSec > 0 ? Math.max(1, Math.round(1 / (opts.tapsPerSec * STEP_SEC))) : Infinity
   const window: number[] = []
   let windowSum = 0
+  let runStart = 0
 
   for (let i = 1; i <= steps; i++) {
     const t = i * STEP_SEC
@@ -95,6 +102,13 @@ export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: numbe
       if (report.unlockTimesSec[id] === undefined && s.stations[id].level > 0) report.unlockTimesSec[id] = Math.round(t)
     }
     if (report.firstPrestigeReadySec === null && canPrestige(s)) report.firstPrestigeReadySec = Math.round(t)
+    if (opts.autoMove && canPrestige(s)) {
+      report.runSecByLocation.push(Math.round(t - runStart))
+      runStart = t
+      prestige(s, 0)
+      window.length = 0
+      windowSum = 0
+    }
     if (i % Math.round(60 / STEP_SEC) === 0) {
       report.samples.push({ t: Math.round(t), cash: s.cash.toString(), runEarned: s.runEarned.toString() })
     }

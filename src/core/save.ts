@@ -40,6 +40,9 @@ export function deserialize(raw: string): GameState | null {
     if (checksum(JSON.stringify(parsed.data)) !== parsed.sum) return null
     const d = parsed.data as Record<string, unknown>
     if (!isValidShape(d)) return null
+    // Saves from before day/night have no clock; start them at day 1.
+    if (d.worldTimeSec === undefined) d.worldTimeSec = 0
+    if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null
     const decimals = Object.fromEntries(DECIMAL_FIELDS.map((k) => [k, D(d[k] as string)]))
     if (Object.values(decimals).some((x) => !Number.isFinite(x.mantissa) || !Number.isFinite(x.exponent))) return null
     return { ...(d as unknown as GameState), ...decimals }

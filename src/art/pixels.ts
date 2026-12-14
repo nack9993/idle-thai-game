@@ -30,12 +30,18 @@ export const PAL = {
   E: 0x6b7076, // dark steel
   m: 0xf6cf8e, // noodle
   h: 0x2e2430, // hair
+  H: 0x1c1620, // hair shade
+  c: 0xf2917a, // cheek blush
   x: 0xe85d3a, // shirt
   X: 0xb8432a, // shirt shade
   v: 0x3b4a6b, // pants
   V: 0x28324a, // pants shade
   q: 0x3d6fc4, // cap
   Q: 0x27488a, // cap brim
+  i: 0x4a2a35, // iris
+  j: 0x55465c, // hair highlight
+  z: 0xf7835e, // shirt highlight
+  d: 0xc98a62, // skin deep shade
 } as const
 
 export type PalKey = keyof typeof PAL
@@ -289,6 +295,30 @@ export const STAR = sprite([
   '.kk...kk.',
 ])
 
+export const SUN = sprite([
+  '....o....',
+  '.o.kkk.o.',
+  '..kywyk..',
+  '.kywyyyk.',
+  'okyyyyyko',
+  '.kyyyyYk.',
+  '..kyYYk..',
+  '.o.kkk.o.',
+  '....o....',
+])
+
+export const MOON = sprite([
+  '..kkkk...',
+  '.kwyyk...',
+  'kwyyk....',
+  'kyyyk....',
+  'kyyyk....',
+  'kyyyyk.kk',
+  '.kyyyyyYk',
+  '..kYYYYk.',
+  '...kkkk..',
+])
+
 export const CHECK = sprite([
   '.kkkkk.',
   'kgggggk',
@@ -310,85 +340,94 @@ export const LOCK = sprite([
   'kkkkkkk',
 ])
 
-const BODY_TAIL = [
-  '.kkxxxxxxkk.',
-  'kxxxxxxxxxxk',
-  'kxXxxxxxxXxk',
-  'ksXxxxxxxXsk',
-  'kkXXXXXXXXkk',
-  '.kvvvvvvvvk.',
-  '.kvvVkkVvvk.',
-  '.kvvk..kvvk.',
-  '.kkkk..kkkk.',
-]
-
-/** Customers seen from behind, queuing at the cart. */
-export const CUSTOMER = [
-  sprite([
-    '...kkkkkk...',
-    '..khhhhhhk..',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    '.kShhhhhhSk.',
-    '...kssssk...',
-    ...BODY_TAIL,
+/** Map landmarks, one per location id in core/data LOCATIONS. Drawn bottom-aligned on a street corner. */
+export const LANDMARK: Record<string, Sprite> = {
+  // Home alley: a tin-roof house with a potted plant by the door.
+  soi: sprite([
+    '................',
+    '.......kk.......',
+    '.....kkeekk.....',
+    '...kkeeeeeekk...',
+    '.kkeeEeeeeEeekk.',
+    'kEEEEEEEEEEEEEEk',
+    '.kppppppppppppk.',
+    '.kpkkkpppkkkkpk.',
+    '.kpkukpppkTTkpk.',
+    '.kpkkkpppkTTkpk.',
+    '.kppppppGkTTkpk.',
+    '.kPPPPPgGkTykPk.',
+    'kkkkkkkkkkkkkkkk',
+    '................',
   ]),
-  sprite([
-    '...kkkkkk...',
-    '..khhhhhhk..',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    '.khhhhhhhhk.',
-    'kxkhhhhhhkxk',
-    'kxkhhhhhhkxk',
-    'kxXkhhhhkXxk',
-    'ksXxkhhkxXsk',
-    'kkXXXXXXXXkk',
-    '.kvvvvvvvvk.',
-    '.kvvVkkVvvk.',
-    '.kvvk..kvvk.',
-    '.kkkk..kkkk.',
+  // Night market: two striped stall tents.
+  'talad-nat': sprite([
+    '................',
+    '..kkkk....kkkk..',
+    '.krwrwk..kowowk.',
+    'krwrwrwkkowowowk',
+    'kRRRRRRkkOOOOOOk',
+    '.kT..Tk..kT..Tk.',
+    '.kT..Tk..kT..Tk.',
+    '.kkkkkk..kkkkkk.',
+    '.kmyrbk..kgyobk.',
+    '.kTTTTk..kTTTTk.',
+    '.kT..Tk..kT..Tk.',
+    '.kT..Tk..kT..Tk.',
+    'kkkkkkkkkkkkkkkk',
+    '................',
   ]),
-  sprite([
-    '...kkkkkk...',
-    '..kqqqqqqk..',
-    '.kqqqqqqqqk.',
-    '.kQQQQQQQQk.',
-    '.khhhhhhhhk.',
-    '.kShhhhhhSk.',
-    '...kssssk...',
-    ...BODY_TAIL,
+  // Shophouse: windows upstairs, awning and steel shutters below.
+  'tuek-thaew': sprite([
+    'kkkkkkkkkkkkkkkk',
+    'kooooooooooooook',
+    'kOOOOOOOOOOOOOOk',
+    'kppppppppppppppk',
+    'kpkukpkukpkukppk',
+    'kpkUkpkUkpkUkppk',
+    'kppppppppppppppk',
+    'krrrrrrrrrrrrrrk',
+    'kwrwrwrwrwrwrwrk',
+    'kkkkkkkkkkkkkkkk',
+    'keEeEeEeEeEkTTkk',
+    'keEeEeEeEeEkTTkk',
+    'kkkkkkkkkkkkkkkk',
+    '................',
   ]),
-] as const
-
-/** Palette swaps applied over PAL for customer variety. */
-export const OUTFITS: readonly Palette[] = [
-  { x: 0xf2c94c, X: 0xc99a2e, v: 0x4a5fa8, V: 0x33427a },
-  { x: 0x5bb8a6, X: 0x3a8a7a, v: 0x6b4a3a, V: 0x4a3328, h: 0x6b3f2a },
-  { x: 0xe85d3a, X: 0xb8432a, v: 0x2e3a52, V: 0x1f2738 },
-  { x: 0xd58ac4, X: 0xa8649a, v: 0xf2e3c4, V: 0xc9b892, s: 0xe8b48a, S: 0xc48a62 },
-  { x: 0xffffff, X: 0xd9d2c4, v: 0x2f9e9a, V: 0x1f6f6c, q: 0xd9473b, Q: 0xa8302b },
-  { x: 0x8bc34a, X: 0x5f8f2e, v: 0x5a4a8a, V: 0x3e3366, h: 0x8a5a2a, s: 0xc98a62, S: 0xa36a48 },
-]
-
-/** The vendor inside the cart, upper body only. */
-export const VENDOR = sprite([
-  '...kkkkkk...',
-  '..khhhhhhk..',
-  '.krrrrrrrrk.',
-  '.khsshhsshk.',
-  '.kssssssssk.',
-  '.kskssssksk.',
-  '.kSssssssSk.',
-  '..kssrrssk..',
-  '...kkkkkk...',
-  '.kkwwwwwwkk.',
-  'kxxwwwwwwxxk',
-  'kxxwwwwwwxxk',
-])
+  // Yaowarat: vertical gold-and-red signs around a lantern.
+  yaowarat: sprite([
+    '.kkk........kkk.',
+    '.kyk........kyk.',
+    '.krk.kkkkkk.krk.',
+    '.kyk.kRRRRk.kyk.',
+    '.krk.kRyyRk.krk.',
+    '.kyk.kRRRRk.kyk.',
+    '.krk.kkkkkk.krk.',
+    '.kkkkkkkkkkkkkk.',
+    '.kppppppppppppk.',
+    '.kpkuukppkuukpk.',
+    '.kpkUUkppkUUkpk.',
+    '.kpppppkkpppppk.',
+    'kkkkkkkkkkkkkkkk',
+    '................',
+  ]),
+  // Mall: a lit sign over a glass front.
+  hang: sprite([
+    '................',
+    '.kkkkkkkkkkkkkk.',
+    '.kyyyyyyyyyyyyk.',
+    '.kYYYYYYYYYYYYk.',
+    'kkkkkkkkkkkkkkkk',
+    'kunununununununk',
+    'kUUUUUUUUUUUUUUk',
+    'kunununununununk',
+    'kUUUUUUUUUUUUUUk',
+    'keeeeekwwkeeeeek',
+    'keEeEekwwkeEeEek',
+    'keeeeekwwkeeeeek',
+    'kkkkkkkkkkkkkkkk',
+    '................',
+  ]),
+}
 
 export interface Run {
   x: number

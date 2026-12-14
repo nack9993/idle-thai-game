@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOTTOM_HUD, frame, queueSlot, stationRect, TOP_HUD } from '../../src/render/layout'
+import { aisleY, BOTTOM_HUD, frame, queueSlot, queueSlotArt, stationRect, TOP_HUD } from '../../src/render/layout'
 
 const SCREENS: [string, number, number, number][] = [
   ['iPhone 14', 390, 844, 3],
@@ -14,6 +14,11 @@ describe.each(SCREENS)('layout on %s', (_, W, H, dpr) => {
   it('scales art by whole device pixels', () => {
     const { px } = frame(W, H, dpr)
     expect(Number.isInteger(px * dpr)).toBe(true)
+  })
+
+  it('keeps half an art pixel on whole device pixels once art pixels are 6+ device pixels', () => {
+    const { px } = frame(W, H, dpr)
+    if (px * dpr >= 6) expect(Number.isInteger((px * dpr) / 2)).toBe(true)
   })
 
   it('keeps all five stations inside the view, below the top HUD and above the queue', () => {
@@ -49,5 +54,36 @@ describe.each(SCREENS)('layout on %s', (_, W, H, dpr) => {
       expect(p.y).toBeGreaterThan(cartBottom)
       expect(p.y).toBeLessThanOrEqual(H - BOTTOM_HUD)
     }
+  })
+})
+
+describe('queue line', () => {
+  const W = 390, H = 844, dpr = 3
+  const at = (i: number) => queueSlot(i, W, H, dpr)
+
+  it('puts first in line at the front-left and runs the front row left to right', () => {
+    for (let i = 1; i < 5; i++) {
+      expect(at(i).x).toBeGreaterThan(at(i - 1).x)
+      expect(at(i).y).toBe(at(0).y)
+    }
+  })
+
+  it('snakes back right to left, so stepping forward never crosses the row', () => {
+    expect(at(5).y).toBeGreaterThan(at(4).y)
+    expect(Math.abs(at(5).x - at(4).x)).toBeLessThan(at(1).x - at(0).x)
+    for (let i = 6; i < 10; i++) expect(at(i).x).toBeLessThan(at(i - 1).x)
+  })
+})
+
+describe.each(SCREENS)('aisle on %s', (_, W, H, dpr) => {
+  const f = frame(W, H, dpr)
+  const row0 = queueSlotArt(0, f).y
+  const row1 = queueSlotArt(5, f).y
+
+  // People walking in or out use the aisle, so it must not be a row anyone queues on.
+  it('runs between the two queue rows, clear of both', () => {
+    const y = aisleY(f)
+    expect(y).toBeGreaterThanOrEqual(row0 + 8)
+    expect(y).toBeLessThanOrEqual(row1 - 8)
   })
 })

@@ -1,4 +1,4 @@
-import { STATION_BY_ID, STATIONS } from './data'
+import { PATIENCE_SEC, STATION_BY_ID, STATIONS } from './data'
 import { cookSec, globalMultiplier, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
@@ -55,6 +55,7 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
 
 export function tick(s: GameState, dtSec: number): GameEvent[] {
   const events: GameEvent[] = []
+  s.worldTimeSec += dtSec
   spawn(s, dtSec, events)
 
   for (const { id } of STATIONS) {
@@ -72,6 +73,16 @@ export function tick(s: GameState, dtSec: number): GameEvent[] {
 
   for (const { id } of STATIONS) if (s.stations[id].hasChef) events.push(...startCooking(s, id))
 
-  for (const c of s.queue) c.waitedSec += dtSec
+  // Patience only drains while nobody is making their order.
+  const left: Customer[] = []
+  for (const c of s.queue) {
+    if (isAssigned(s, c.id)) continue
+    c.waitedSec += dtSec
+    if (c.waitedSec >= PATIENCE_SEC) left.push(c)
+  }
+  if (left.length > 0) {
+    s.queue = s.queue.filter((c) => !left.includes(c))
+    for (const c of left) events.push({ type: 'customerLeft', customerId: c.id })
+  }
   return events
 }

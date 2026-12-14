@@ -58,7 +58,10 @@ export function tapStation(s: GameState, id: StationId): GameEvent[] {
   return startCooking(s, id)
 }
 
-/** Moves to the next location: keeps stars, lifetime earnings and RNG seed; resets the run. */
+/**
+ * Pays the next location's lease and moves there: keeps stars, lifetime earnings
+ * and RNG seed; resets the run (cash left after the lease goes with it).
+ */
 export function prestige(s: GameState, nowMs: number): boolean {
   if (!canPrestige(s)) return false
   const keep = {
@@ -66,6 +69,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     lifetimeEarned: s.lifetimeEarned,
     locationIndex: s.locationIndex + 1,
     nextCustomerId: s.nextCustomerId,
+    worldTimeSec: s.worldTimeSec,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
   return true

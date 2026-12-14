@@ -21,8 +21,8 @@ export interface LocationDef {
   nameTh: string
   nameEn: string
   profitMultiplier: number
-  /** Earnings needed in the current run before moving on. */
-  prestigeRequirement: number
+  /** Lease (ค่าเซ้ง): cash paid to move the shop here. 0 for the starting location. */
+  leaseCost: number
 }
 
 export interface UpgradeDef {
@@ -35,6 +35,7 @@ export interface UpgradeDef {
 export interface Customer {
   id: number
   stationId: StationId
+  /** Seconds spent waiting with no dish on the way; at PATIENCE_SEC they leave. */
   waitedSec: number
 }
 
@@ -61,6 +62,8 @@ export interface GameState {
   hasManager: boolean
   queue: Customer[]
   spawnTimerSec: number
+  /** In-game seconds since the save was created, offline time included; drives day/night. */
+  worldTimeSec: number
   /** epoch ms */
   lastSavedAt: number
 }
@@ -70,3 +73,4 @@ export type GameEvent =
   | { type: 'cookStarted'; stationId: StationId; customerId: number }
   | { type: 'dishReady'; stationId: StationId; customerId: number }
   | { type: 'served'; stationId: StationId; customerId: number; amount: Decimal }
+  | { type: 'customerLeft'; customerId: number }
