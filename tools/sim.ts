@@ -2,8 +2,8 @@ import { writeFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
 import { runBot } from '../src/core/bot'
 
-const { values } = parseArgs({ options: { hours: { type: 'string', default: '2' }, taps: { type: 'string', default: '2' }, seed: { type: 'string', default: '1' } } })
-const report = runBot({ seconds: Number(values.hours) * 3600, tapsPerSec: Number(values.taps), seed: Number(values.seed) })
+const { values } = parseArgs({ options: { hours: { type: 'string', default: '2' }, taps: { type: 'string', default: '2' }, seed: { type: 'string', default: '1' }, boosts: { type: 'boolean', default: false } } })
+const report = runBot({ seconds: Number(values.hours) * 3600, tapsPerSec: Number(values.taps), seed: Number(values.seed), claimBoosts: values.boosts })
 
 writeFileSync('sim-out.csv', ['t,cash,runEarned', ...report.samples.map((r) => `${r.t},${r.cash},${r.runEarned}`)].join('\n'))
 const fmt = (s?: number) => (s === undefined || s === null ? '—' : `${(s / 60).toFixed(1)} min`)

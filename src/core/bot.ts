@@ -1,3 +1,4 @@
+import { claimVisitor } from './boosts'
 import { buyStationLevel, buyUpgrade, hireChef, hireWaiter, prestige, tapStation } from './actions'
 import { STATION_BY_ID, STATIONS, STEP_SEC, UPGRADE_IDS, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
@@ -80,7 +81,8 @@ function smartTap(s: GameState): void {
   }
 }
 
-export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: number; autoMove?: boolean }): BotReport {
+/** `claimBoosts`: take every visitor's boost the moment they arrive (off by default, so balance numbers stay boost-free). */
+export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: number; autoMove?: boolean; claimBoosts?: boolean }): BotReport {
   const s = createInitialState(0, opts.seed ?? 1)
   const report: BotReport = { unlockTimesSec: { 'moo-ping': 0 }, firstPrestigeReadySec: null, runSecByLocation: [], samples: [] }
   const steps = Math.round(opts.seconds / STEP_SEC)
@@ -93,6 +95,7 @@ export function runBot(opts: { seconds: number; tapsPerSec: number; seed?: numbe
     const t = i * STEP_SEC
     const before = s.runEarned.toNumber()
     tick(s, STEP_SEC)
+    if (opts.claimBoosts && s.visitor) claimVisitor(s)
     if (i % tapEvery === 0) smartTap(s)
     const earned = s.runEarned.toNumber() - before
     window.push(earned)
