@@ -1,8 +1,10 @@
 import { Application } from 'pixi.js'
 import { h, render } from 'preact'
 import { GameController } from './app/controller'
+import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
 import { tapStation } from './core/actions'
 import { applyOffline } from './core/offline'
+import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { localStorageStore } from './platform/storage'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
@@ -20,6 +22,9 @@ async function boot() {
   const lang = parseLang(await localStorageStore.get(LANG_KEY))
   setLang(lang)
   document.documentElement.lang = lang
+  setHapticsEnabled(parseHaptics(await localStorageStore.get(HAPTICS_KEY)))
+  feedback.add(hapticSink)
+  if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
   // Home is up at launch, so this is held until the player taps play.
@@ -50,7 +55,9 @@ async function boot() {
       unlockPrompt.value = id
       return
     }
-    scene.play(controller.dispatch((s) => tapStation(s, id)))
+    const events = controller.dispatch((s) => tapStation(s, id))
+    scene.play(events)
+    feedback.emitAll(cuesFromTap(events))
     bump()
   }
   window.addEventListener('resize', () => scene.resize(app.screen.width, app.screen.height))
@@ -65,6 +72,7 @@ async function boot() {
     const before = controller.stepCount
     const events = controller.frame(dt)
     scene.play(events)
+    if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
     scene.sync(controller.state)
     scene.update(dt)
     if (controller.stepCount !== before) bump()

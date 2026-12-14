@@ -6,7 +6,7 @@ import { formatCash } from './format'
 import { t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
-import { act, controller, unlockPrompt, version } from './store'
+import { actCue, controller, unlockPrompt, version } from './store'
 
 /** Confirms opening a locked station tapped on the cart. */
 export function UnlockModal() {
@@ -51,7 +51,7 @@ export function UnlockModal() {
               class="btn buy"
               disabled={!affordable}
               onClick={() => {
-                if (act((x) => buyStationLevel(x, view.def.id))) {
+                if (actCue('unlock', (x) => buyStationLevel(x, view.def.id))) {
                   close()
                   void controller().save()
                 }

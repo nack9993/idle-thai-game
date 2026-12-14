@@ -6,7 +6,7 @@ import type { UpgradeId } from '../../core/types'
 import { formatCash } from '../format'
 import { type I18nKey, t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
-import { act, controller, version } from '../store'
+import { actCue, controller, version } from '../store'
 
 /** Shown art per tier (index = tier - 1), and how the stat reads. */
 const META: Record<UpgradeId, { icons: DecorSpriteId[]; title: I18nKey; desc: I18nKey; stat: (v: number) => string }> = {
@@ -48,7 +48,7 @@ export function UpgradesPanel() {
                 {t(m.desc)} {maxed ? now : `${now} → ${m.stat(tierValue(id, tier + 1))}`}
               </small>
             </div>
-            <button class="btn buy" disabled={maxed || !canAfford(s, cost)} onClick={() => act((x) => buyUpgrade(x, id))}>
+            <button class="btn buy" disabled={maxed || !canAfford(s, cost)} onClick={() => actCue('buy', (x) => buyUpgrade(x, id))}>
               {maxed ? <span class="btn-verb">{t('maxed')}</span> : <span class="btn-price">{formatCash(cost)}</span>}
             </button>
           </li>

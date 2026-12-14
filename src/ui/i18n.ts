@@ -65,6 +65,7 @@ export const th = {
   resetBody: 'ร้าน เงิน ดาว และทำเลทั้งหมดจะหายถาวร ย้อนกลับไม่ได้',
   resetConfirm: 'ลบเลย',
   language: 'ภาษา',
+  haptics: 'สั่น',
   savedGame: 'ร้านของคุณ',
 } as const
 
@@ -137,6 +138,7 @@ export const en: Record<I18nKey, string> = {
   resetBody: 'Your shop, cash, stars and locations will be gone for good. This cannot be undone.',
   resetConfirm: 'Erase',
   language: 'Language',
+  haptics: 'Haptics',
   savedGame: 'Your shop',
 }
 

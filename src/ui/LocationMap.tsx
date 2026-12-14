@@ -9,7 +9,7 @@ import { t } from './i18n'
 import { BLOCK, legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, riverX } from './mapLayout'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
-import { act, controller, mapOpen, version } from './store'
+import { actCue, controller, mapOpen, version } from './store'
 
 const DRIVE_MS = 1600
 const LAST = LOCATIONS.length - 1
@@ -106,7 +106,7 @@ export function LocationMap() {
   const ready = canPrestige(s)
 
   const arrive = () => {
-    if (act((x) => prestige(x, Date.now()))) {
+    if (actCue('prestige', (x) => prestige(x, Date.now()))) {
       void controller().save()
       setOpened(cur + 1)
       setPicked(null)

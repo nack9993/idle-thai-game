@@ -5,7 +5,7 @@ import { globalMultiplier, levelCost, profitPerDish } from '../../core/economy'
 import { formatCash } from '../format'
 import { t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
-import { act, controller, version } from '../store'
+import { actCue, controller, version } from '../store'
 
 export function StationsPanel() {
   void version.value
@@ -26,7 +26,7 @@ export function StationsPanel() {
                 {locked ? '—' : `Lv ${st.level} · ${formatCash(profitPerDish(def, st.level).mul(globalMultiplier(s)))} ${t('perDish')}`}
               </small>
             </div>
-            <button class="btn buy" disabled={!canAfford(s, cost)} onClick={() => act((x) => buyStationLevel(x, def.id))}>
+            <button class="btn buy" disabled={!canAfford(s, cost)} onClick={() => actCue('buy', (x) => buyStationLevel(x, def.id))}>
               <span class="btn-verb">{locked ? t('unlock') : t('levelUp')}</span>
               <span class="btn-price">{formatCash(cost)}</span>
             </button>

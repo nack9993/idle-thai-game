@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import type { GameState, StationId } from '../core/types'
 
@@ -51,4 +52,11 @@ export function act<T>(fn: (s: GameState) => T): T {
   const r = controller().dispatch(fn)
   bump()
   return r
+}
+
+/** Runs a purchase-like action; when it succeeds, the player feels `cue`. */
+export function actCue(cue: Cue, fn: (s: GameState) => boolean): boolean {
+  const ok = act(fn)
+  if (ok) feedback.emit(cue)
+  return ok
 }

@@ -6,7 +6,7 @@ import type { GameState } from '../../core/types'
 import { formatCash } from '../format'
 import { t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
-import { act, controller, version } from '../store'
+import { actCue, controller, version } from '../store'
 
 function HireRow(props: { icon: Sprite; title: string; desc: string; cost: number; hired: boolean; onHire: (s: GameState) => boolean }) {
   const s = controller().state
@@ -17,7 +17,7 @@ function HireRow(props: { icon: Sprite; title: string; desc: string; cost: numbe
         <b>{props.title}</b>
         <small>{props.desc}</small>
       </div>
-      <button class="btn buy" disabled={props.hired || !canAfford(s, D(props.cost))} onClick={() => act(props.onHire)}>
+      <button class="btn buy" disabled={props.hired || !canAfford(s, D(props.cost))} onClick={() => actCue('buy', props.onHire)}>
         {props.hired ? (
           <span class="btn-verb">{t('hired')}</span>
         ) : (

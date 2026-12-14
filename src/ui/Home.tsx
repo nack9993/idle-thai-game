@@ -2,6 +2,8 @@ import { useEffect, useState } from 'preact/hooks'
 import { COIN, MOON, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
+import { feedback } from '../app/feedback'
+import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
@@ -35,6 +37,14 @@ function changeLang(lang: Lang) {
   setLang(lang)
   document.documentElement.lang = lang
   void localStorageStore.set(LANG_KEY, lang)
+  bump()
+}
+
+function setHaptics(on: boolean) {
+  setHapticsEnabled(on)
+  void localStorageStore.set(HAPTICS_KEY, on ? 'on' : 'off')
+  // Turning it on gives a buzz, so the player knows what it does.
+  if (on) feedback.emit('tap')
   bump()
 }
 
@@ -139,6 +149,7 @@ export function Home() {
   if (!shown) return null
   const fresh = isNewGame.value
   const lang = getLang()
+  const haptics = hapticsEnabled()
   return (
     <div class={`home${leaving ? ' leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="home-title">
       <Sign />
@@ -157,6 +168,11 @@ export function Home() {
                 {l === 'th' ? 'ไทย' : 'EN'}
               </button>
             ))}
+          </div>
+          <div class="home-lang">
+            <button class={haptics ? 'on' : undefined} aria-pressed={haptics} onClick={() => setHaptics(!haptics)}>
+              {t('haptics')}
+            </button>
           </div>
           {!fresh && (
             <button class="home-reset" onClick={() => setConfirming(true)}>
