@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { BASE_PATIENCE_SEC, STATION_BY_ID, UPGRADES } from '../../src/core/data'
+import { hireChef, hireManager } from '../../src/core/actions'
+import { D } from '../../src/core/decimal'
+import { offlineIncomePerSec } from '../../src/core/offline'
 import {
-  cookSec, globalMultiplier, levelCost, milestonesReached, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec, tierValue, upgradeCost,
+  cookSec, cookSecFor, globalMultiplier, levelCost, milestonesReached, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec, tierValue, upgradeCost,
 } from '../../src/core/economy'
 import { createInitialState } from '../../src/core/state'
 import type { GameState } from '../../src/core/types'
@@ -72,5 +75,43 @@ describe('economy', () => {
     const s = makeState({ upgrades: { seats: 0, promo: 2, tips: 0, shade: 0 } })
     s.stations['som-tam'].level = 1
     expect(spawnIntervalSec(s)).toBeCloseTo(3 / UPGRADES.promo.tiers[1].value / 2)
+  })
+
+  it('income boost doubles globalMultiplier', () => {
+    const s = makeState()
+    const base = globalMultiplier(s).toNumber()
+    s.boosts.income = 10
+    expect(globalMultiplier(s).toNumber()).toBe(base * 2)
+  })
+
+  it('rush boost halves spawnIntervalSec', () => {
+    const s = makeState()
+    const base = spawnIntervalSec(s)
+    s.boosts.rush = 10
+    expect(spawnIntervalSec(s)).toBe(base / 2)
+  })
+
+  it('speed boost halves cookSecFor but not cookSec', () => {
+    const s = makeState()
+    s.boosts.speed = 10
+    expect(cookSecFor(s, somTam, 1)).toBe(somTam.baseCookSec / 2)
+    expect(cookSec(somTam, 1)).toBe(somTam.baseCookSec)
+    delete s.boosts.speed
+    expect(cookSecFor(s, somTam, 1)).toBe(somTam.baseCookSec)
+  })
+
+  it('offlineIncomePerSec is unchanged by the steady-income refactor', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e9)
+    s.stations['moo-ping'].level = 30
+    s.stations['som-tam'].level = 12
+    s.stations['pad-thai'].level = 5
+    hireChef(s, 'moo-ping')
+    hireChef(s, 'som-tam')
+    hireManager(s)
+    s.upgrades.promo = 2
+    s.upgrades.tips = 1
+    s.stars = 3
+    expect(offlineIncomePerSec(s).toNumber()).toBeCloseTo(87.75)
   })
 })

@@ -1,6 +1,6 @@
 import { tickBoosts } from './boosts'
 import { STATION_BY_ID, STATIONS } from './data'
-import { cookSec, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { cookSecFor, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
 import { customerIdentity } from './customers'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
@@ -22,7 +22,7 @@ export function startCooking(s: GameState, id: StationId): GameEvent[] {
   if (st.level === 0 || st.cooking || st.readyFor !== null) return []
   const customer = nextWaitingCustomer(s, id)
   if (!customer) return []
-  st.cooking = { customerId: customer.id, remainingSec: cookSec(STATION_BY_ID[id], st.level) }
+  st.cooking = { customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level) }
   return [{ type: 'cookStarted', stationId: id, customerId: customer.id }]
 }
 

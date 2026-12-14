@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { BOOST_IDS, spawnVisitor } from '../../src/core/boosts'
-import { FIRST_VISITOR_SEC, STEP_SEC, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from '../../src/core/data'
+import { BOOST_IDS, boostCashAmount, claimVisitor, dismissVisitor, engageVisitor, spawnVisitor } from '../../src/core/boosts'
+import { BOOST_SEC, FIRST_VISITOR_SEC, STATION_BY_ID, STEP_SEC, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from '../../src/core/data'
+import { globalMultiplier, profitPerDish } from '../../src/core/economy'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
 import type { GameEvent, GameState } from '../../src/core/types'
@@ -81,5 +82,77 @@ describe('visitor scheduling', () => {
     expect(s.visitor?.boost).toBe('cash')
     expect(spawnVisitor(s, 'income')).toEqual([])
     expect(s.visitor?.boost).toBe('cash')
+  })
+})
+
+describe('claiming', () => {
+  it('claim income sets BOOST_SEC and schedules the next visitor', () => {
+    const s = unlocked()
+    spawnVisitor(s, 'income')
+    expect(claimVisitor(s)).toEqual([{ type: 'boostClaimed', boost: 'income', cash: null }])
+    expect(s.boosts.income).toBe(BOOST_SEC)
+    expect(s.visitor).toBeNull()
+    expect(s.visitorTimerSec).toBeGreaterThanOrEqual(VISITOR_MIN_SEC)
+    expect(s.visitorTimerSec).toBeLessThanOrEqual(VISITOR_MAX_SEC)
+  })
+
+  it('claiming the same kind again resets the timer instead of adding', () => {
+    const s = unlocked()
+    spawnVisitor(s, 'rush')
+    claimVisitor(s)
+    run(s, 10)
+    spawnVisitor(s, 'rush')
+    claimVisitor(s)
+    expect(s.boosts.rush).toBe(BOOST_SEC)
+  })
+
+  it('claim cash pays boostCashAmount into cash, lifetimeEarned and runEarned', () => {
+    const s = unlocked()
+    spawnVisitor(s, 'cash')
+    const amount = boostCashAmount(s)
+    const events = claimVisitor(s)
+    expect(events).toHaveLength(1)
+    const e = events[0]
+    expect(e.type === 'boostClaimed' && e.cash?.eq(amount)).toBe(true)
+    expect(s.cash.eq(amount)).toBe(true)
+    expect(s.lifetimeEarned.eq(amount)).toBe(true)
+    expect(s.runEarned.eq(amount)).toBe(true)
+    expect(s.boosts).toEqual({})
+  })
+
+  it('boostCashAmount pays at least the floor with no income', () => {
+    const s = unlocked()
+    const floor = profitPerDish(STATION_BY_ID['som-tam'], 1).mul(globalMultiplier(s)).mul(10)
+    expect(boostCashAmount(s).gte(floor)).toBe(true)
+  })
+
+  it('claim still works after an engaged visitor waited 60 s', () => {
+    const s = unlocked()
+    spawnVisitor(s, 'speed')
+    expect(engageVisitor(s)).toBe(true)
+    run(s, 60)
+    expect(claimVisitor(s)).toEqual([{ type: 'boostClaimed', boost: 'speed', cash: null }])
+    expect(s.boosts.speed).toBe(BOOST_SEC)
+  })
+
+  it('engageVisitor is false with nobody there', () => {
+    expect(engageVisitor(unlocked())).toBe(false)
+  })
+
+  it('claimVisitor with no visitor returns [] and changes nothing', () => {
+    const s = unlocked()
+    const before = JSON.stringify(s)
+    expect(claimVisitor(s)).toEqual([])
+    expect(JSON.stringify(s)).toBe(before)
+  })
+
+  it('dismissVisitor sends them off and schedules the next', () => {
+    const s = unlocked()
+    spawnVisitor(s, 'income')
+    expect(dismissVisitor(s)).toEqual([{ type: 'visitorLeft' }])
+    expect(s.visitor).toBeNull()
+    expect(s.boosts).toEqual({})
+    expect(s.visitorTimerSec).toBeGreaterThanOrEqual(VISITOR_MIN_SEC)
+    expect(dismissVisitor(s)).toEqual([])
   })
 })

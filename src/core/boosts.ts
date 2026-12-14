@@ -1,4 +1,6 @@
-import { VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from './data'
+import { BOOST_SEC, CASH_BOOST_SEC, STATION_BY_ID, STATIONS, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from './data'
+import { D, Decimal } from './decimal'
+import { globalMultiplier, profitPerDish, steadyIncomePerSec } from './economy'
 import { nextRandom } from './rng'
 import type { BoostId, GameEvent, GameState, TimedBoostId } from './types'
 
@@ -62,4 +64,45 @@ export function tickBoosts(s: GameState, dt: number, events: GameEvent[]): void 
   if (s.stations['som-tam'].level === 0) return
   s.visitorTimerSec -= dt
   if (s.visitorTimerSec <= 1e-9) events.push(...spawnVisitor(s))
+}
+
+/** Cash the rider brings: CASH_BOOST_SEC of steady income, never less than 10 of the best dish. */
+export function boostCashAmount(s: GameState): Decimal {
+  const steady = steadyIncomePerSec(s, false).mul(CASH_BOOST_SEC)
+  const best = STATIONS.filter(({ id }) => s.stations[id].level > 0).reduce(
+    (max, def) => Decimal.max(max, profitPerDish(STATION_BY_ID[def.id], s.stations[def.id].level)),
+    D(0),
+  )
+  return Decimal.max(steady, best.mul(globalMultiplier(s)).mul(10))
+}
+
+/** The player opened the visitor's offer: they wait until it is claimed or dismissed. */
+export function engageVisitor(s: GameState): boolean {
+  if (!s.visitor) return false
+  s.visitor.engaged = true
+  return true
+}
+
+/** The player turned the offer down: the visitor leaves now. */
+export function dismissVisitor(s: GameState): GameEvent[] {
+  if (!s.visitor) return []
+  s.visitor = null
+  scheduleNextVisitor(s)
+  return [{ type: 'visitorLeft' }]
+}
+
+/** Takes the visitor's boost: cash at once, or a timed boost (re)started at BOOST_SEC. */
+export function claimVisitor(s: GameState): GameEvent[] {
+  if (!s.visitor) return []
+  const boost = s.visitor.boost
+  let cash: Decimal | null = null
+  if (boost === 'cash') {
+    cash = boostCashAmount(s)
+    s.cash = s.cash.add(cash)
+    s.lifetimeEarned = s.lifetimeEarned.add(cash)
+    s.runEarned = s.runEarned.add(cash)
+  } else s.boosts[boost] = BOOST_SEC
+  s.visitor = null
+  scheduleNextVisitor(s)
+  return [{ type: 'boostClaimed', boost, cash }]
 }

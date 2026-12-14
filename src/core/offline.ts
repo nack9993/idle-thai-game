@@ -1,21 +1,10 @@
-import { BASE_OFFLINE_CAP_SEC, LOCATIONS, STATION_BY_ID, STATIONS } from './data'
+import { BASE_OFFLINE_CAP_SEC, LOCATIONS } from './data'
 import { D, Decimal } from './decimal'
-import { cookSec, globalMultiplier, profitPerDish, spawnIntervalSec } from './economy'
+import { steadyIncomePerSec } from './economy'
 import type { GameState } from './types'
 
 export function offlineIncomePerSec(s: GameState): Decimal {
-  if (!s.hasManager) return D(0)
-  const unlocked = STATIONS.filter(({ id }) => s.stations[id].level > 0)
-  const chefs = unlocked.filter(({ id }) => s.stations[id].hasChef)
-  if (chefs.length === 0) return D(0)
-  const profit = (id: (typeof STATIONS)[number]['id']) => profitPerDish(STATION_BY_ID[id], s.stations[id].level)
-  const capacity = chefs.reduce(
-    (sum, def) => sum.add(profit(def.id).div(cookSec(def, s.stations[def.id].level))),
-    D(0),
-  )
-  const meanProfit = unlocked.reduce((sum, def) => sum.add(profit(def.id)), D(0)).div(unlocked.length)
-  const demand = meanProfit.div(spawnIntervalSec(s)).mul(chefs.length / unlocked.length)
-  return Decimal.min(capacity, demand).mul(globalMultiplier(s))
+  return s.hasManager ? steadyIncomePerSec(s, true) : D(0)
 }
 
 export function offlineCapSec(_s: GameState): number {
