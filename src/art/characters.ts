@@ -400,12 +400,17 @@ function torsoFront(g: Grid, view: 'front' | 'back', gear: Gear): void {
           p[y][15] = 'U'
         }
       if (gear === 'tie') {
-        p[17][11] = 'r'
-        p[17][12] = 'R'
+        // Pressed collar points either side of the knot, the tie in the outfit's accent (u/U).
+        p[17][10] = p[17][13] = 'w'
+        p[16][10] = p[16][13] = 'z'
+        p[17][11] = 'u'
+        p[17][12] = 'U'
         for (let y = 18; y <= 21; y++) {
-          p[y][11] = 'r'
-          p[y][12] = y === 21 ? 'r' : 'R'
+          p[y][11] = 'u'
+          p[y][12] = 'U'
         }
+        p[22][11] = 'U'
+        p[22][12] = 'x'
       }
     } else if (gear === 'backpack') {
       // Backpack: body with a flap and a buckle.
@@ -417,6 +422,11 @@ function torsoFront(g: Grid, view: 'front' | 'back', gear: Gear): void {
       for (let x = 8; x <= 15; x++) if (p[18][x] === 'x') p[18][x] = 'X'
     }
     fill(p, SHORTS_FRONT, 'v', 'V')
+    // Shirt tucked into a belt with a brass buckle.
+    if (gear === 'tie') {
+      for (let x = 7; x <= 16; x++) p[23][x] = 'B'
+      if (view === 'front') p[23][11] = p[23][12] = 'Y'
+    }
   })
 }
 
@@ -429,7 +439,11 @@ function torsoSide(g: Grid, gear: Gear): void {
     fill(p, any(box(8, 23, 14, 24), box(9, 25, 13, 25)), 'v', 'V')
     // Strap over the shoulder, or the tie hanging at the chest.
     if (gear === 'backpack') for (let y = 16; y <= 20; y++) p[y][13] = 'u'
-    if (gear === 'tie') for (let y = 17; y <= 20; y++) p[y][8] = y === 17 ? 'R' : 'r'
+    if (gear === 'tie') {
+      for (let y = 17; y <= 21; y++) p[y][8] = y === 17 ? 'U' : 'u'
+      p[16][9] = 'w'
+      for (let x = 8; x <= 14; x++) p[23][x] = 'B'
+    }
   })
 }
 
@@ -442,8 +456,10 @@ function legFront(g: Grid, x: number, lift: number, shoeX: number, trousers: boo
   part(g, (p) => {
     fill(p, box(x, 26, x + 2, 28 - lift), trousers ? 'v' : 's', trousers ? 'V' : 'S')
     const y = 29 - lift
-    fill(p, box(shoeX, y, shoeX + 3, y), 'w', 'p')
-    for (let sx = shoeX; sx <= shoeX + 3; sx++) p[y + 1][sx] = 'E'
+    // Sneakers, or polished leather shoes with trousers.
+    fill(p, box(shoeX, y, shoeX + 3, y), trousers ? 'B' : 'w', trousers ? 'B' : 'p')
+    if (trousers) p[y][shoeX + 1] = 'b'
+    for (let sx = shoeX; sx <= shoeX + 3; sx++) p[y + 1][sx] = trousers ? 'k' : 'E'
   })
 }
 
@@ -466,8 +482,9 @@ function legsSide(g: Grid, near: Foot, far: Foot, trousers: boolean): void {
       const fx = hipX + foot.dx
       limb(p, hipX, 25, fx, ankleY, () => (shade ? mid : lit), () => (shade ? deep : mid))
       for (let x = fx - 1; x <= fx + 2; x++) {
-        p[ankleY + 1][x] = shade ? 'p' : 'w'
-        p[ankleY + 2][x] = shade ? 'E' : 'e'
+        if (trousers) p[ankleY + 1][x] = shade ? 'B' : x === fx - 1 ? 'b' : 'B'
+        else p[ankleY + 1][x] = shade ? 'p' : 'w'
+        p[ankleY + 2][x] = trousers ? 'k' : shade ? 'E' : 'e'
       }
     })
   leg(12, far, true)
@@ -519,6 +536,16 @@ const BOWL = [
   'kwrwwrwwrwPk',
   '.kwwwwwwwPk.',
   '..kkkkkkkk..',
+]
+
+/** Leather briefcase with a brass clasp; the handle sits just under the hand that carries it. */
+const BRIEFCASE = [
+  '.kkkk.',
+  'kkkkkk',
+  'ktttTk',
+  'kttYTk',
+  'kTTTTk',
+  'kkkkkk',
 ]
 
 // ---------- poses ----------
@@ -699,6 +726,18 @@ function pose(view: View, anim: Anim, i: number): Pose {
   }
 }
 
+/** Thin grey frames: a rim beside and under each eye, a bridge between. Drawn after the face. */
+function glassesFront(g: Grid): void {
+  for (const ex of [8, 14]) for (const [dx, dy] of [[-1, 1], [2, 1], [-1, 2], [2, 2], [0, 3], [1, 3]]) g[EYE_Y + dy][ex + dx] = 'E'
+  g[EYE_Y + 1][11] = g[EYE_Y + 1][12] = 'E'
+}
+
+/** Facing left: the front rim, then the arm back to the ear. */
+function glassesSide(g: Grid): void {
+  for (const [x, y] of [[4, 10], [4, 11], [5, 12], [6, 12], [7, 10], [7, 11], [8, 10], [9, 10], [10, 10], [11, 10], [12, 10], [13, 10]])
+    if (g[y]?.[x] !== undefined && 'sSc'.includes(g[y][x])) g[y][x] = 'E'
+}
+
 // ---------- composer ----------
 
 export interface FrameSpec {
@@ -805,9 +844,11 @@ function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear
   const behind = blank(CHAR_W, 27)
   const before = blank(CHAR_W, 27)
   const head = HEADS[hair][side ? 'side' : view === 'back' ? 'back' : 'front'].map((r) => [...r])
+  const office = gear === 'tie'
   if (side) {
     torsoSide(behind, gear)
     faceSide(head, mood, shut)
+    if (office) glassesSide(head)
     armSide(before, p.swing)
   } else {
     const holding = view === 'front' && p.bowl !== undefined
@@ -820,7 +861,17 @@ function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear
         else armFront(behind, x, p.arms[i])
       })
     if (view === 'front') faceFront(head, mood, shut, p.chew ?? null)
+    if (office && view === 'front') glassesFront(head)
     if (holding) stamp(before, BOWL, 6, 17 - (p.bowl ?? 0))
+  }
+  // The briefcase hangs below the hand that carries it (x 18 front and back, the near
+  // hand from the side) and is set down by the foot while that hand is busy.
+  let briefcase: [number, number] | null = null
+  if (office) {
+    if (side) briefcase = [10 + p.swing * 2 - 2, 24 + p.bob]
+    else if (view === 'front' && p.bowl !== undefined) briefcase = [17, 25]
+    else if (p.reach?.[1]) briefcase = [17, 25]
+    else briefcase = [16, 24 - p.arms[1] + p.bob]
   }
 
   const y = headY(view, anim, frame)
@@ -831,6 +882,7 @@ function drawFrame({ view, anim, frame, mood, hair = 'bowl', blink = false, gear
   stamp(g, rows(behind), 0, p.bob)
   stamp(g, rows(trailHair(lifted, 1, prev - y)), p.headDx, y - 1)
   stamp(g, rows(before), 0, p.bob)
+  if (briefcase) stamp(g, BRIEFCASE, ...briefcase)
   return rows(g)
 }
 
@@ -863,9 +915,9 @@ export const CUSTOMER_OUTFITS: readonly Palette[] = [
   { h: 0x2e2430, H: 0x1c1620, x: 0xd58ac4, X: 0xa8649a, v: 0x3b4a6b, V: 0x28324a, u: 0x78c24a, U: 0x3f8a3a },
   { h: 0x5a3a2a, H: 0x3a241a, x: 0x8bc34a, X: 0x5f8f2e, v: 0x5a4a8a, V: 0x3e3366, s: 0xc98a62, S: 0xa36a48 },
   // 6–8 office: pressed shirts, dark trousers.
-  { h: 0x241c22, H: 0x16101a, x: 0xb4d2ee, X: 0x7f9fc4, v: 0x34363f, V: 0x22232a },
-  { h: 0x4a2e22, H: 0x2e1c14, x: 0xf4d0d0, X: 0xcc9c9e, v: 0x2a2f45, V: 0x1b1f30, s: 0xf0c49a, S: 0xcf9a6e },
-  { h: 0x1c1620, H: 0x100c14, x: 0xf2efe6, X: 0xc8c2b2, v: 0x4a4038, V: 0x302a24, s: 0xd9a27a, S: 0xb57c56 },
+  { h: 0x241c22, H: 0x16101a, x: 0xb4d2ee, X: 0x7f9fc4, v: 0x34363f, V: 0x22232a, u: 0x2a3a6a, U: 0x1b2648 },
+  { h: 0x4a2e22, H: 0x2e1c14, x: 0xf4d0d0, X: 0xcc9c9e, v: 0x2a2f45, V: 0x1b1f30, s: 0xf0c49a, S: 0xcf9a6e, u: 0x8a2a3a, U: 0x601c28 },
+  { h: 0x1c1620, H: 0x100c14, x: 0xf2efe6, X: 0xc8c2b2, v: 0x4a4038, V: 0x302a24, s: 0xd9a27a, S: 0xb57c56, u: 0x2f6a4a, U: 0x1f4a33 },
   // 9–11 students: white shirt, school shorts, a bag of their own colour.
   { h: 0x221a20, H: 0x140f14, x: 0xffffff, X: 0xd6d0c6, v: 0x24315e, V: 0x172042, u: 0x3d6fc4, U: 0x27488a },
   { h: 0x3a2620, H: 0x241612, x: 0xffffff, X: 0xd6d0c6, v: 0x2a2a30, V: 0x18181c, u: 0xd9473b, U: 0xa8302b, s: 0xe8b48a, S: 0xc48a62 },
@@ -971,19 +1023,43 @@ const VENDOR_SHIRT = (x: number, y: number): boolean => y >= 16 && Math.abs(x + 
 /** The auntie is broader and rounder through the shoulders. */
 const AUNTIE_BLOUSE = (x: number, y: number): boolean => y >= 16 && Math.abs(x + 0.5 - 12) <= (y === 16 ? 5 : 6)
 
-/** Cream shirt with a small V at the neck, red apron with a pocket. */
+/** Cream shirt with a small V at the neck, red apron with stitched bib and pocket. */
 function vendorTorso(g: Grid): void {
   part(g, (p) => {
     fill(p, VENDOR_SHIRT, 'p', 'P', 'w')
-    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [11, 17], [12, 17]]) p[y][x] = y === 16 ? 'S' : 's'
-    // Collar points.
+
+    // Open collar and a tiny dark undershirt notch keep the neckline readable at 1×.
+    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [11, 17], [12, 17]])
+      p[y][x] = y === 16 ? 'S' : 's'
     p[17][10] = p[17][13] = 'w'
-    // Apron: neck straps, bib, pocket stitched in a darker red.
-    for (let y = 16; y <= 18; y++) p[y][8 + (y > 17 ? 1 : 0)] = p[y][15 - (y > 17 ? 1 : 0)] = 'r'
+    p[18][11] = 'P'
+    p[18][12] = 'p'
+
+    // Apron straps, with warm brass fasteners as a strong visual signature.
+    for (let y = 16; y <= 18; y++) {
+      p[y][8 + (y > 17 ? 1 : 0)] = 'r'
+      p[y][15 - (y > 17 ? 1 : 0)] = 'R'
+    }
+    p[19][9] = p[19][14] = 'Y'
+    p[20][9] = p[20][14] = 'y'
+
+    // Bib and apron body.
     fill(p, both(box(8, 19, 15, 30), (x, y) => y >= 20 || (x >= 9 && x <= 14)), 'r', 'R')
-    for (let x = 10; x <= 13; x++) p[22][x] = 'R'
-    p[23][10] = p[23][13] = 'R'
-    p[19][9] = p[19][14] = 'w'
+    p[19][10] = p[19][13] = 'r'
+    p[20][10] = p[20][13] = 'r'
+
+    // A small outlined utility pocket with a pale stitch and utensil glint.
+    for (let x = 10; x <= 13; x++) {
+      p[21][x] = 'R'
+      p[23][x] = 'R'
+    }
+    p[22][10] = p[22][13] = 'R'
+    p[22][11] = 'r'
+    p[22][12] = 'r'
+    p[21][11] = 'w'
+    p[21][12] = 'p'
+    p[23][11] = 'R'
+    p[23][12] = 'R'
   })
 }
 
@@ -994,17 +1070,47 @@ function vendorTorso(g: Grid): void {
 function auntieTorso(g: Grid): void {
   part(g, (p) => {
     fill(p, AUNTIE_BLOUSE, 'x', 'X', 'z')
-    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [10, 17], [11, 17], [12, 17], [13, 17]]) p[y][x] = y === 16 ? 'S' : 's'
-    // Flowers: white petals round a yellow heart, where the apron leaves the blouse showing.
-    for (const [x, y] of [[8, 17], [15, 18], [7, 21], [16, 22]]) {
-      if (!'xXz'.includes(p[y]?.[x] ?? '.')) continue
-      p[y][x] = 'y'
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if ('xXz'.includes(p[y + dy]?.[x + dx] ?? '.')) p[y + dy][x + dx] = 'w'
+
+    // Rounded neckline and a small warm collar under the chin.
+    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [10, 17], [11, 17], [12, 17], [13, 17]])
+      p[y][x] = y === 16 ? 'S' : 's'
+    p[18][11] = 'p'
+    p[18][12] = 'P'
+
+    // Larger flower motifs on the sleeves: these remain visible above the counter.
+    const flower = (cx: number, cy: number): void => {
+      if ('xXz'.includes(p[cy]?.[cx] ?? '.')) p[cy][cx] = 'Y'
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+        const x = cx + dx, y = cy + dy
+        if ('xXz'.includes(p[y]?.[x] ?? '.')) p[y][x] = 'w'
+      }
     }
-    for (let y = 17; y <= 18; y++) p[y][9] = p[y][14] = 'g'
+    flower(7, 18)
+    flower(16, 18)
+    // Tiny leaf pixels remain visible just outside the apron edge.
+    if ('xXz'.includes(p[19][6])) p[19][6] = 'g'
+    if ('xXz'.includes(p[19][17])) p[19][17] = 'G'
+
+    // Green apron straps sit over the blouse and end in gold buttons.
+    for (let y = 17; y <= 19; y++) {
+      p[y][9] = y === 19 ? 'G' : 'g'
+      p[y][14] = y === 19 ? 'G' : 'g'
+    }
+    p[19][9] = p[19][14] = 'Y'
+    p[20][9] = p[20][14] = 'y'
+
+    // Bib and body, with a frilled top edge and a distinct front pocket.
     fill(p, both(box(7, 19, 16, 30), (x, y) => y >= 20 || (x >= 9 && x <= 14)), 'g', 'G')
     for (let x = 9; x <= 14; x++) p[19][x] = x % 2 ? 'w' : 'p'
-    for (let x = 10; x <= 13; x++) p[22][x] = 'G'
+    for (let x = 10; x <= 13; x++) {
+      p[21][x] = 'G'
+      p[23][x] = 'G'
+    }
+    p[22][10] = p[22][13] = 'G'
+    p[22][11] = 'g'
+    p[22][12] = 'g'
+    p[21][11] = 'y'
+    p[21][12] = 'Y'
   })
 }
 
@@ -1052,8 +1158,10 @@ const VENDOR_HEAD = (() => {
 const AUNTIE_HEAD = (() => {
   // The bun is its own inked part, so the head's outline separates it from the hair below.
   const bunG = blank(CHAR_W, HEAD_H)
-  fill(bunG, ellipse(12, 3.4, 4.2, 2.9), 'h', 'H', 'j')
-  for (const [x, y] of [[10, 2], [12, 2], [14, 3]]) bunG[y][x] = 'H'
+  // A wider, slightly asymmetric bun creates a recognisable auntie silhouette at 1×.
+  fill(bunG, any(ellipse(12, 3.5, 4.8, 3.1), ellipse(15, 4.5, 2.5, 2.2)), 'h', 'H', 'j')
+  for (const [x, y] of [[9, 2], [10, 1], [12, 2], [14, 2], [15, 3], [13, 4]]) bunG[y][x] = 'H'
+  bunG[2][11] = 'j'
   const g = blank(CHAR_W, HEAD_H)
   fill(g, both(ellipse(12, 9.6, 8.2, 6.9), above(10)), 'h', 'H', 'j')
   // Combed back from a parting on the left: strands fan out from it.
@@ -1071,9 +1179,15 @@ const AUNTIE_HEAD = (() => {
   const out = outline(bunG)
   stamp(out, rows(outline(g)), 0, 0)
   neck(out, 10)
-  // Hibiscus pinned on the right of the bun.
-  for (const [x, y, c] of [[17, 1, 'r'], [16, 2, 'r'], [18, 2, 'r'], [17, 3, 'R'], [17, 2, 'y']] as const) out[y][x] = c
-  for (const [x, y] of [[17, 0], [16, 1], [18, 1], [15, 2], [19, 2], [16, 3], [18, 3], [17, 4]]) if (out[y][x] === '.') out[y][x] = 'k'
+  // Signature hibiscus: layered red petals, a yellow centre and two green leaves.
+  for (const [x, y, c] of [
+    [17, 0, 'r'], [16, 1, 'r'], [17, 1, 'r'], [18, 1, 'r'],
+    [15, 2, 'R'], [16, 2, 'r'], [17, 2, 'y'], [18, 2, 'r'], [19, 2, 'R'],
+    [16, 3, 'R'], [17, 3, 'r'], [18, 3, 'R'],
+    [16, 4, 'G'], [18, 4, 'g'],
+  ] as const) out[y][x] = c
+  for (const [x, y] of [[17, 0], [15, 1], [19, 1], [14, 2], [20, 2], [15, 3], [19, 3], [17, 5]])
+    if (out[y][x] === '.') out[y][x] = 'k'
   return out
 })()
 
