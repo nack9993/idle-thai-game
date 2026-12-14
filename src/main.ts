@@ -7,17 +7,23 @@ import { localStorageStore } from './platform/storage'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
+import { LANG_KEY, parseLang, setLang } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, offlineReward, setController, unlockPrompt } from './ui/store'
+import { bump, creditOffline, homeOpen, isNewGame, setController, unlockPrompt } from './ui/store'
 
 async function boot() {
   const controller = new GameController(localStorageStore, Date.now)
   setController(controller)
-  const { offline } = await controller.load()
-  if (offline.earned.gt(0)) offlineReward.value = offline.earned
+  const lang = parseLang(await localStorageStore.get(LANG_KEY))
+  setLang(lang)
+  document.documentElement.lang = lang
+  const { offline, isNew } = await controller.load()
+  isNewGame.value = isNew
+  // Home is up at launch, so this is held until the player taps play.
+  creditOffline(offline.earned)
 
   // Canvas text needs the fonts in memory before the first label is drawn.
   await Promise.all([
@@ -39,6 +45,7 @@ async function boot() {
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
   scene.onStationTap = (id) => {
+    if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {
       unlockPrompt.value = id
       return
@@ -70,7 +77,7 @@ async function boot() {
     }
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
-    if (r.earned.gt(0)) offlineReward.value = r.earned
+    creditOffline(r.earned)
     bump()
   })
 

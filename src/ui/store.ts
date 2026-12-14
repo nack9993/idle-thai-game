@@ -16,6 +16,26 @@ export const offlineReward = signal<Decimal | null>(null)
 export const mapOpen = signal(false)
 /** Locked station the player tapped on the cart; drives the unlock dialog. */
 export const unlockPrompt = signal<StationId | null>(null)
+/** Title screen shown on every launch; the shop runs behind it. */
+export const homeOpen = signal(true)
+/** True while the current game has never been saved: Home hides the save card and reset. */
+export const isNewGame = signal(false)
+/** Offline earnings held back until the player leaves Home. */
+export const pendingOffline = signal<Decimal | null>(null)
+
+/** Adds offline earnings to whichever dialog should show them: held while Home is up. */
+export function creditOffline(earned: Decimal): void {
+  if (!earned.gt(0)) return
+  if (homeOpen.value) pendingOffline.value = pendingOffline.value ? pendingOffline.value.add(earned) : earned
+  else offlineReward.value = offlineReward.value ? offlineReward.value.add(earned) : earned
+}
+
+/** Leaves Home for the game, then shows any held offline earnings. */
+export function startPlaying(): void {
+  homeOpen.value = false
+  if (pendingOffline.value) offlineReward.value = pendingOffline.value
+  pendingOffline.value = null
+}
 
 let controllerRef: GameController | null = null
 export function setController(c: GameController): void {

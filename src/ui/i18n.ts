@@ -56,6 +56,16 @@ export const th = {
   tapHint: 'แตะเมนูบนรถเข็นเพื่อทำอาหาร แตะอีกครั้งเพื่อเสิร์ฟ',
   close: 'ปิด',
   queue: 'คิว',
+  gameTitle: 'Street Food',
+  tagline: 'จากรถเข็นหมูปิ้ง สู่ร้านดังทั้งเมือง',
+  play: 'เปิดร้าน',
+  start: 'เริ่มขาย',
+  newGame: 'เริ่มใหม่',
+  resetAsk: 'ลบเซฟแล้วเริ่มใหม่?',
+  resetBody: 'ร้าน เงิน ดาว และทำเลทั้งหมดจะหายถาวร ย้อนกลับไม่ได้',
+  resetConfirm: 'ลบเลย',
+  language: 'ภาษา',
+  savedGame: 'ร้านของคุณ',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -118,14 +128,34 @@ export const en: Record<I18nKey, string> = {
   tapHint: 'Tap a dish on the cart to cook, tap again to serve',
   close: 'Close',
   queue: 'Queue',
+  gameTitle: 'Street Food',
+  tagline: 'From one moo ping cart to the talk of the town',
+  play: 'Open shop',
+  start: 'Start selling',
+  newGame: 'New game',
+  resetAsk: 'Erase save and start over?',
+  resetBody: 'Your shop, cash, stars and locations will be gone for good. This cannot be undone.',
+  resetConfirm: 'Erase',
+  language: 'Language',
+  savedGame: 'Your shop',
 }
 
-let current: 'th' | 'en' = 'th'
+export type Lang = 'th' | 'en'
+export const LANG_KEY = 'sfi.lang'
 
-export function setLang(lang: 'th' | 'en'): void {
+let current: Lang = 'th'
+
+export function setLang(lang: Lang): void {
   current = lang
 }
 
-export function t(key: I18nKey, lang: 'th' | 'en' = current): string {
+export function getLang(): Lang {
+  return current
+}
+
+/** Stored language, or Thai when nothing valid was stored. */
+export const parseLang = (raw: string | null): Lang => (raw === 'en' ? 'en' : 'th')
+
+export function t(key: I18nKey, lang: Lang = current): string {
   return lang === 'th' ? th[key] : en[key]
 }

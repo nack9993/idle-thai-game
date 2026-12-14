@@ -5,6 +5,7 @@ import { seatCapacity } from '../core/economy'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
+import { Home } from './Home'
 import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
@@ -13,7 +14,7 @@ import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
-import { controller, mapOpen, openTab, type Tab, version } from './store'
+import { controller, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -117,6 +118,18 @@ function DayBadge() {
 }
 
 export function Hud() {
+  // Home keeps the same slot in the tree either way, so it can play its exit over the HUD.
+  const home = homeOpen.value
+  return (
+    <>
+      {!home && <HudBody />}
+      <Home />
+    </>
+  )
+}
+
+function HudBody() {
+  // Subscribe here: signals skip re-rendering a prop-less child that reads no changed signal.
   void version.value
   const s = controller().state
   const tab = openTab.value
