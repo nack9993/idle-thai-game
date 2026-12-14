@@ -1,3 +1,4 @@
+import { tickBoosts } from './boosts'
 import { STATION_BY_ID, STATIONS } from './data'
 import { cookSec, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
 import { customerIdentity } from './customers'
@@ -63,6 +64,7 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
 export function tick(s: GameState, dtSec: number): GameEvent[] {
   const events: GameEvent[] = []
   s.worldTimeSec += dtSec
+  tickBoosts(s, dtSec, events)
   spawn(s, dtSec, events)
 
   for (const { id } of STATIONS) {

@@ -93,3 +93,18 @@ export const STEP_SEC = 0.1
 export const DAY_SEC = 600
 /** In-game hour a new save starts at. */
 export const DAY_START_HOUR = 6
+
+// Visitors and boosts.
+/** Seconds of play (after som-tam opens) before the first visitor. */
+export const FIRST_VISITOR_SEC = 180
+/** Gap between visitors, rolled uniformly in [MIN, MAX]. */
+export const VISITOR_MIN_SEC = 180
+export const VISITOR_MAX_SEC = 360
+/** How long an ignored visitor waits before walking off. */
+export const VISITOR_STAY_SEC = 20
+/** How long a timed boost lasts. */
+export const BOOST_SEC = 120
+/** The cash boost pays this many seconds of current income. */
+export const CASH_BOOST_SEC = 300
+/** How strong a timed boost is: income ×, customers ×, cooking ×. */
+export const BOOST_FACTOR = 2

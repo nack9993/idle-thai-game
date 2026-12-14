@@ -52,6 +52,19 @@ export interface UpgradeDef {
   tiers: readonly DecorTier[]
 }
 
+/** What a visitor offers. `cash` pays at once; the others run for BOOST_SEC. */
+export type BoostId = 'income' | 'rush' | 'speed' | 'cash'
+export type TimedBoostId = Exclude<BoostId, 'cash'>
+
+/** A special visitor by the cart, offering one boost. */
+export interface Visitor {
+  boost: BoostId
+  /** Seconds before they walk off; frozen while engaged. */
+  remainingSec: number
+  /** True while the player is looking at their offer (later: watching an ad). */
+  engaged: boolean
+}
+
 export interface Customer {
   id: number
   stationId: StationId
@@ -93,6 +106,14 @@ export interface GameState {
   lastSavedAt: number
   /** The player's name for the shop, shown on the roof sign; '' means the default. */
   shopName: string
+  /** The visitor by the cart, if any. */
+  visitor: Visitor | null
+  /** Seconds of play until the next visitor; counts only once som-tam is open and nobody is visiting. */
+  visitorTimerSec: number
+  /** Seconds left on each active timed boost. */
+  boosts: Partial<Record<TimedBoostId, number>>
+  /** Seed for visitor rolls, apart from rngSeed so customer orders never change. */
+  eventSeed: number
 }
 
 export type GameEvent =
@@ -101,3 +122,7 @@ export type GameEvent =
   | { type: 'dishReady'; stationId: StationId; customerId: number }
   | { type: 'served'; stationId: StationId; customerId: number; amount: Decimal }
   | { type: 'customerLeft'; customerId: number }
+  | { type: 'visitorArrived'; boost: BoostId }
+  | { type: 'visitorLeft' }
+  | { type: 'boostClaimed'; boost: BoostId; cash: Decimal | null }
+  | { type: 'boostEnded'; boost: TimedBoostId }
