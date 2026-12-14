@@ -33,6 +33,9 @@ export function setStationRect(fn: (id: StationId) => DOMRect | null): void {
   stationRect = fn
 }
 
+/** The opening story is playing: 'new' leads into naming the shop, 'replay' goes back to Home. */
+export const storyOpen = signal<'new' | 'replay' | null>(null)
+
 /** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
 export const nameDialog = signal<'start' | 'rename' | null>(null)
 

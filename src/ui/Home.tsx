@@ -11,7 +11,7 @@ import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { restartTutorial } from './Tutorial'
-import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, version } from './store'
+import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, storyOpen, version } from './store'
 import { shopNameOrDefault } from '../core/shopName'
 import logoUrl from '../assets/logo.webp'
 
@@ -148,6 +148,10 @@ function OnOff({ on, set, label }: { on: boolean; set: (on: boolean) => void; la
 
 /** Language, sound, haptics, and erasing the save, kept off the title screen. */
 function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => void; onReset: (() => void) | null }) {
+  const replay = () => {
+    onClose()
+    storyOpen.value = 'replay'
+  }
   const { item: shown, leaving } = usePresence(open ? true : null)
   useEffect(() => {
     if (!open) return
@@ -180,6 +184,12 @@ function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => vo
             <span>{t('haptics')}</span>
             <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
           </div>
+          <div class="settings-row">
+            <span>{t('storyLabel')}</span>
+            <button class="btn settings-story" onClick={replay}>
+              <span class="btn-verb">{t('storyReplay')}</span>
+            </button>
+          </div>
           <div class="settings-foot">
             {onReset && (
               <button class="home-reset" onClick={onReset}>
@@ -199,7 +209,9 @@ function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => vo
 /** Title screen shown at launch, over the live shop. */
 export function Home() {
   void version.value
-  const { item: shown, leaving } = usePresence(homeOpen.value ? true : null, HOME_EXIT_MS)
+  // Steps aside while the story plays, and while a new shop is named over the live street after it.
+  const up = homeOpen.value && !storyOpen.value && nameDialog.value !== 'start'
+  const { item: shown, leaving } = usePresence(up ? true : null, HOME_EXIT_MS)
   const [settings, setSettings] = useState(false)
   const [confirming, setConfirming] = useState(false)
   if (!shown) return null
@@ -212,7 +224,7 @@ export function Home() {
         {!fresh && <Receipt />}
 
         <div class="home-menu">
-          <button class="btn go home-play" onClick={fresh ? () => (nameDialog.value = 'start') : startPlaying} disabled={leaving}>
+          <button class="btn go home-play" onClick={fresh ? () => (storyOpen.value = 'new') : startPlaying} disabled={leaving}>
             <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
           </button>
           <button class="btn home-settings" onClick={() => setSettings(true)} disabled={leaving}>

@@ -19,6 +19,7 @@ import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 import { ShopNameModal } from './ShopNameModal'
+import { Story } from './Story'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -130,6 +131,7 @@ export function Hud() {
     <>
       {!home && <HudBody />}
       <Home />
+      <Story />
       <ShopNameModal />
     </>
   )

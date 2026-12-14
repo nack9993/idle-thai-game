@@ -95,6 +95,11 @@ export function soundEnabled(): boolean {
   return enabled
 }
 
+/** The running context and master bus, for other voices such as music; null until a tap unlocks audio. */
+export function audioGraph(): { ctx: AudioContext; out: AudioNode } | null {
+  return ctx && master ? { ctx, out: master } : null
+}
+
 /** Stored setting; on unless the player turned it off. */
 export const parseSound = (raw: string | null): boolean => raw !== 'off'
 

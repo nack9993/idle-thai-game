@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CHECK, COIN, DISH, ICON, LANDMARK, LOCK, MOON, PAL, type Sprite, STAR, SUN, spriteRuns } from '../../src/art/pixels'
+import { CAT, CAT_BLINK, CHECK, COIN, DISH, ICON, LANDMARK, LOCK, MOON, PAL, type Sprite, STAR, SUN, spriteRuns } from '../../src/art/pixels'
 
 const all: [string, Sprite][] = [
   ...Object.entries(DISH),
@@ -11,6 +11,8 @@ const all: [string, Sprite][] = [
   ['moon', MOON],
   ['check', CHECK],
   ['lock', LOCK],
+  ['cat', CAT],
+  ['cat blink', CAT_BLINK],
 ]
 
 describe('sprites', () => {
@@ -25,5 +27,9 @@ describe('sprites', () => {
     const runs = spriteRuns(COIN)
     const opaque = COIN.rows.join('').replaceAll('.', '').length
     expect(runs.reduce((n, r) => n + r.len, 0)).toBe(opaque)
+  })
+
+  it('draws both cat frames the same size, so the blink does not shift it', () => {
+    expect([CAT_BLINK.w, CAT_BLINK.h]).toEqual([CAT.w, CAT.h])
   })
 })

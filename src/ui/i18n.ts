@@ -105,6 +105,18 @@ export const th = {
   boostChip_speed: 'ทำไว ×2',
   claim: 'รับ',
   noThanks: 'ไม่เป็นไร',
+  storyDream: 'เขาฝันมาตลอด ว่าอยากมีร้านอาหารเล็กๆ เป็นของตัวเอง',
+  storySetback: 'แต่บางครั้ง ชีวิตก็ไม่เป็นอย่างที่คิด',
+  storyAlone1: 'เขาคิดว่าทุกอย่างจบลงแล้ว',
+  storyAlone2: 'แต่เขาไม่ได้อยู่ตัวคนเดียว',
+  storyCart1: 'สองคนตัดสินใจเริ่มต้นใหม่ด้วยกัน',
+  storyCart2: 'ครั้งนี้ ด้วยรถเข็นคันเล็กๆ กับความฝันที่ใหญ่กว่าเดิม',
+  storyTitleSub: 'รถเข็นคันเล็ก ความฝันยิ่งใหญ่',
+  storyStart: 'เริ่มต้นการเดินทาง',
+  storySkip: 'ข้าม',
+  storyLabel: 'เรื่องราว',
+  storyReplay: 'ดูอีกครั้ง',
+  storyNext: 'แตะเพื่อไปต่อ',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -216,6 +228,18 @@ export const en: Record<I18nKey, string> = {
   boostChip_speed: 'Cook ×2',
   claim: 'Claim',
   noThanks: 'No thanks',
+  storyDream: 'He had always dreamed of having his own little food stall.',
+  storySetback: "But sometimes, life doesn't go as planned.",
+  storyAlone1: 'He thought everything was over.',
+  storyAlone2: "But he wasn't alone.",
+  storyCart1: 'Together, they decided to start again.',
+  storyCart2: 'This time, with a little cart and a bigger dream.',
+  storyTitleSub: 'A Little Cart, A Big Dream.',
+  storyStart: 'Start your journey',
+  storySkip: 'Skip story',
+  storyLabel: 'Story',
+  storyReplay: 'Watch again',
+  storyNext: 'Tap to continue',
 }
 
 export type Lang = 'th' | 'en'

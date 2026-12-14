@@ -745,6 +745,48 @@ export const LANDMARK: Record<string, Sprite> = {
   ]),
 }
 
+/** The orange-and-white cat that lives by the stall, sitting up with its tail curled. */
+export const CAT = sprite([
+  '..k.........k.....',
+  '.kok.......kok....',
+  '.kOok.....koOk....',
+  '.kooOkkkkkOook....',
+  'koooooooooooook...',
+  'koookwoookwoook...',
+  'koookkoookkoook...',
+  'koccwwwrwwwccok...',
+  '.kwwwwkwkwwwwk....',
+  '..kkwwwwwwwkk.....',
+  '..koowwwwwook..kk.',
+  '.kooowwwwwooOk.kok',
+  '.kooowwwwwooOk.kok',
+  '.kOoowwwwwoOOk.kok',
+  '.kOoowwwwwoOOkkOk.',
+  '.kOOkwwkwwkOOOOk..',
+  '..kkkkkkkkkkkkk...',
+])
+
+/** The cat blinking, tail flicked down along the ground. */
+export const CAT_BLINK = sprite([
+  '..k.........k.....',
+  '.kok.......kok....',
+  '.kOok.....koOk....',
+  '.kooOkkkkkOook....',
+  'koooooooooooook...',
+  'koooooooooooook...',
+  'kookkkoookkkook...',
+  'koccwwwrwwwccok...',
+  '.kwwwwkwkwwwwk....',
+  '..kkwwwwwwwkk.....',
+  '..koowwwwwook.....',
+  '.kooowwwwwooOk....',
+  '.kooowwwwwooOk....',
+  '.kOoowwwwwoOOk.kk.',
+  '.kOoowwwwwoOOkkOok',
+  '.kOOkwwkwwkOOOOOOk',
+  '..kkkkkkkkkkkkkkk.',
+])
+
 export interface Run {
   x: number
   y: number
