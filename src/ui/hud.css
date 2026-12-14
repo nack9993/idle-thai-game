@@ -1,0 +1,25 @@
+:root { --ink: #2b1d14; --paper: #fff7e6; --accent: #e85d3a; font-family: system-ui, 'Noto Sans Thai', sans-serif; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #f7e3c0; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+#game { position: fixed; inset: 0; }
+#hud { position: fixed; inset: 0; pointer-events: none; color: var(--ink); }
+#hud button, #hud .sheet, #hud .modal { pointer-events: auto; }
+.topbar { position: absolute; top: env(safe-area-inset-top); left: 0; right: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; }
+.cash { font-size: 26px; font-weight: 900; }
+.hint { position: absolute; top: 47%; left: 0; right: 0; text-align: center; font-weight: 700; opacity: .75; }
+.tabbar { position: absolute; bottom: 0; left: 0; right: 0; display: flex; gap: 8px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 3px solid var(--ink); }
+.tabbar button { flex: 1; height: 52px; font-size: 16px; font-weight: 800; }
+.tabbar button.active { background: var(--accent); color: #fff; }
+.sheet { position: absolute; left: 0; right: 0; bottom: calc(76px + env(safe-area-inset-bottom)); max-height: 52%; overflow-y: auto; background: var(--paper); border-top: 3px solid var(--ink); border-radius: 16px 16px 0 0; }
+.list { list-style: none; margin: 0; padding: 8px 12px; }
+.row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-bottom: 1px dashed #d9c3a0; }
+.row .emoji { font-size: 28px; width: 36px; text-align: center; }
+.row .info { flex: 1; display: flex; flex-direction: column; }
+.row small { opacity: .7; }
+button { font: inherit; border: 3px solid var(--ink); border-radius: 12px; background: #fff; color: var(--ink); padding: 6px 10px; min-width: 96px; min-height: 44px; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--accent); color: #fff; }
+.modal-backdrop { position: absolute; inset: 0; background: #0006; display: grid; place-items: center; pointer-events: auto; }
+.modal { background: var(--paper); border: 3px solid var(--ink); border-radius: 16px; padding: 20px; width: min(320px, 90vw); text-align: center; }
+.modal .big { font-size: 28px; font-weight: 900; }
+.modal .actions { display: flex; gap: 8px; justify-content: center; }
