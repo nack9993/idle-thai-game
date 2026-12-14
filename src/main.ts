@@ -3,6 +3,7 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
 import { tapStation } from './core/actions'
+import { engageVisitor } from './core/boosts'
 import { applyOffline } from './core/offline'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
@@ -15,7 +16,7 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt } from './ui/store'
+import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { parseProgress } from './app/tutorial'
 
@@ -61,6 +62,13 @@ async function boot() {
   setStationRect((id) => scene.stationScreenRect(id))
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'
+  }
+  scene.onVisitorTap = () => {
+    if (homeOpen.value || visitorPrompt.value) return
+    if (controller.dispatch(engageVisitor)) {
+      visitorPrompt.value = true
+      bump()
+    }
   }
   scene.onStationTap = (id) => {
     if (homeOpen.value) return

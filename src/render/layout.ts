@@ -100,3 +100,8 @@ export function queueSlot(i: number, viewW: number, viewH: number, dpr = 1): { x
 export function aisleY(f: Frame): number {
   return Math.round((queueSlotArt(0, f).y + queueSlotArt(QUEUE_COLS, f).y) / 2)
 }
+
+/** Where a visitor stands: on the front strip just below the cart, at the right edge, clear of the line. */
+export function visitorSpotArt(f: Frame): { x: number; y: number } {
+  return { x: Math.round(f.artW - 14), y: Math.round(f.cartY + CART_H + FRONT_STRIP * 0.7) }
+}

@@ -885,6 +885,30 @@ export const CHILD_OUTFITS: readonly Palette[] = [
   { h: 0x1c1620, H: 0x100c14, x: 0xf08cb4, X: 0xc9638e, v: 0x5a4a8a, V: 0x3e3366, s: 0xe8b48a, S: 0xc48a62 },
 ].map(outfit)
 
+// ---------- visitors ----------
+
+/** Special visitors who bring a boost: dressed for the job, one prop each so they read at a glance. */
+export const VISITOR_OUTFITS = {
+  // Food reviewer: black tee, jeans.
+  reviewer: outfit({ h: 0x1c1620, H: 0x100c14, x: 0x2a2a30, X: 0x18181c, v: 0x3e5a88, V: 0x2a3e62 }),
+  // Tour guide: bright polo, khaki.
+  guide: outfit({ h: 0x4a2e22, H: 0x2e1c14, x: 0xffd447, X: 0xe0a92a, v: 0xa8884e, V: 0x7c6236 }),
+  // Neighbour auntie: floral pink, sarong.
+  auntie: outfit({ h: 0x8c8a88, H: 0x5e5c5a, x: 0xf08cb4, X: 0xc9638e, v: 0x6b4a8a, V: 0x4a3366, s: 0xe8b48a, S: 0xc48a62 }),
+  // Delivery rider: green jacket.
+  rider: outfit({ h: 0x221a20, H: 0x140f14, x: 0x2fb35a, X: 0x1f8040, v: 0x2a2f45, V: 0x1b1f30 }),
+} satisfies Record<string, Palette>
+
+export type VisitorProp = 'camera' | 'flag' | 'ladle' | 'box'
+
+/** Held props, drawn over the visitor's hands. Art pixels (PAL). */
+export const VISITOR_PROPS: Record<VisitorProp, Sprite> = {
+  camera: sprite(['.kkk....', 'kkkkkkk.', 'keeEeek.', 'keEwEek.', 'keeEeek.', 'kkkkkkk.']),
+  flag: sprite(['k.......', 'krrrr...', 'krrrrr..', 'kyyyy...', 'k.......', 'k.......', 'k.......', 'k.......']),
+  ladle: sprite(['..k.....', '..e.....', '..e.....', '..e.....', '.keek...', 'keeeek..', '.kEEk...']),
+  box: sprite(['kkkkkkkk', 'kggggggk', 'kgwwwwgk', 'kggggggk', 'kGGGGGGk', 'kkkkkkkk']),
+}
+
 // ---------- emotes ----------
 
 /** Speech-bubble backing for emotes, 11×10 with a tail. Icons sit at (2, 1). Art pixels, not character pixels. */
