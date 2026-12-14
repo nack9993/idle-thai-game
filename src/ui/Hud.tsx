@@ -9,6 +9,7 @@ import { Home } from './Home'
 import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
+import { Tutorial } from './Tutorial'
 import { UnlockModal } from './UnlockModal'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
@@ -41,6 +42,7 @@ function TabButton({ id }: { id: PanelTab }) {
   return (
     <button
       class={`slot-btn${open ? ' pressed' : ''}`}
+      data-tut={`tab-${id}`}
       aria-pressed={open}
       onClick={() => (openTab.value = open ? null : id)}
     >
@@ -60,6 +62,7 @@ function MoveButton() {
   return (
     <button
       class={`slot-btn wide${ready ? ' ready' : ''}`}
+      data-tut="move"
       aria-haspopup="dialog"
       onClick={() => (mapOpen.value = true)}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
@@ -160,7 +163,7 @@ function HudBody() {
         </div>
       </header>
 
-      {s.lifetimeEarned.lt(20) && !tab && <div class="hint">{t('tapHint')}</div>}
+      <Tutorial />
 
       {shown && (
         <section

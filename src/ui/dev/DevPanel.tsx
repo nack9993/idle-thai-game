@@ -5,6 +5,7 @@ import { dayNumber, hourOfDay } from '../../core/daytime'
 import { D } from '../../core/decimal'
 import { act, controller, version } from '../store'
 import { extraTime, withHour } from './devTime'
+import { restartTutorial } from '../Tutorial'
 import './dev.css'
 
 /** How many times faster than real time the world clock runs. */
@@ -99,6 +100,11 @@ function DevPanel() {
             {l.nameTh}
           </button>
         ))}
+      </div>
+
+      <div class="dev-row">
+        <span class="dev-label">Tutorial</span>
+        <button onClick={restartTutorial}>เริ่มใหม่</button>
       </div>
 
       <div class="dev-row">

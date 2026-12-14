@@ -153,6 +153,21 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .hint::after { content: ''; position: absolute; left: 50%; top: -9px; translate: -50% 0; border: 6px solid transparent; border-bottom-color: var(--ink); border-top: 0; }
 
+/* ---------- Tutorial: a pixel hand over the next thing to tap ---------- */
+.tut { position: fixed; left: 0; top: 0; width: 0; height: 0; z-index: 20; pointer-events: none; visibility: hidden; }
+/* The fingertip (art column 3-4 of HAND) sits on the anchor point. */
+.tut-hand { position: absolute; left: -11px; bottom: 0; animation: tut-bob 0.7s steps(2) infinite; filter: drop-shadow(0 3px 0 rgb(42 23 18 / .35)); }
+@keyframes tut-bob { 50% { transform: translateY(-6px); } }
+.tut-bubble {
+  position: absolute; bottom: 48px; background: var(--ink); color: var(--paper); font: 700 13px/1.35 var(--thai);
+  padding: 6px 10px; box-shadow: var(--edge); text-align: center; width: max-content; max-width: min(280px, calc(100vw - 24px));
+}
+.tut-skip {
+  pointer-events: auto; margin-left: 8px; padding: 0 2px; font: 700 12px/1 var(--thai); color: var(--peach-hi);
+  text-decoration: underline; text-underline-offset: 3px; opacity: .8;
+}
+.tut-goal { z-index: 20; }
+
 /* ---------- Panels: a wood-framed peach card by default ---------- */
 .panel {
   background: var(--paper);
@@ -516,7 +531,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .slot-btn.ready > .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
   .modal-backdrop, .modal, .modal .big, .map-sheet, .map-card, .map-stamp,
   .lm.ready .lm-art, .map-truck.moving > .px-icon,
-  .home, .home-hang, .home-sign, .home-bulbs, .home-bulbs i, .home-bottom > *, .btn.home-play::after { animation: none; }
+  .home, .home-hang, .home-sign, .home-bulbs, .home-bulbs i, .home-bottom > *, .btn.home-play::after, .tut-hand { animation: none; }
   .btn.home-play::after { display: none; }
   .home.leaving { animation: fade-out 120ms linear both; }
   .home.leaving .home-hang, .home.leaving .home-bottom { animation: none; }

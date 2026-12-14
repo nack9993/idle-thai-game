@@ -26,7 +26,7 @@ export function StationsPanel() {
                 {locked ? '—' : `Lv ${st.level} · ${formatCash(profitPerDish(def, st.level).mul(globalMultiplier(s)))} ${t('perDish')}`}
               </small>
             </div>
-            <button class="btn buy" disabled={!canAfford(s, cost)} onClick={() => actCue('buy', (x) => buyStationLevel(x, def.id))}>
+            <button class="btn buy" data-tut={`buy-${def.id}`} disabled={!canAfford(s, cost)} onClick={() => actCue('buy', (x) => buyStationLevel(x, def.id))}>
               <span class="btn-verb">{locked ? t('unlock') : t('levelUp')}</span>
               <span class="btn-price">{formatCash(cost)}</span>
             </button>

@@ -990,6 +990,13 @@ export class ShopScene {
     }
   }
 
+  /** A cart slot's tray in CSS pixels, for UI that points at it. */
+  stationScreenRect(id: StationId): DOMRect {
+    const i = STATIONS.findIndex((d) => d.id === id)
+    const { px, cartX, cartY } = this.f
+    return new DOMRect((cartX + slotX(i)) * px, (cartY + SLOT.trayY) * px, SLOT.w * px, 14 * px)
+  }
+
   /** World point at the top-left of a station's dish sprite. */
   private trayTop(id: StationId): Point {
     const i = STATIONS.findIndex((d) => d.id === id)

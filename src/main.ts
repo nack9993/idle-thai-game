@@ -14,7 +14,9 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, setController, unlockPrompt } from './ui/store'
+import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, setController, setStationRect, tutorialStep, unlockPrompt } from './ui/store'
+import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
+import { parseProgress } from './app/tutorial'
 
 async function boot() {
   const controller = new GameController(localStorageStore, Date.now)
@@ -27,6 +29,8 @@ async function boot() {
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
+  tutorialStep.value = parseProgress(await localStorageStore.get(TUTORIAL_KEY), isNew)
+  moveHintSeen.value = (await localStorageStore.get(MOVE_HINT_KEY)) === '1'
   // Home is up at launch, so this is held until the player taps play.
   creditOffline(offline.earned)
 
@@ -49,6 +53,7 @@ async function boot() {
   document.getElementById('game')!.appendChild(app.canvas)
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
+  setStationRect((id) => scene.stationScreenRect(id))
   scene.onStationTap = (id) => {
     if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {

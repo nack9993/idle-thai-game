@@ -8,7 +8,7 @@ import { t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
 import { actCue, controller, version } from '../store'
 
-function HireRow(props: { icon: Sprite; title: string; desc: string; cost: number; hired: boolean; onHire: (s: GameState) => boolean }) {
+function HireRow(props: { tut?: string; icon: Sprite; title: string; desc: string; cost: number; hired: boolean; onHire: (s: GameState) => boolean }) {
   const s = controller().state
   return (
     <li class="row">
@@ -17,7 +17,7 @@ function HireRow(props: { icon: Sprite; title: string; desc: string; cost: numbe
         <b>{props.title}</b>
         <small>{props.desc}</small>
       </div>
-      <button class="btn buy" disabled={props.hired || !canAfford(s, D(props.cost))} onClick={() => actCue('buy', props.onHire)}>
+      <button class="btn buy" data-tut={props.tut} disabled={props.hired || !canAfford(s, D(props.cost))} onClick={() => actCue('buy', props.onHire)}>
         {props.hired ? (
           <span class="btn-verb">{t('hired')}</span>
         ) : (
@@ -41,6 +41,7 @@ export function StaffPanel() {
       {STATIONS.filter((d) => s.stations[d.id].level > 0).map((def) => (
         <HireRow
           key={def.id}
+          tut={`hire-chef-${def.id}`}
           icon={ICON.chef}
           title={`${t('chefFor')} ${dishFor(s.locationIndex, def.id).nameTh}`}
           desc={t('chefDesc')}

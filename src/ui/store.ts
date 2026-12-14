@@ -21,6 +21,16 @@ export const unlockPrompt = signal<StationId | null>(null)
 export const homeOpen = signal(true)
 /** True while the current game has never been saved: Home hides the save card and reset. */
 export const isNewGame = signal(false)
+/** Tutorial progress: index into STEPS, or TUTORIAL_DONE. Loaded in main before the HUD mounts. */
+export const tutorialStep = signal(0)
+/** The one-off "you can move" hint has been seen (the map was opened). */
+export const moveHintSeen = signal(false)
+/** Screen rect (CSS px) of a cart slot, for the tutorial hand; set by main from the scene. */
+export let stationRect: (id: StationId) => DOMRect | null = () => null
+export function setStationRect(fn: (id: StationId) => DOMRect | null): void {
+  stationRect = fn
+}
+
 /** Offline earnings held back until the player leaves Home. */
 export const pendingOffline = signal<Decimal | null>(null)
 

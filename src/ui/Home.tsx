@@ -9,6 +9,7 @@ import { formatCash } from './format'
 import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
+import { restartTutorial } from './Tutorial'
 import { bump, controller, homeOpen, isNewGame, pendingOffline, startPlaying, version } from './store'
 
 /** Must cover the longest `.home.leaving` animation in hud.css. */
@@ -116,6 +117,7 @@ function ResetConfirm({ open, onClose }: { open: boolean; onClose: () => void })
     setBusy(true)
     await controller().reset()
     isNewGame.value = true
+    restartTutorial()
     pendingOffline.value = null
     setBusy(false)
     bump()

@@ -552,6 +552,22 @@ export const ICON = {
   ]),
 } as const
 
+/** Tutorial hand, pointing down at what to tap. */
+export const HAND = sprite([
+  '.kkkkkkk.',
+  '.kUuuuuk.',
+  '.kkkkkkk.',
+  'ksSsSsSsk',
+  'kssssssSk',
+  'kssssssSk',
+  '.ksssssk.',
+  '..kssk...',
+  '..kssk...',
+  '..kssk...',
+  '..kssk...',
+  '...kk....',
+])
+
 export const COIN = sprite([
   '..kkkkk..',
   '.kywwyyk.',

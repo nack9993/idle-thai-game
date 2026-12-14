@@ -49,6 +49,7 @@ export function UnlockModal() {
             <button class="btn" onClick={close}>{t('cancel')}</button>
             <button
               class="btn buy"
+              data-tut="unlock-buy"
               disabled={!affordable}
               onClick={() => {
                 if (actCue('unlock', (x) => buyStationLevel(x, view.def.id))) {
