@@ -29,11 +29,13 @@ function play(cue: Cue): Promise<void> {
       return Haptics.selectionChanged()
     case 'cookStart':
     case 'serve':
+    case 'visitor':
       return Haptics.impact({ style: ImpactStyle.Light })
     case 'buy':
       return Haptics.impact({ style: ImpactStyle.Medium })
     case 'unlock':
     case 'prestige':
+    case 'boost':
       return Haptics.notification({ type: NotificationType.Success })
   }
 }

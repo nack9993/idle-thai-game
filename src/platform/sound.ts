@@ -62,6 +62,18 @@ export const SCORE: Record<Cue, readonly Note[]> = {
     { at: 0.3, dur: 0.3, freq: C6, wave: 'square', gain: 0.22 },
     { at: 0.3, dur: 0.3, freq: E6, wave: 'triangle', gain: 0.3 },
   ],
+  // A shop-door "ding-dong": someone special is here.
+  visitor: [
+    { at: 0, dur: 0.14, freq: E6, wave: 'triangle', gain: 0.4 },
+    { at: 0.16, dur: 0.24, freq: C6, wave: 'triangle', gain: 0.4 },
+  ],
+  // Quick rising run ending high: a power-up, brighter than the unlock jingle.
+  boost: [
+    { at: 0, dur: 0.05, freq: G5, wave: 'square', gain: 0.2 },
+    { at: 0.05, dur: 0.05, freq: C6, wave: 'square', gain: 0.2 },
+    { at: 0.1, dur: 0.05, freq: E6, wave: 'square', gain: 0.2 },
+    { at: 0.15, dur: 0.25, freq: G6, to: 2093, wave: 'square', gain: 0.2 },
+  ],
 }
 
 /** Overall loudness; effects sit under whatever the player is listening to. */

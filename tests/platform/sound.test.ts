@@ -18,6 +18,14 @@ describe('SCORE', () => {
   })
 })
 
+describe('SCORE for visitors', () => {
+  it('has a visitor bell and a boost fanfare unlike the unlock one', () => {
+    expect(SCORE.visitor.length).toBeGreaterThan(0)
+    expect(SCORE.boost.length).toBeGreaterThan(0)
+    expect(SCORE.boost).not.toEqual(SCORE.unlock)
+  })
+})
+
 describe('parseSound', () => {
   it('is on unless turned off', () => {
     expect(parseSound(null)).toBe(true)

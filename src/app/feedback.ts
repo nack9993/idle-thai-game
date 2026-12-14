@@ -1,7 +1,7 @@
 import type { GameEvent, GameState } from '../core/types'
 
 /** Moments the player should feel (and later hear). Sinks decide how each one is expressed. */
-export type Cue = 'tap' | 'cookStart' | 'dishReady' | 'serve' | 'buy' | 'unlock' | 'prestige'
+export type Cue = 'tap' | 'cookStart' | 'dishReady' | 'serve' | 'buy' | 'unlock' | 'prestige' | 'visitor' | 'boost'
 
 export type CueSink = (cue: Cue) => void
 
@@ -23,12 +23,14 @@ export function cuesFromTap(events: readonly GameEvent[]): Cue[] {
 
 /**
  * Cues for events from the simulation tick. Chefs and the waiter work on their own,
- * so only a dish the player cooked by hand counts: it is now theirs to serve.
+ * so only a dish the player cooked by hand counts: it is now theirs to serve. A visitor
+ * arriving always counts: their offer is only there for a while.
  */
 export function cuesFromTick(events: readonly GameEvent[], s: GameState): Cue[] {
   const cues: Cue[] = []
   for (const e of events) {
     if (e.type === 'dishReady' && !s.stations[e.stationId].hasChef && !s.hasWaiter) cues.push('dishReady')
+    else if (e.type === 'visitorArrived') cues.push('visitor')
   }
   return cues
 }
