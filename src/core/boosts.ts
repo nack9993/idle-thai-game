@@ -106,3 +106,24 @@ export function claimVisitor(s: GameState): GameEvent[] {
   scheduleNextVisitor(s)
   return [{ type: 'boostClaimed', boost, cash }]
 }
+
+/**
+ * Real time passed with the game closed or in the background: boosts and an unengaged
+ * visitor run down by it. The wait for the next visitor only counts during play.
+ */
+export function expireBoosts(s: GameState, elapsedSec: number): void {
+  if (elapsedSec <= 0) return
+  for (const id of TIMED_BOOST_IDS) {
+    const left = s.boosts[id]
+    if (left === undefined) continue
+    if (left - elapsedSec <= 1e-9) delete s.boosts[id]
+    else s.boosts[id] = left - elapsedSec
+  }
+  if (s.visitor && !s.visitor.engaged) {
+    s.visitor.remainingSec -= elapsedSec
+    if (s.visitor.remainingSec <= 1e-9) {
+      s.visitor = null
+      scheduleNextVisitor(s)
+    }
+  }
+}

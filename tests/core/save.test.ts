@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter } from '../../src/core/actions'
-import { STEP_SEC } from '../../src/core/data'
+import { initialEventSeed } from '../../src/core/boosts'
+import { FIRST_VISITOR_SEC, STEP_SEC } from '../../src/core/data'
 import { isArchetypeId } from '../../src/core/customers'
 import { D } from '../../src/core/decimal'
 import { checksum, deserialize, serialize } from '../../src/core/save'
@@ -112,5 +113,44 @@ describe('save', () => {
     delete obj.data.stations
     obj.sum = checksum(JSON.stringify(obj.data))
     expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
+  it('loads a save from before visitors with defaults', () => {
+    const obj = JSON.parse(serialize(createInitialState(0, 9)))
+    for (const k of ['visitor', 'visitorTimerSec', 'boosts', 'eventSeed']) delete obj.data[k]
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect(s.visitor).toBeNull()
+    expect(s.boosts).toEqual({})
+    expect(s.visitorTimerSec).toBe(FIRST_VISITOR_SEC)
+    expect(s.eventSeed).toBe(initialEventSeed(9))
+  })
+
+  it('round-trips boosts and a visitor, loading the visitor unengaged', () => {
+    const s = createInitialState(0)
+    s.boosts = { income: 42.5 }
+    s.visitor = { boost: 'speed', remainingSec: 7, engaged: true }
+    const back = deserialize(serialize(s))!
+    expect(back.boosts).toEqual({ income: 42.5 })
+    expect(back.visitor).toEqual({ boost: 'speed', remainingSec: 7, engaged: false })
+  })
+
+  const tampered = (edit: (d: Record<string, unknown>) => void) => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    edit(obj.data)
+    obj.sum = checksum(JSON.stringify(obj.data))
+    return deserialize(JSON.stringify(obj))
+  }
+
+  it('rejects an unknown visitor boost', () => {
+    expect(tampered((d) => (d.visitor = { boost: 'gold', remainingSec: 5, engaged: false }))).toBeNull()
+  })
+
+  it('rejects bad boost timers', () => {
+    expect(tampered((d) => (d.boosts = { income: -1 }))).toBeNull()
+    expect(tampered((d) => (d.boosts = { cash: 5 }))).toBeNull()
+    expect(tampered((d) => (d.visitorTimerSec = -3))).toBeNull()
+    expect(tampered((d) => (d.eventSeed = 1.5))).toBeNull()
   })
 })

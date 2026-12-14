@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { prestige } from '../../src/core/actions'
-import { LOCATIONS } from '../../src/core/data'
+import { FIRST_VISITOR_SEC, LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { canPrestige, prestigeStarsFor } from '../../src/core/offline'
 import { createInitialState } from '../../src/core/state'
@@ -58,5 +58,18 @@ describe('prestige', () => {
     s.locationIndex = LOCATIONS.length - 1
     s.cash = D('1e300')
     expect(canPrestige(s)).toBe(false)
+  })
+
+  it('move clears boosts and the visitor, keeps eventSeed', () => {
+    const s = createInitialState(0, 3)
+    s.cash = D(req)
+    s.boosts = { income: 50, speed: 10 }
+    s.visitor = { boost: 'rush', remainingSec: 5, engaged: false }
+    s.eventSeed = 12345
+    expect(prestige(s, 0)).toBe(true)
+    expect(s.boosts).toEqual({})
+    expect(s.visitor).toBeNull()
+    expect(s.visitorTimerSec).toBe(FIRST_VISITOR_SEC)
+    expect(s.eventSeed).toBe(12345)
   })
 })

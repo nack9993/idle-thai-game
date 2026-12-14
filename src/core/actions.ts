@@ -76,6 +76,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     nextCustomerId: s.nextCustomerId,
     worldTimeSec: s.worldTimeSec,
     shopName: s.shopName,
+    eventSeed: s.eventSeed,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
   return true

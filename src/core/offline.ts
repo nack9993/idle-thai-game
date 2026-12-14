@@ -1,3 +1,4 @@
+import { expireBoosts } from './boosts'
 import { BASE_OFFLINE_CAP_SEC, LOCATIONS } from './data'
 import { D, Decimal } from './decimal'
 import { steadyIncomePerSec } from './economy'
@@ -17,7 +18,9 @@ export function applyOffline(s: GameState, nowMs: number): { seconds: number; ea
   // The clock keeps running for the whole gap; only income is capped.
   if (elapsed > 0) s.worldTimeSec += elapsed
   const seconds = elapsed > 0 ? Math.min(elapsed, offlineCapSec(s)) : 0
-  const earned = offlineIncomePerSec(s).mul(seconds)
+  // Boosts are for active play; offline earns at the plain rate.
+  const earned = offlineIncomePerSec({ ...s, boosts: {} }).mul(seconds)
+  expireBoosts(s, Math.max(0, elapsed))
   s.cash = s.cash.add(earned)
   s.lifetimeEarned = s.lifetimeEarned.add(earned)
   s.runEarned = s.runEarned.add(earned)

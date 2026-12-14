@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { VISITOR_MIN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { applyOffline, offlineIncomePerSec } from '../../src/core/offline'
 import { createInitialState } from '../../src/core/state'
@@ -59,5 +60,36 @@ describe('offline earnings', () => {
     expect(r.earned.toNumber()).toBe(0)
     expect(s.cash.toNumber()).toBe(10)
     expect(s.lastSavedAt).toBe(now)
+  })
+
+  it('offline income ignores an income boost', () => {
+    const a = managedState(0)
+    const b = managedState(0)
+    b.boosts.income = 100
+    expect(applyOffline(b, 50_000).earned.eq(applyOffline(a, 50_000).earned)).toBe(true)
+  })
+
+  it('a short gap keeps the rest of a boost', () => {
+    const s = managedState(0)
+    s.boosts.income = 120
+    applyOffline(s, 30_000)
+    expect(s.boosts.income).toBeCloseTo(90)
+  })
+
+  it('a long gap ends boosts and an unengaged visitor', () => {
+    const s = managedState(0)
+    s.boosts.rush = 120
+    s.visitor = { boost: 'cash', remainingSec: 20, engaged: false }
+    applyOffline(s, 600_000)
+    expect(s.boosts).toEqual({})
+    expect(s.visitor).toBeNull()
+    expect(s.visitorTimerSec).toBeGreaterThanOrEqual(VISITOR_MIN_SEC)
+  })
+
+  it('an engaged visitor waits through a gap (the player is watching their ad)', () => {
+    const s = managedState(0)
+    s.visitor = { boost: 'cash', remainingSec: 20, engaged: true }
+    applyOffline(s, 60_000)
+    expect(s.visitor).not.toBeNull()
   })
 })
