@@ -30,7 +30,8 @@ export const th = {
   offlineTitle: 'ระหว่างที่คุณไม่อยู่',
   offlineBody: 'ร้านทำเงินได้',
   collect: 'เก็บเงิน',
-  tapHint: 'แตะซุ้มเพื่อทำอาหาร แตะอีกครั้งเพื่อเสิร์ฟ',
+  tapHint: 'แตะเมนูบนรถเข็นเพื่อทำอาหาร แตะอีกครั้งเพื่อเสิร์ฟ',
+  close: 'ปิด',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -67,7 +68,8 @@ export const en: Record<I18nKey, string> = {
   offlineTitle: 'While you were away',
   offlineBody: 'Your shop earned',
   collect: 'Collect',
-  tapHint: 'Tap a stall to cook, tap again to serve',
+  tapHint: 'Tap a dish on the cart to cook, tap again to serve',
+  close: 'Close',
 }
 
 let current: 'th' | 'en' = 'th'

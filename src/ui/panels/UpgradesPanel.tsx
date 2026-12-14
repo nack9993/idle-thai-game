@@ -1,15 +1,17 @@
+import { ICON, type Sprite } from '../../art/pixels'
 import { buyUpgrade, canAfford } from '../../core/actions'
 import { UPGRADES } from '../../core/data'
 import { upgradeCost } from '../../core/economy'
 import type { UpgradeId } from '../../core/types'
 import { formatCash } from '../format'
 import { type I18nKey, t } from '../i18n'
+import { PixelIcon } from '../PixelIcon'
 import { act, controller, version } from '../store'
 
-const META: Record<UpgradeId, { emoji: string; title: I18nKey; desc: I18nKey }> = {
-  seats: { emoji: '🪑', title: 'seats', desc: 'seatsDesc' },
-  promo: { emoji: '📣', title: 'promo', desc: 'promoDesc' },
-  tips: { emoji: '💁', title: 'tips', desc: 'tipsDesc' },
+const META: Record<UpgradeId, { icon: Sprite; title: I18nKey; desc: I18nKey }> = {
+  seats: { icon: ICON.stool, title: 'seats', desc: 'seatsDesc' },
+  promo: { icon: ICON.megaphone, title: 'promo', desc: 'promoDesc' },
+  tips: { icon: ICON.heart, title: 'tips', desc: 'tipsDesc' },
 }
 
 export function UpgradesPanel() {
@@ -23,13 +25,13 @@ export function UpgradesPanel() {
         const cost = upgradeCost(id, lvl)
         return (
           <li class="row" key={id}>
-            <span class="emoji">{META[id].emoji}</span>
+            <span class="slot"><PixelIcon sprite={META[id].icon} scale={3} /></span>
             <div class="info">
               <b>{t(META[id].title)} · {lvl}/{UPGRADES[id].maxLevel}</b>
               <small>{t(META[id].desc)}</small>
             </div>
-            <button disabled={maxed || !canAfford(s, cost)} onClick={() => act((x) => buyUpgrade(x, id))}>
-              {maxed ? t('maxed') : formatCash(cost)}
+            <button class="btn buy" disabled={maxed || !canAfford(s, cost)} onClick={() => act((x) => buyUpgrade(x, id))}>
+              {maxed ? <span class="btn-verb">{t('maxed')}</span> : <span class="btn-price">{formatCash(cost)}</span>}
             </button>
           </li>
         )

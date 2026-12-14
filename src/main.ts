@@ -7,6 +7,9 @@ import { localStorageStore } from './platform/storage'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
+import '@fontsource/chakra-petch/600.css'
+import '@fontsource/chakra-petch/700.css'
+import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import { bump, offlineReward, setController } from './ui/store'
 
@@ -16,11 +19,25 @@ async function boot() {
   const { offline } = await controller.load()
   if (offline.earned.gt(0)) offlineReward.value = offline.earned
 
+  // Canvas text needs the fonts in memory before the first label is drawn.
+  await Promise.all([
+    document.fonts.load('700 16px "Chakra Petch"', 'อร่อย'),
+    document.fonts.load('600 16px "Chakra Petch"', 'อร่อย'),
+    document.fonts.load('16px "Jersey 10"'),
+  ])
+
   const app = new Application()
-  await app.init({ resizeTo: window, background: 0xf7e3c0, antialias: true, resolution: devicePixelRatio, autoDensity: true })
+  await app.init({
+    resizeTo: window,
+    background: 0x9d968f,
+    antialias: false,
+    roundPixels: true,
+    resolution: devicePixelRatio,
+    autoDensity: true,
+  })
   document.getElementById('game')!.appendChild(app.canvas)
 
-  const scene = new ShopScene(app, formatCash)
+  const scene = new ShopScene(app, formatCash, devicePixelRatio)
   scene.onStationTap = (id) => {
     scene.play(controller.dispatch((s) => tapStation(s, id)))
     bump()
