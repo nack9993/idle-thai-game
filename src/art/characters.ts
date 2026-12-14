@@ -283,9 +283,9 @@ function hairShine(g: Grid, cx: number): void {
 }
 
 /** Skin directly under hair or a cap is in its shadow. */
-function hairShadow(g: Grid): void {
+function hairShadow(g: Grid, hair = 'hHjqQ'): void {
   for (let y = 1; y < g.length; y++)
-    for (let x = 0; x < g[0].length; x++) if (g[y][x] === 's' && 'hHjqQ'.includes(g[y - 1][x])) g[y][x] = 'S'
+    for (let x = 0; x < g[0].length; x++) if (g[y][x] === 's' && hair.includes(g[y - 1][x])) g[y][x] = 'S'
 }
 
 function headFront(h: HairStyle): Grid {
@@ -954,45 +954,128 @@ export const VENDOR_ANIMS: readonly VendorAnim[] = ['idle', 'walk', 'cook', 'ser
 export const VENDOR_FPS: Record<VendorAnim, number> = { idle: 3, walk: 8, cook: 6, serve: 8, cheer: 8, wave: 6 }
 export const VENDOR_FRAMES = 4
 
-const VENDOR_SHIRT = (x: number, y: number): boolean => {
-  if (y < 16) return false
-  const half = y === 16 ? 4 : 5
-  return Math.abs(x + 0.5 - 12) <= half
-}
+/** Point-in-triangle mask, tested at pixel centres. */
+const tri =
+  (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): Mask =>
+  (x, y) => {
+    const px = x + 0.5
+    const py = y + 0.5
+    const d1 = (px - bx) * (ay - by) - (ax - bx) * (py - by)
+    const d2 = (px - cx) * (by - cy) - (bx - cx) * (py - cy)
+    const d3 = (px - ax) * (cy - ay) - (cx - ax) * (py - ay)
+    return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0))
+  }
 
+/** The vendor's narrow, boyish shoulders. */
+const VENDOR_SHIRT = (x: number, y: number): boolean => y >= 16 && Math.abs(x + 0.5 - 12) <= (y === 16 ? 4 : 5)
+/** The auntie is broader and rounder through the shoulders. */
+const AUNTIE_BLOUSE = (x: number, y: number): boolean => y >= 16 && Math.abs(x + 0.5 - 12) <= (y === 16 ? 5 : 6)
+
+/** Cream shirt with a small V at the neck, red apron with a pocket. */
 function vendorTorso(g: Grid): void {
   part(g, (p) => {
-    fill(p, VENDOR_SHIRT, 'w', 'p')
+    fill(p, VENDOR_SHIRT, 'p', 'P', 'w')
     for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [11, 17], [12, 17]]) p[y][x] = y === 16 ? 'S' : 's'
-    // Apron: neck straps, bib with a pocket.
-    for (let y = 16; y <= 18; y++) p[y][8 + (y - 16 > 1 ? 1 : 0)] = p[y][15 - (y - 16 > 1 ? 1 : 0)] = 'r'
+    // Collar points.
+    p[17][10] = p[17][13] = 'w'
+    // Apron: neck straps, bib, pocket stitched in a darker red.
+    for (let y = 16; y <= 18; y++) p[y][8 + (y > 17 ? 1 : 0)] = p[y][15 - (y > 17 ? 1 : 0)] = 'r'
     fill(p, both(box(8, 19, 15, 30), (x, y) => y >= 20 || (x >= 9 && x <= 14)), 'r', 'R')
     for (let x = 10; x <= 13; x++) p[22][x] = 'R'
     p[23][10] = p[23][13] = 'R'
+    p[19][9] = p[19][14] = 'w'
   })
 }
 
-/** The auntie hired with the waiter: floral blouse (x/X, swapped to pink), green apron. */
+/**
+ * The auntie hired with the waiter: a pink floral blouse (shirt keys, swapped to pink by
+ * AUNTIE_SWAP), round neckline, a green apron with a white frill along the bib.
+ */
 function auntieTorso(g: Grid): void {
   part(g, (p) => {
-    fill(p, VENDOR_SHIRT, 'x', 'X')
-    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [11, 17], [12, 17]]) p[y][x] = y === 16 ? 'S' : 's'
-    // Little white flowers on the blouse, where the apron leaves it showing.
-    for (const [x, y] of [[9, 17], [14, 17], [7, 21], [16, 23], [7, 25]]) if ('xX'.includes(p[y]?.[x] ?? '.')) p[y][x] = 'w'
-    for (let y = 16; y <= 18; y++) p[y][8 + (y - 16 > 1 ? 1 : 0)] = p[y][15 - (y - 16 > 1 ? 1 : 0)] = 'g'
-    fill(p, both(box(8, 19, 15, 30), (x, y) => y >= 20 || (x >= 9 && x <= 14)), 'g', 'G')
+    fill(p, AUNTIE_BLOUSE, 'x', 'X', 'z')
+    for (const [x, y] of [[10, 16], [11, 16], [12, 16], [13, 16], [10, 17], [11, 17], [12, 17], [13, 17]]) p[y][x] = y === 16 ? 'S' : 's'
+    // Flowers: white petals round a yellow heart, where the apron leaves the blouse showing.
+    for (const [x, y] of [[8, 17], [15, 18], [7, 21], [16, 22]]) {
+      if (!'xXz'.includes(p[y]?.[x] ?? '.')) continue
+      p[y][x] = 'y'
+      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) if ('xXz'.includes(p[y + dy]?.[x + dx] ?? '.')) p[y + dy][x + dx] = 'w'
+    }
+    for (let y = 17; y <= 18; y++) p[y][9] = p[y][14] = 'g'
+    fill(p, both(box(7, 19, 16, 30), (x, y) => y >= 20 || (x >= 9 && x <= 14)), 'g', 'G')
+    for (let x = 9; x <= 14; x++) p[19][x] = x % 2 ? 'w' : 'p'
     for (let x = 10; x <= 13; x++) p[22][x] = 'G'
   })
 }
 
-/** Pink blouse for the auntie; her torso is drawn in the shirt keys. */
-export const AUNTIE_SWAP: Palette = { x: 0xf08cb4, X: 0xc9638e }
+/** Pink blouse for the auntie; her torso and sleeves are drawn in the shirt keys. */
+export const AUNTIE_SWAP: Palette = { x: 0xf08cb4, X: 0xc9638e, z: 0xf8b4cf }
 
-/** Headband knot on the right of the head, two flaps. */
+/** Headband tails on the right of the head, flapping between two shapes. */
 const HEADBAND_KNOT = [
-  ['kk...', 'kwwk.', '.kwpk', '..kk.'],
-  ['.kk..', 'kwwkk', 'kwwpk', '.kkk.'],
+  ['.kk...', 'kwwkk.', 'kwpwwk', '.kkpwk', '...kk.'],
+  ['.kk.k.', 'kwwkwk', 'kwpwpk', '.kkkk.', '......'],
 ]
+
+/**
+ * The vendor: a messy mop of dark brown hair sticking up past a white headband, a tuft
+ * flicking out on the left, a little teal clip holding the fringe off one eye.
+ */
+const VENDOR_HEAD = (() => {
+  const g = blank(CHAR_W, HEAD_H)
+  const crown = both(ellipse(12, 9, 8.3, 7.4), above(12))
+  const spikes = any(tri(6, 6, 8.5, 0.8, 11, 5), tri(10, 4.5, 13.5, 0.7, 15.5, 4.5), tri(14.5, 5, 17.5, 1.8, 18.5, 6.5))
+  const tufts = any(tri(5.5, 5, 1.2, 8.5, 5.5, 10), tri(5, 9, 2.6, 13, 6.2, 12))
+  const hair = any(crown, spikes, tufts)
+  fill(g, hair, 'a', 'A', 'l')
+  // Messy fringe: locks hang to different depths, clear of the eyes.
+  const fringe = bangs(5, [12, 10, 8, 9, 7, 6, 8, 7, 6, 7, 9, 8, 10, 12])
+  fill(g, both(FACE_FRONT, (x, y) => y >= (fringe[x] ?? COVER)), 's', 'S')
+  // Strands: darker lines between the spikes.
+  for (const [x, y] of [[10, 3], [10, 4], [14, 3], [14, 4], [7, 8], [12, 7], [16, 8]]) if ('al'.includes(g[y][x])) g[y][x] = 'A'
+  // Headband across the hair, on the head only (the tufts stick out past it).
+  for (let x = 4; x <= 19; x++) {
+    if ('aAl'.includes(g[5][x])) g[5][x] = 'w'
+    if ('aAl'.includes(g[6][x])) g[6][x] = 'p'
+  }
+  // Teal clip in the fringe over the left eye.
+  g[7][6] = g[7][7] = 'n'
+  g[8][7] = 'N'
+  hairShadow(g, 'aAl')
+  return neck(outline(g), 10)
+})()
+
+/**
+ * The auntie: hair swept back from a side parting into a round bun on top, a red
+ * flower pinned to it, a streak of grey at the temple, small gold earrings.
+ */
+const AUNTIE_HEAD = (() => {
+  // The bun is its own inked part, so the head's outline separates it from the hair below.
+  const bunG = blank(CHAR_W, HEAD_H)
+  fill(bunG, ellipse(12, 3.4, 4.2, 2.9), 'h', 'H', 'j')
+  for (const [x, y] of [[10, 2], [12, 2], [14, 3]]) bunG[y][x] = 'H'
+  const g = blank(CHAR_W, HEAD_H)
+  fill(g, both(ellipse(12, 9.6, 8.2, 6.9), above(10)), 'h', 'H', 'j')
+  // Combed back from a parting on the left: strands fan out from it.
+  const sweep = bangs(5, [10, 8, 7, 7, 6, 6, 6, 7, 7, 7, 8, 8, 10, 11])
+  fill(g, both(FACE_FRONT, (x, y) => y >= (sweep[x] ?? COVER)), 's', 'S')
+  for (const [x, y] of [[9, 4], [9, 5], [12, 4], [13, 5], [15, 5], [16, 6], [7, 6]]) if ('hj'.includes(g[y][x])) g[y][x] = 'H'
+  // A little grey at the left temple.
+  for (const [x, y] of [[5, 8], [6, 7]]) if ('hHj'.includes(g[y][x])) g[y][x] = 'e'
+  // Ears with gold studs.
+  for (const [x, c] of [[4, 's'], [19, 'S']] as const) {
+    g[11][x] = g[12][x] = c
+    g[13][x] = 'Y'
+  }
+  hairShadow(g)
+  const out = outline(bunG)
+  stamp(out, rows(outline(g)), 0, 0)
+  neck(out, 10)
+  // Hibiscus pinned on the right of the bun.
+  for (const [x, y, c] of [[17, 1, 'r'], [16, 2, 'r'], [18, 2, 'r'], [17, 3, 'R'], [17, 2, 'y']] as const) out[y][x] = c
+  for (const [x, y] of [[17, 0], [16, 1], [18, 1], [15, 2], [19, 2], [16, 3], [18, 3], [17, 4]]) if (out[y][x] === '.') out[y][x] = 'k'
+  return out
+})()
 
 const PLATE = [
   '..kkkkkkkk..',
@@ -1056,31 +1139,63 @@ interface VendorPose {
 
 const HANDS_DOWN: [Hand, Hand] = [[4, 25], [18, 25]]
 
+/**
+ * Poses for the vendor. Hands are in body rows; anything below row 22 sits behind
+ * the counter, so arms that should read come up above it.
+ */
 function vendorPose(anim: VendorAnim, i: number): VendorPose {
   const f = i % VENDOR_FRAMES
   switch (anim) {
     case 'idle':
       return { bob: f === 1 || f === 2 ? 1 : 0, hands: HANDS_DOWN, blink: f === 3 }
     case 'walk':
-      return { bob: f % 2, hands: f < 2 ? [[3, 24], [18, 25]] : [[4, 25], [19, 24]] }
-    case 'cook': {
+      // Arms swing against each other, the body dips on the passing frames.
+      return {
+        bob: f % 2,
+        hands: [[[6, 21], [4, 23], [3, 24], [4, 23]][f] as Hand, [[19, 24], [18, 23], [16, 21], [18, 23]][f] as Hand],
+      }
+    case 'cook':
       // Right hand on the wok handle (see wokFrame), left hand stirring.
       return { bob: 0, hands: [f % 2 ? [8, 21] : [10, 22], [WOK_X + 1, WOK_Y[f] + 1]], mood: 'neutral' }
+    case 'serve': {
+      // Lifts the plate to chest height, clear of the face, and holds it out.
+      const y = [22, 21, 20, 20][f]
+      return { bob: f === 3 ? 1 : 0, hands: [[7, y], [15, y]], plate: true, mood: 'happy' }
     }
-    case 'serve':
-      return { bob: f === 0 ? 0 : 1, hands: [[7, 19 - Math.min(f, 2)], [15, 19 - Math.min(f, 2)]], plate: true }
     case 'cheer':
-      return { bob: f % 2 ? 0 : -1, hands: f % 2 ? [[1, 9], [21, 9]] : [[1, 6], [21, 6]], mood: 'excited' }
+      return {
+        bob: f % 2 ? 0 : -1,
+        hands: ([[[1, 6], [21, 6]], [[2, 10], [20, 10]], [[1, 6], [21, 6]], [[2, 10], [21, 5]]] as [Hand, Hand][])[f],
+        mood: 'excited',
+      }
     case 'wave':
-      return { bob: 0, hands: [[4, 25], f % 2 ? [21, 6] : [21, 9]] }
+      // Hand swings across from the wrist.
+      return { bob: 0, hands: [[4, 25], ([[21, 6], [22, 8], [21, 6], [20, 8]] as Hand[])[f]], mood: 'happy', blink: false }
+  }
+}
+
+/** The auntie's own manner: hands folded at rest, claps when cheering, a small wave by her cheek. */
+function auntiePose(anim: VendorAnim, i: number): VendorPose {
+  const f = i % VENDOR_FRAMES
+  switch (anim) {
+    case 'idle':
+      return { bob: f === 1 || f === 2 ? 1 : 0, hands: [[9, 21], [13, 21]], blink: f === 2 }
+    case 'cheer': {
+      const shut = f % 2 === 1
+      return { bob: shut ? 0 : -1, hands: shut ? [[10, 18], [12, 18]] : [[6, 17], [16, 17]], mood: 'excited' }
+    }
+    case 'wave':
+      return { bob: 0, hands: [[9, 21], ([[19, 10], [20, 9], [19, 10], [18, 9]] as Hand[])[f]], mood: 'happy' }
+    default:
+      return vendorPose(anim, i)
   }
 }
 
 /** Arm from shoulder to hand: sleeve near the shoulder, skin beyond, a round hand. */
-function vendorArm(g: Grid, sx: number, h: Hand, sleeve = 'w', sleeveShade = 'p'): void {
+function vendorArm(g: Grid, sx: number, h: Hand, sleeve: string, sleeveShade: string, sleeveLen = 0.3): void {
   const [hx, hy] = h
   part(g, (p) => {
-    limb(p, sx, 17, hx, hy - 1, (t) => (t < 0.3 ? sleeve : 's'), (t) => (t < 0.3 ? sleeveShade : 'S'))
+    limb(p, sx, 17, hx, hy - 1, (t) => (t < sleeveLen ? sleeve : 's'), (t) => (t < sleeveLen ? sleeveShade : 'S'))
     hand(p, hx, hy)
   })
 }
@@ -1096,33 +1211,13 @@ export interface VendorSpec {
 
 const vendorCache = new Map<string, Sprite>()
 
-const VENDOR_HEAD = (() => {
-  const head = headFront(HAIR_STYLES.bowl)
-  // Headband: a white cloth band across the hair, knot on the right.
-  for (let x = 0; x < VENDOR_W; x++) {
-    for (const [y, c] of [[5, 'w'], [6, 'p']] as const) if ('hHj'.includes(head[y][x])) head[y][x] = c
-  }
-  return head
-})()
-
-/** Hair in a bun at the back of the head, a red flower pinned in it. */
-const AUNTIE_HEAD = (() => {
-  const bun = blank(CHAR_W, HEAD_H)
-  fill(bun, ellipse(18.5, 3, 3.2, 2.8), 'h', 'H')
-  const g = blank(CHAR_W, HEAD_H)
-  stamp(g, rows(outline(bun)), 0, 0)
-  stamp(g, rows(headFront(HAIR_STYLES.bowl)), 0, 0)
-  for (const [x, y, c] of [[20, 1, 'r'], [19, 2, 'r'], [21, 2, 'r'], [20, 3, 'R'], [20, 2, 'y']] as const) g[y][x] = c
-  return g
-})()
-
 /** One frame of the vendor or auntie. Cached; the same spec always returns the same object. */
 export function vendorFrame(spec: VendorSpec): Sprite {
   const auntie = spec.who === 'auntie'
   const key = `${spec.who ?? 'vendor'}:${spec.anim}:${spec.frame % VENDOR_FRAMES}:${spec.mood ?? ''}`
   const hit = vendorCache.get(key)
   if (hit) return hit
-  const p = vendorPose(spec.anim, spec.frame)
+  const p = auntie ? auntiePose(spec.anim, spec.frame) : vendorPose(spec.anim, spec.frame)
   const upper = blank(VENDOR_W, VENDOR_H + 1)
 
   if (auntie) auntieTorso(upper)
@@ -1130,10 +1225,16 @@ export function vendorFrame(spec: VendorSpec): Sprite {
   const head = (auntie ? AUNTIE_HEAD : VENDOR_HEAD).map((r) => [...r])
   if (!auntie) stamp(head, HEADBAND_KNOT[spec.frame % 2], 18, 4)
   faceFront(head, spec.mood ?? p.mood ?? 'happy', p.blink ?? false, null)
+  // She always has a bit of colour in her cheeks.
+  if (auntie) for (const x of [6, 17]) if (head[EYE_Y + 3][x] === 's') head[EYE_Y + 3][x] = 'c'
   stamp(upper, rows(head), 0, 0)
-  const [sleeve, sleeveShade] = auntie ? ['x', 'X'] : ['w', 'p']
-  vendorArm(upper, 4, p.hands[0], sleeve, sleeveShade)
-  vendorArm(upper, 18, p.hands[1], sleeve, sleeveShade)
+  if (auntie) {
+    vendorArm(upper, 4, p.hands[0], 'x', 'X', 0.4)
+    vendorArm(upper, 18, p.hands[1], 'x', 'X', 0.4)
+  } else {
+    vendorArm(upper, 4, p.hands[0], 'p', 'P')
+    vendorArm(upper, 18, p.hands[1], 'p', 'P')
+  }
   if (p.plate) stamp(upper, PLATE, 6, p.hands[0][1] - 3)
 
   // Bob within the fixed frame: shift everything, keeping the size.

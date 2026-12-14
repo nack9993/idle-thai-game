@@ -43,6 +43,9 @@ export const PAL = {
   j: 0x55465c, // hair highlight
   z: 0xf7835e, // shirt highlight
   d: 0xc98a62, // skin deep shade
+  a: 0x4a2e26, // vendor hair, dark brown
+  A: 0x2c1a17, // vendor hair shade
+  l: 0x74493a, // vendor hair highlight
 } as const
 
 export type PalKey = keyof typeof PAL
