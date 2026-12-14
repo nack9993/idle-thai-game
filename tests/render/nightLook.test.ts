@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
-import { easeDarkness, NIGHT_MAX_ALPHA, nightLook } from '../../src/render/nightLook'
+import { easeDarkness, nightLook } from '../../src/render/nightLook'
 
 describe('nightLook', () => {
   it('is clear by day and tinted at night', () => {
     expect(nightLook(0)).toEqual({ overlayAlpha: 0, glowBoost: 1 })
-    expect(nightLook(1)).toEqual({ overlayAlpha: NIGHT_MAX_ALPHA, glowBoost: 3 })
+    expect(nightLook(1)).toEqual({ overlayAlpha: 1, glowBoost: 3 })
   })
 
   it('clamps out-of-range darkness', () => {
-    expect(nightLook(2).overlayAlpha).toBe(NIGHT_MAX_ALPHA)
+    expect(nightLook(2).overlayAlpha).toBe(1)
     expect(nightLook(-1).overlayAlpha).toBe(0)
   })
 })

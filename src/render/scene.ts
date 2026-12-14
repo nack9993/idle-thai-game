@@ -1,6 +1,7 @@
-import { Application, Container, Graphics, GraphicsContext, Text } from 'pixi.js'
+import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture } from 'pixi.js'
 import { darkness, hourOfDay } from '../core/daytime'
-import { easeDarkness, NIGHT_COLOR, nightLook } from './nightLook'
+import { bakeLightmap, stallLights } from './lightmap'
+import { easeDarkness, nightLook } from './nightLook'
 import {
   ANIM_FPS,
   AUNTIE_SWAP,
@@ -242,8 +243,8 @@ export class ShopScene {
   private readonly cart = new Container()
   private readonly cartArt = new Graphics()
   private readonly glow = new Graphics()
-  /** Night tint over the street, under the lantern glow and effects. */
-  private readonly night = new Graphics()
+  /** Baked night lightmap over the street, under the lantern glow and effects. */
+  private readonly night = new PixiSprite()
   /** Holds the glow above the night tint, aligned with the cart. */
   private readonly glowLayer = new Container()
   private darknessGoal = 0
@@ -335,8 +336,8 @@ export class ShopScene {
     this.world.scale.set(px)
     this.cart.position.set(cartX, cartY)
     this.glowLayer.position.set(cartX, cartY)
-    this.night.clear().rect(0, 0, Math.ceil(this.f.artW), Math.ceil(this.f.artH)).fill(NIGHT_COLOR)
     this.drawBackground()
+    this.bakeNight()
     this.sign.position.set((cartX + CART_W / 2) * px, (cartY + 5.5) * px)
     this.sign.style.fontSize = Math.round(6 * px)
     STATIONS.forEach((def, i) => {
@@ -349,6 +350,34 @@ export class ShopScene {
   }
 
   // ---------- static art ----------
+
+  /** Rebuilds the night lightmap for the current layout, one texel per art pixel. */
+  private bakeNight(): void {
+    const w = Math.ceil(this.f.artW)
+    const h = Math.ceil(this.f.artH)
+    const { cartX, cartY } = this.f
+    const walkEnd = cartY + 4
+    const lights = stallLights({
+      cartX,
+      cartY,
+      cartW: CART_W,
+      cartH: CART_H,
+      lanterns: LANTERNS,
+      lanternY: 29,
+      queueY: Math.round((queueSlotArt(0, this.f).y + queueSlotArt(5, this.f).y) / 2),
+      banners: [cartX - 4, cartX + CART_W + 4].filter((x) => x >= 4 && x <= w - 4),
+      bannerY: Math.max(2, walkEnd - 34) + 12,
+    })
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    canvas.getContext('2d')!.putImageData(new ImageData(bakeLightmap(w, h, lights), w, h), 0, 0)
+    const old = this.night.texture
+    const tex = Texture.from(canvas)
+    tex.source.scaleMode = 'nearest'
+    this.night.texture = tex
+    if (old !== Texture.EMPTY) old.destroy(true)
+  }
 
   private drawBackground(): void {
     const g = this.bg.clear()
@@ -977,6 +1006,8 @@ export class ShopScene {
       const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost
       // A stepped pixel disc around the bulb.
       for (const [w, h] of [[9, 3], [7, 5], [5, 7], [3, 9]]) gl.rect(x - (w - 1) / 2, 29 - (h - 1) / 2, w, h).fill({ color: C.glow, alpha: a })
+      // The filament itself sits above the night tint, so it stays full-bright.
+      if (look.overlayAlpha > 0) gl.rect(x, 28, 1, 2).fill({ color: C.bulb, alpha: look.overlayAlpha })
     })
 
     // Steam from stations that are cooking.

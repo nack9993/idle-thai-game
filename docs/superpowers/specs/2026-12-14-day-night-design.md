@@ -15,7 +15,11 @@ pure functions in `src/core/daytime.ts`. Rejected: deriving from a creation time
 determinism, jumps with device clock edits).
 
 - Darkness: 0 for 07–17, 1 for 19–05, smoothstep ramps at dusk/dawn.
-- Render: deep-blue overlay above the street (max alpha 0.55), lantern glow moved above it and boosted
-  up to 3x at night; darkness eases so a jump back from offline fades instead of snapping (`src/render/nightLook.ts`).
+- Render: a baked night lightmap (`src/render/lightmap.ts`), one texel per art pixel, rebuilt on resize and faded
+  in by darkness. Deep violet night (alpha 0.7) with warm tungsten pools around the lanterns, counter, roof sign,
+  the road in front of the cart and the far-side banners. Light is posterized into 4 hard bands with a thin Bayer
+  fringe at band edges (pixel-art cel lighting, not an airbrush gradient); warmth only in the core, so the
+  penumbra stays violet instead of turning muddy. Bulb filaments and the flickering glow sit above the tint.
+  Darkness eases so a jump back from offline fades instead of snapping (`src/render/nightLook.ts`).
 - HUD: sun/moon badge `วันที่ N · hh:mm` (10-minute steps) under the stars.
 - Saves: additive field; legacy saves load with `worldTimeSec = 0`, negative/non-finite rejected. Save version stays 1.
