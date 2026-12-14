@@ -51,6 +51,7 @@ import {
 import { dishFor, STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
+import { SHEET_CUSTOMERS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
 import type { ArchetypeId } from '../core/customers'
 import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } from '../core/types'
 import { visitorLook } from './visitorLook'
@@ -258,6 +259,8 @@ interface CustomerView {
   outfit: number
   hair: Hair
   gear: Gear
+  /** Drawn from an imported sheet instead of customerFrame. */
+  sheet: SheetId | null
   /** The kid a family brings along, standing just in front and to one side. */
   child: ChildView | null
   seed: number
@@ -873,7 +876,10 @@ export class ShopScene {
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
     const body = new Graphics()
-    body.position.set(-12, -31)
+    const sheet = look.sheet ? SHEET_CUSTOMERS[look.sheet] : null
+    // Feet on the root's y either way; a sheet cell is wider than a code-drawn customer.
+    if (sheet) body.position.set(-sheet.cell / 2, -sheet.footRow)
+    else body.position.set(-12, -31)
     body.scale.set(CHAR_SCALE)
     const rim = new Graphics()
     rim.position.copyFrom(body.position)
@@ -932,6 +938,7 @@ export class ShopScene {
       outfit: look.outfit,
       hair: look.hair,
       gear: look.gear,
+      sheet: look.sheet,
       child,
       seed,
       from: { x: 0, y: 0 },
@@ -981,21 +988,37 @@ export class ShopScene {
     v.blinkIn -= dtSec
     if (v.blinkIn <= -BLINK_SEC) v.blinkIn = blinkGap(v.seed, ++v.blinks)
     const blink = v.blinkIn <= 0
-    const spec = { view, anim, frame, mood, hair: v.hair, blink, gear: v.gear }
-    const key = `cust:${v.outfit}:${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
-    if (key !== v.key) {
-      v.key = key
-      v.body.context = spriteContext(key, customerFrame(spec), CUSTOMER_OUTFITS[v.outfit])
+    let sprite: () => Sprite
+    let shape: string
+    if (v.sheet) {
+      // A sheet character only walks; anything else shows its standing frame.
+      const id = v.sheet
+      const sf = sheetFrameIndex(id, view, anim, v.animClock)
+      shape = `sheet:${id}:${view}:${sf}`
+      sprite = () => sheetSprite(id, view, sf)
+      if (shape !== v.key) {
+        v.key = shape
+        v.body.context = spriteContext(shape, sprite(), SHEET_CUSTOMERS[id].palette)
+      }
+      v.body.y = v.rim.y = -SHEET_CUSTOMERS[id].footRow
+    } else {
+      const spec = { view, anim, frame, mood, hair: v.hair, blink, gear: v.gear }
+      sprite = () => customerFrame(spec)
+      const key = `cust:${v.outfit}:${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
+      if (key !== v.key) {
+        v.key = key
+        v.body.context = spriteContext(key, sprite(), CUSTOMER_OUTFITS[v.outfit])
+      }
+      v.body.y = v.rim.y = -31 - jumpRows(anim, frame)
+      shape = `${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}`
     }
-    v.body.y = v.rim.y = -31 - jumpRows(anim, frame)
     // The lit side follows where they stand relative to the cart.
     const dx = this.f.cartX + CART_W / 2 - v.root.x
     const side = Math.abs(dx) < RIM_SIDE_DEADZONE ? 0 : dx < 0 ? -1 : 1
-    const shape = `${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}`
     const rimKey = `rim:${side}:${shape}`
     if (rimKey !== v.rimKey) {
       v.rimKey = rimKey
-      v.rim.context = spriteContext(rimKey, rimOf(customerFrame(spec), side), { [RIM_CHAR]: RIM_COLOR })
+      v.rim.context = spriteContext(rimKey, rimOf(sprite(), side), { [RIM_CHAR]: RIM_COLOR })
     }
     if (v.child) this.poseChild(v.child, view, anim, mood, blink, side, dtSec)
     if (emote !== v.emoteKey) {

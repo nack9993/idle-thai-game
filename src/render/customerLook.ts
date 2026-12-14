@@ -3,6 +3,7 @@
  * Pure functions, no Pixi, so the rules can be tested.
  */
 import { CHILD_HAIRS, CHILD_OUTFITS, type ChildHair, type Emote, type Fidget, type Gear, type Hair, type Mood, type View } from '../art/characters'
+import type { SheetId } from '../art/sheetCustomers'
 import type { ArchetypeId } from '../core/customers'
 import { BASE_PATIENCE_SEC } from '../core/data'
 
@@ -119,6 +120,13 @@ export interface CustomerLook {
   gear: Gear
   /** A kid walks alongside (families only); index into CHILD_OUTFITS, else null. */
   child: { outfit: number; hair: ChildHair } | null
+  /** Drawn from an imported sprite sheet instead of in code; outfit, hair and gear then go unused. */
+  sheet: SheetId | null
+}
+
+/** Sheet characters an archetype can show up as, and how often (1 in `every` visits). */
+export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly SheetId[]; every: number }>> = {
+  student: { ids: ['uniGirl'], every: 3 },
 }
 
 /** How a customer looks for this visit: picked from their archetype by their appearance seed. */
@@ -131,5 +139,13 @@ export function archetypeLook(archetype: ArchetypeId, appearanceSeed: number): C
     hair: pick(set.hairs, 0),
     gear: pick(set.gears, 11),
     child: archetype === 'family' ? { outfit: (h >>> 7) % CHILD_OUTFITS.length, hair: pick(CHILD_HAIRS, 19) } : null,
+    sheet: sheetFor(archetype, appearanceSeed),
   }
+}
+
+function sheetFor(archetype: ArchetypeId, appearanceSeed: number): SheetId | null {
+  const set = ARCHETYPE_SHEETS[archetype]
+  if (!set) return null
+  const h = mixHash(appearanceSeed * 0x9e37 + 0x51)
+  return h % set.every === 0 ? set.ids[(h >>> 8) % set.ids.length] : null
 }
