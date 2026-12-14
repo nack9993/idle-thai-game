@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { D } from '../../src/core/decimal'
-import { formatCash } from '../../src/ui/format'
+import { formatCash, formatCountdown } from '../../src/ui/format'
 
 describe('formatCash', () => {
   it.each([
@@ -18,5 +18,14 @@ describe('formatCash', () => {
   it('switches to scientific notation past the suffixes', () => {
     expect(formatCash(D('1e300'))).toBe('฿1.00e300')
     expect(formatCash(D('1e15'))).toBe('฿1.00e15')
+  })
+})
+
+describe('formatCountdown', () => {
+  it('shows minutes and seconds, rounding up', () => {
+    expect(formatCountdown(120)).toBe('2:00')
+    expect(formatCountdown(5.2)).toBe('0:06')
+    expect(formatCountdown(0)).toBe('0:00')
+    expect(formatCountdown(-1)).toBe('0:00')
   })
 })

@@ -2,6 +2,7 @@ import { signal } from '@preact/signals'
 import { h, render } from 'preact'
 import { DAY_SEC, LOCATIONS, UPGRADE_IDS } from '../../core/data'
 import { dayNumber, hourOfDay } from '../../core/daytime'
+import { BOOST_IDS, spawnVisitor } from '../../core/boosts'
 import { D } from '../../core/decimal'
 import { act, controller, version } from '../store'
 import { extraTime, withHour } from './devTime'
@@ -98,6 +99,23 @@ function DevPanel() {
         {LOCATIONS.map((l, i) => (
           <button key={l.id} aria-pressed={s.locationIndex === i} onClick={() => act((st) => (st.locationIndex = i))}>
             {l.nameTh}
+          </button>
+        ))}
+      </div>
+
+      <div class="dev-row" role="group" aria-label="Visitors">
+        <span class="dev-label">ผู้มาเยือน</span>
+        {BOOST_IDS.map((id) => (
+          <button
+            key={id}
+            onClick={() =>
+              act((st) => {
+                st.visitor = null
+                spawnVisitor(st, id)
+              })
+            }
+          >
+            {id}
           </button>
         ))}
       </div>
