@@ -1,23 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import { STATION_BY_ID } from '../../src/core/data'
-import { D } from '../../src/core/decimal'
 import {
   cookSec, globalMultiplier, levelCost, milestonesReached, profitPerDish, seatCapacity, spawnIntervalSec, upgradeCost,
 } from '../../src/core/economy'
+import { createInitialState } from '../../src/core/state'
 import type { GameState } from '../../src/core/types'
 
 const mooPing = STATION_BY_ID['moo-ping']
 const somTam = STATION_BY_ID['som-tam']
 
 function makeState(over: Partial<GameState> = {}): GameState {
-  const st = { level: 0, hasChef: false, cooking: null, readyFor: null }
-  return {
-    version: 1, rngSeed: 1, nextCustomerId: 1, cash: D(0), lifetimeEarned: D(0), runEarned: D(0),
-    stars: 0, locationIndex: 0,
-    stations: { 'moo-ping': { ...st, level: 1 }, 'som-tam': { ...st }, 'pad-thai': { ...st }, 'kuay-tiew': { ...st }, 'cha-thai': { ...st } },
-    upgrades: { seats: 0, promo: 0, tips: 0 }, hasWaiter: false, hasManager: false, queue: [], spawnTimerSec: 0, lastSavedAt: 0,
-    ...over,
-  }
+  return { ...createInitialState(0), ...over }
 }
 
 describe('economy', () => {

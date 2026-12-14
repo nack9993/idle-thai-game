@@ -1,0 +1,50 @@
+import { MANAGER_COST, STATION_BY_ID, UPGRADES, WAITER_COST } from './data'
+import { D, type Decimal } from './decimal'
+import { levelCost, upgradeCost } from './economy'
+import type { GameState, StationId, UpgradeId } from './types'
+
+export function canAfford(s: GameState, cost: Decimal): boolean {
+  return s.cash.gte(cost)
+}
+
+/** Pays `cost` if affordable. Returns whether it paid. */
+function pay(s: GameState, cost: Decimal): boolean {
+  if (!canAfford(s, cost)) return false
+  s.cash = s.cash.sub(cost)
+  return true
+}
+
+export function buyStationLevel(s: GameState, id: StationId): boolean {
+  const st = s.stations[id]
+  if (!pay(s, levelCost(STATION_BY_ID[id], st.level))) return false
+  st.level += 1
+  return true
+}
+
+export function hireChef(s: GameState, id: StationId): boolean {
+  const st = s.stations[id]
+  if (st.level === 0 || st.hasChef) return false
+  if (!pay(s, D(STATION_BY_ID[id].chefCost))) return false
+  st.hasChef = true
+  return true
+}
+
+export function hireWaiter(s: GameState): boolean {
+  if (s.hasWaiter || !pay(s, D(WAITER_COST))) return false
+  s.hasWaiter = true
+  return true
+}
+
+export function hireManager(s: GameState): boolean {
+  if (s.hasManager || !pay(s, D(MANAGER_COST))) return false
+  s.hasManager = true
+  return true
+}
+
+export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
+  const lvl = s.upgrades[id]
+  if (lvl >= UPGRADES[id].maxLevel) return false
+  if (!pay(s, upgradeCost(id, lvl))) return false
+  s.upgrades[id] = lvl + 1
+  return true
+}

@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest'
+import { buyStationLevel, buyUpgrade, hireChef, hireManager, hireWaiter } from '../../src/core/actions'
+import { D } from '../../src/core/decimal'
+import { createInitialState } from '../../src/core/state'
+
+describe('createInitialState', () => {
+  it('starts with only moo-ping at level 1 and no cash', () => {
+    const s = createInitialState(1000)
+    expect(s.cash.toNumber()).toBe(0)
+    expect(s.stations['moo-ping'].level).toBe(1)
+    expect(s.stations['som-tam'].level).toBe(0)
+    expect(s.lastSavedAt).toBe(1000)
+    expect(s.queue).toEqual([])
+  })
+})
+
+describe('purchases', () => {
+  it('refuses a level-up without enough cash and changes nothing', () => {
+    const s = createInitialState(0)
+    s.cash = D(4)
+    expect(buyStationLevel(s, 'moo-ping')).toBe(false)
+    expect(s.cash.toNumber()).toBe(4)
+    expect(s.stations['moo-ping'].level).toBe(1)
+  })
+
+  it('buys a level once and refuses the immediate repeat', () => {
+    const s = createInitialState(0)
+    s.cash = D(5)
+    expect(buyStationLevel(s, 'moo-ping')).toBe(true)
+    expect(s.stations['moo-ping'].level).toBe(2)
+    expect(s.cash.toNumber()).toBe(0)
+    expect(buyStationLevel(s, 'moo-ping')).toBe(false)
+    expect(s.cash.gte(0)).toBe(true)
+  })
+
+  it('unlocks som-tam at exactly its unlock cost', () => {
+    const s = createInitialState(0)
+    s.cash = D(99)
+    expect(buyStationLevel(s, 'som-tam')).toBe(false)
+    s.cash = D(100)
+    expect(buyStationLevel(s, 'som-tam')).toBe(true)
+    expect(s.stations['som-tam'].level).toBe(1)
+  })
+
+  it('refuses a chef for a locked station', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e9)
+    expect(hireChef(s, 'pad-thai')).toBe(false)
+    expect(s.cash.toNumber()).toBe(1e9)
+  })
+
+  it('hires a chef once', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e9)
+    expect(hireChef(s, 'moo-ping')).toBe(true)
+    expect(hireChef(s, 'moo-ping')).toBe(false)
+  })
+
+  it('hires the waiter and manager only once', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e9)
+    expect(hireWaiter(s)).toBe(true)
+    expect(hireWaiter(s)).toBe(false)
+    expect(hireManager(s)).toBe(true)
+    expect(hireManager(s)).toBe(false)
+  })
+
+  it('stops upgrades at max level', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e12)
+    s.upgrades.seats = 7
+    expect(buyUpgrade(s, 'seats')).toBe(false)
+    s.upgrades.seats = 6
+    expect(buyUpgrade(s, 'seats')).toBe(true)
+    expect(s.upgrades.seats).toBe(7)
+  })
+})
