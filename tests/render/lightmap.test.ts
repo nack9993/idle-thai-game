@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BANDS, bakeLightmap, bandAt, LIT_ALPHA, lightAt, NIGHT_ALPHA, NIGHT_RGB, stallLights, TUNGSTEN_RGB } from '../../src/render/lightmap'
+import { BANDS, bakeLightmap, characterTint, bandAt, LIT_ALPHA, lightAt, NIGHT_ALPHA, NIGHT_RGB, stallLights, TUNGSTEN_RGB } from '../../src/render/lightmap'
 
 const one = [{ x: 10, y: 10, rx: 8, ry: 8, strength: 1 }]
 
@@ -55,5 +55,19 @@ describe('bandAt away from an edge', () => {
     const seen = new Set<number>()
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) seen.add(bandAt(x, y, 0.55))
     expect([...seen]).toEqual([0.5])
+  })
+})
+
+describe('characterTint', () => {
+  it('leaves sprites untouched by day', () => {
+    expect(characterTint(0, 0)).toBe(0xffffff)
+  })
+
+  it('darkens unlit characters at night and keeps lit ones bright and warm', () => {
+    const dark = characterTint(0, 1)
+    const lit = characterTint(1, 1)
+    const ch = (c: number, s: number) => (c >> s) & 0xff
+    expect(ch(dark, 16)).toBeLessThan(ch(lit, 16))
+    expect(ch(lit, 16)).toBeGreaterThan(ch(lit, 0))
   })
 })

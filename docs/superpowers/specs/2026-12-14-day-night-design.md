@@ -20,6 +20,9 @@ determinism, jumps with device clock edits).
   the road in front of the cart and the far-side banners. Light is posterized into 4 hard bands with a thin Bayer
   fringe at band edges (pixel-art cel lighting, not an airbrush gradient); warmth only in the core, so the
   penumbra stays violet instead of turning muddy. Bulb filaments and the flickering glow sit above the tint.
+  Customers stand above the tint and are lit one by one: a multiply tint from the light where they stand (same
+  shade curve as the lightmap) plus a warm rim light one art pixel thick on the edges facing the cart
+  (`src/render/rimLight.ts`). Order bubbles stay full-bright.
   Darkness eases so a jump back from offline fades instead of snapping (`src/render/nightLook.ts`).
 - HUD: sun/moon badge `วันที่ N · hh:mm` (10-minute steps) under the stars.
 - Saves: additive field; legacy saves load with `worldTimeSec = 0`, negative/non-finite rejected. Save version stays 1.

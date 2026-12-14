@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture } from 'pixi.js'
 import { darkness, hourOfDay } from '../core/daytime'
-import { bakeLightmap, stallLights } from './lightmap'
+import { bakeLightmap, characterTint, type Light, lightAt, stallLights } from './lightmap'
+import { RIM_CHAR, rimOf } from './rimLight'
 import { easeDarkness, nightLook } from './nightLook'
 import {
   ANIM_FPS,
@@ -108,6 +109,10 @@ const SMOKE_LIFE = 1.4
 const SMOKE = 0xd6d0ca
 const SMOKE_SHADE = 0xa89f97
 const LANTERNS = [12, 38, 74, 100]
+/** Warm highlight where lantern light catches a customer's hair and shoulders. */
+const RIM_COLOR = 0xffc46e
+/** Customers within this many art px of the cart's middle are lit from straight above. */
+const RIM_SIDE_DEADZONE = 18
 
 const CHEF_MINI: Sprite = { w: 5, h: 5, rows: ['.k.k.', 'kwkwk', 'kwwwk', '.kwk.', '.kkk.'] }
 
@@ -178,6 +183,9 @@ interface StationView {
 interface CustomerView {
   root: Container
   body: Graphics
+  /** Rim light over the body, drawn from the same frame. */
+  rim: Graphics
+  rimKey: string
   order: Container
   orderBubble: Graphics
   patience: Graphics
@@ -248,6 +256,8 @@ export class ShopScene {
   /** Holds the glow above the night tint, aligned with the cart. */
   private readonly glowLayer = new Container()
   private darknessGoal = 0
+  /** The stall's lights in art px, for lighting customers to match the lightmap. */
+  private lights: Light[] = []
   private darknessShown: number | null = null
   private readonly vendor = new Container()
   private readonly vendorBody = new Graphics()
@@ -316,7 +326,8 @@ export class ShopScene {
     this.auntie.visible = false
     this.cart.addChild(this.cartArt, this.auntie, this.vendor)
     this.glowLayer.addChild(this.glow)
-    this.world.addChild(this.bg, this.cart, this.people, this.night, this.glowLayer, this.fx)
+    // Customers stand above the night tint and are lit one by one, so the light can fall on them.
+    this.world.addChild(this.bg, this.cart, this.night, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
       text: 'อร่อยริมทาง',
@@ -357,7 +368,7 @@ export class ShopScene {
     const h = Math.ceil(this.f.artH)
     const { cartX, cartY } = this.f
     const walkEnd = cartY + 4
-    const lights = stallLights({
+    const lights = (this.lights = stallLights({
       cartX,
       cartY,
       cartW: CART_W,
@@ -367,7 +378,7 @@ export class ShopScene {
       queueY: Math.round((queueSlotArt(0, this.f).y + queueSlotArt(5, this.f).y) / 2),
       banners: [cartX - 4, cartX + CART_W + 4].filter((x) => x >= 4 && x <= w - 4),
       bannerY: Math.max(2, walkEnd - 34) + 12,
-    })
+    }))
     const canvas = document.createElement('canvas')
     canvas.width = w
     canvas.height = h
@@ -679,6 +690,10 @@ export class ShopScene {
     const body = new Graphics()
     body.position.set(-12, -31)
     body.scale.set(CHAR_SCALE)
+    const rim = new Graphics()
+    rim.position.copyFrom(body.position)
+    rim.scale.set(CHAR_SCALE)
+    rim.blendMode = 'add'
     const orderBox = new Container()
     const bubble = new Graphics(bubbleContext())
     bubble.position.set(-8, -48)
@@ -695,11 +710,13 @@ export class ShopScene {
     // Sits on top of the hair, just under the order bubble.
     emote.position.set(-6, -32)
     emote.visible = false
-    root.addChild(shadow, body, orderBox, emote)
+    root.addChild(shadow, body, rim, orderBox, emote)
     this.people.addChild(root)
     return {
       root,
       body,
+      rim,
+      rimKey: '',
       order: orderBox,
       orderBubble: bubble,
       patience,
@@ -737,6 +754,15 @@ export class ShopScene {
     if (key !== v.key) {
       v.key = key
       v.body.context = spriteContext(key, customerFrame({ view, anim, frame, mood }), CUSTOMER_OUTFITS[v.outfit])
+    }
+    // The lit side follows where they stand relative to the cart.
+    const dx = this.f.cartX + CART_W / 2 - v.root.x
+    const side = Math.abs(dx) < RIM_SIDE_DEADZONE ? 0 : dx < 0 ? -1 : 1
+    const shape = `${view}:${anim}:${frame}:${mood}`
+    const rimKey = `rim:${side}:${shape}`
+    if (rimKey !== v.rimKey) {
+      v.rimKey = rimKey
+      v.rim.context = spriteContext(rimKey, rimOf(customerFrame({ view, anim, frame, mood }), side), { [RIM_CHAR]: RIM_COLOR })
     }
     if (emote !== v.emoteKey) {
       v.emoteKey = emote
@@ -999,6 +1025,14 @@ export class ShopScene {
     const look = nightLook(this.darknessShown)
     this.night.alpha = look.overlayAlpha
     this.night.visible = look.overlayAlpha > 0.001
+    const views = [...this.customers.values(), ...this.leavers.map((l) => l.view)]
+    for (const v of views) {
+      // Sample at chest height so the tint matches the ground they stand in.
+      const light = lightAt(v.root.x, v.root.y - 14, this.lights)
+      v.body.tint = characterTint(light, this.darknessShown)
+      v.rim.alpha = Math.min(1, this.darknessShown * light * 1.6)
+      v.rim.visible = v.rim.alpha > 0.02
+    }
 
     // Lantern glow flicker.
     const gl = this.glow.clear()
