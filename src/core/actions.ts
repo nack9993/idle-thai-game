@@ -1,6 +1,8 @@
 import { MANAGER_COST, STATION_BY_ID, UPGRADES, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, upgradeCost } from './economy'
+import { canPrestige, prestigeStarsFor } from './offline'
+import { createInitialState } from './state'
 import { serve, startCooking } from './tick'
 import type { GameEvent, GameState, StationId, UpgradeId } from './types'
 
@@ -54,4 +56,17 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
 export function tapStation(s: GameState, id: StationId): GameEvent[] {
   if (s.stations[id].readyFor !== null) return serve(s, id)
   return startCooking(s, id)
+}
+
+/** Moves to the next location: keeps stars, lifetime earnings and RNG seed; resets the run. */
+export function prestige(s: GameState, nowMs: number): boolean {
+  if (!canPrestige(s)) return false
+  const keep = {
+    stars: s.stars + prestigeStarsFor(s),
+    lifetimeEarned: s.lifetimeEarned,
+    locationIndex: s.locationIndex + 1,
+    nextCustomerId: s.nextCustomerId,
+  }
+  Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
+  return true
 }
