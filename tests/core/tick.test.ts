@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter, plant, startPen, tapStation } from '../../src/core/actions'
-import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
+import { BASE_PANTRY_CAP, BASE_PATIENCE_SEC as PATIENCE_SEC, CROPS, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
 import { createInitialState } from '../../src/core/state'
@@ -277,23 +277,24 @@ describe('ingredients and the market', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
     plant(s, 0, 'rice')
-    startPen(s, 'pork')
-    run(s, 91)
-    expect(s.pantry.rice).toBe(8)
+    run(s, CROPS.rice.growSec + 1)
+    expect(s.pantry.rice).toBe(CROPS.rice.yield)
     expect(s.farm.plots[0].crop).toBe('rice')
-    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(90, 0)
-    run(s, 90) // world time 181 s
-    expect(s.pantry.pork).toBe(12)
-    expect(s.farm.pens.pork.startedAtSec).toBeCloseTo(180, 0)
+    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.rice.growSec, 0)
+    const start = s.worldTimeSec
+    startPen(s, 'pork')
+    run(s, CROPS.pork.growSec + 1)
+    expect(s.pantry.pork).toBe(CROPS.pork.yield)
+    expect(s.farm.pens.pork.startedAtSec).toBeCloseTo(start + CROPS.pork.growSec, 0)
   })
 
   it('farmhand skips a plot whose ingredient is at the pantry cap', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
-    s.pantry.rice = 20
+    s.pantry.rice = BASE_PANTRY_CAP
     plant(s, 0, 'rice')
-    run(s, 91)
-    expect(s.pantry.rice).toBe(20)
+    run(s, CROPS.rice.growSec + 1)
+    expect(s.pantry.rice).toBe(BASE_PANTRY_CAP)
     expect(s.farm.plots[0].plantedAtSec).toBe(0)
     expect(s.farm.plots[0].crop).toBe('rice')
   })

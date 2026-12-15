@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buyFarmUpgrade, buyPlot, collectPen, harvest, harvestAll, hireFarmhand, plant, startPen,
 } from '../../src/core/actions'
-import { FARMHAND_COST, MAX_PLOTS } from '../../src/core/data'
+import { BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LOCATIONS, MAX_PLOTS, PLOT_COSTS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { cropYield, isRipe, pantryCap, penReady, plotCost, plotProgress, ripeCount } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
@@ -44,8 +44,8 @@ describe('plots', () => {
     const s = createInitialState(0)
     plant(s, 0, 'rice')
     s.worldTimeSec = 90
-    expect(harvest(s, 0)).toEqual([{ type: 'harvested', from: { plot: 0 }, crop: 'rice', amount: 8 }])
-    expect(s.pantry.rice).toBe(8)
+    expect(harvest(s, 0)).toEqual([{ type: 'harvested', from: { plot: 0 }, crop: 'rice', amount: CROPS.rice.yield }])
+    expect(s.pantry.rice).toBe(CROPS.rice.yield)
     expect(s.farm.plots[0].crop).toBeNull()
   })
 
@@ -61,13 +61,13 @@ describe('pens', () => {
     const s = createInitialState(0)
     expect(startPen(s, 'pork')).toBe(true)
     expect(startPen(s, 'pork')).toBe(false)
-    s.worldTimeSec = 179
+    s.worldTimeSec = CROPS.pork.growSec - 1
     expect(penReady(s, 'pork')).toBe(false)
     expect(collectPen(s, 'pork')).toEqual([])
-    s.worldTimeSec = 180
+    s.worldTimeSec = CROPS.pork.growSec
     expect(penReady(s, 'pork')).toBe(true)
-    expect(collectPen(s, 'pork')).toEqual([{ type: 'harvested', from: { pen: 'pork' }, crop: 'pork', amount: 12 }])
-    expect(s.pantry.pork).toBe(12)
+    expect(collectPen(s, 'pork')).toEqual([{ type: 'harvested', from: { pen: 'pork' }, crop: 'pork', amount: CROPS.pork.yield }])
+    expect(s.pantry.pork).toBe(CROPS.pork.yield)
     expect(s.farm.pens.pork.startedAtSec).toBeNull()
   })
 })
@@ -78,37 +78,39 @@ describe('harvestAll', () => {
     plant(s, 0, 'herb')
     plant(s, 1, 'rice')
     startPen(s, 'pork')
-    s.worldTimeSec = 40
+    const allRipe = Math.max(CROPS.herb.growSec, CROPS.rice.growSec, CROPS.pork.growSec)
+    s.worldTimeSec = allRipe - 1
     startPen(s, 'poultry')
-    s.worldTimeSec = 180
+    s.worldTimeSec = allRipe
     expect(ripeCount(s)).toBe(3)
     const events = harvestAll(s)
     expect(events.map((e) => e.type)).toEqual(['harvested', 'harvested', 'harvested'])
-    expect(s.pantry.herb).toBe(4)
-    expect(s.pantry.rice).toBe(8)
-    expect(s.pantry.pork).toBe(12)
+    expect(s.pantry.herb).toBe(CROPS.herb.yield)
+    expect(s.pantry.rice).toBe(CROPS.rice.yield)
+    expect(s.pantry.pork).toBe(CROPS.pork.yield)
     expect(s.pantry.poultry).toBe(0)
-    expect(s.farm.pens.poultry.startedAtSec).toBe(40)
+    expect(s.farm.pens.poultry.startedAtSec).toBe(allRipe - 1)
   })
 })
 
 describe('pantry cap and fertilizer', () => {
   it('harvest clips at the pantry cap', () => {
     const s = createInitialState(0)
-    s.pantry.rice = 15
+    s.pantry.rice = BASE_PANTRY_CAP - 5
     plant(s, 0, 'rice')
-    s.worldTimeSec = 90
-    expect(pantryCap(s)).toBe(20)
+    s.worldTimeSec = CROPS.rice.growSec
+    expect(pantryCap(s)).toBe(BASE_PANTRY_CAP)
     expect(harvest(s, 0)).toEqual([{ type: 'harvested', from: { plot: 0 }, crop: 'rice', amount: 5 }])
-    expect(s.pantry.rice).toBe(20)
+    expect(s.pantry.rice).toBe(BASE_PANTRY_CAP)
   })
 
   it('fertilizer multiplies yield', () => {
     const s = createInitialState(0)
-    expect(cropYield(s, 'rice')).toBe(8)
+    expect(cropYield(s, 'rice')).toBe(CROPS.rice.yield)
     s.farm.fertilizer = 1
-    expect(cropYield(s, 'rice')).toBe(12)
-    expect(cropYield(s, 'pork')).toBe(18)
+    const mult = FARM_UPGRADES.fertilizer.tiers[0].value
+    expect(cropYield(s, 'rice')).toBe(Math.round(CROPS.rice.yield * mult))
+    expect(cropYield(s, 'pork')).toBe(Math.round(CROPS.pork.yield * mult))
   })
 
   it('barn raises the cap', () => {
@@ -121,21 +123,21 @@ describe('pantry cap and fertilizer', () => {
 describe('purchases', () => {
   it('farm prices scale with location', () => {
     const s = createInitialState(0)
-    expect(plotCost(s).toNumber()).toBe(100)
+    expect(plotCost(s).toNumber()).toBe(PLOT_COSTS[0])
     s.locationIndex = 1
-    expect(plotCost(s).toNumber()).toBe(300)
+    expect(plotCost(s).toNumber()).toBe(PLOT_COSTS[0] * LOCATIONS[1].profitMultiplier)
   })
 
   it('buyPlot pays and adds an empty plot; stops at 9', () => {
     const s = createInitialState(0)
-    s.cash = D(99)
+    s.cash = D(PLOT_COSTS[0] - 1)
     expect(buyPlot(s)).toBe(false)
     expect(s.farm.plots).toHaveLength(2)
-    s.cash = D(1e12)
+    s.cash = D(1e7)
     expect(buyPlot(s)).toBe(true)
     expect(s.farm.plots).toHaveLength(3)
     expect(s.farm.plots[2]).toEqual({ crop: null, plantedAtSec: 0 })
-    expect(s.cash.toNumber()).toBe(1e12 - 100)
+    expect(s.cash.toNumber()).toBe(1e7 - PLOT_COSTS[0])
     while (s.farm.plots.length < MAX_PLOTS) expect(buyPlot(s)).toBe(true)
     const cash = s.cash.toNumber()
     expect(plotCost(s).toNumber()).toBe(Infinity)
@@ -145,12 +147,13 @@ describe('purchases', () => {
 
   it('buyFarmUpgrade pays per tier and stops when maxed', () => {
     const s = createInitialState(0)
-    s.cash = D(499)
+    const firstTier = FARM_UPGRADES.fertilizer.tiers[0].cost
+    s.cash = D(firstTier - 1)
     expect(buyFarmUpgrade(s, 'fertilizer')).toBe(false)
     s.cash = D(1e12)
     expect(buyFarmUpgrade(s, 'fertilizer')).toBe(true)
     expect(s.farm.fertilizer).toBe(1)
-    expect(s.cash.toNumber()).toBe(1e12 - 500)
+    expect(s.cash.toNumber()).toBe(1e12 - firstTier)
     expect(buyFarmUpgrade(s, 'fertilizer')).toBe(true)
     expect(buyFarmUpgrade(s, 'fertilizer')).toBe(true)
     expect(buyFarmUpgrade(s, 'fertilizer')).toBe(false)

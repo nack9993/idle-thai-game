@@ -153,16 +153,16 @@ export const RECIPES: Record<DishId, Recipe> = {
   'cha-thai-pun': { tea: 2 },
 }
 
-/** Starting numbers; the sim retunes them. */
+/** Sized for a hand farmer harvesting every ~150 s (tools/sim.ts --farm-every); fast crops pay off with a farmhand. */
 export const CROPS: Record<IngredientId, CropDef> = {
-  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 4 },
-  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 4 },
-  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 5 },
-  rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 8 },
-  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 8 },
-  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 150, yield: 10 },
-  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 180, yield: 12 },
-  seafood: { id: 'seafood', nameTh: 'ทะเล', nameEn: 'Seafood', growSec: 240, yield: 14 },
+  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 24 },
+  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 24 },
+  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 20 },
+  rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 24 },
+  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 30 },
+  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 90, yield: 24 },
+  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 90, yield: 40 },
+  seafood: { id: 'seafood', nameTh: 'ทะเล', nameEn: 'Seafood', growSec: 120, yield: 24 },
 }
 
 /** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */
@@ -170,12 +170,12 @@ export const MARKET_SHARE = 0.3
 export const START_PLOTS = 2
 export const MAX_PLOTS = 9
 /** Price of the next plot; index = plots owned - START_PLOTS. */
-export const PLOT_COSTS: readonly number[] = [100, 600, 3000, 15000, 60000, 250000, 1e6]
+export const PLOT_COSTS: readonly number[] = [25, 150, 1500, 15000, 60000, 250000, 1e6]
 
 /** Fertilizer tier value = yield multiplier; barn tier value = pantry cap per ingredient. */
 export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
-  fertilizer: { tiers: tiers([500, 1.5], [20000, 2.5], [1e6, 4]) },
+  fertilizer: { tiers: tiers([300, 1.5], [20000, 2.5], [1e6, 4]) },
   barn: { tiers: tiers([300, 50], [10000, 150], [3e5, 500]) },
 }
-export const BASE_PANTRY_CAP = 20
+export const BASE_PANTRY_CAP = 40
 export const FARMHAND_COST = 25000
