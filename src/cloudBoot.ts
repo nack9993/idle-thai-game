@@ -2,7 +2,7 @@ import { choose, linkAccount, reconcile, type SyncDeps, type SyncOutcome } from 
 import { CloudSync, type CloudBackend } from './app/cloudSync'
 import type { GameController } from './app/controller'
 import type { AuthPort } from './platform/firebase'
-import { account, bump, cloudActions, cloudTooNew, isNewGame, lastSync, onPrestige, savePick } from './ui/store'
+import { account, bump, cloudActions, cloudTooNew, isNewGame, lastSync, nameDialog, onPrestige, savePick, storyOpen } from './ui/store'
 
 /** How often to retry reading the cloud save while it could not be read. */
 const RETRY_SEC = 120
@@ -39,9 +39,11 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
   const sync = new CloudSync(backend, () => controller.serialized(), device, Date.now)
   const deps: SyncDeps = { auth, backend, controller, sync }
 
-  /** The running game was swapped for another save: it is no longer a new game, then run the caller's hook. */
+  /** The running game was swapped for another save: it is no longer a new game, so end the new-game flow. */
   const adopted = () => {
     isNewGame.value = false
+    if (storyOpen.value === 'new') storyOpen.value = null
+    if (nameDialog.value === 'start') nameDialog.value = null
     opts.onAdopted?.()
     bump()
   }

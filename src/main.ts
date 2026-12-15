@@ -19,7 +19,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
-import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
+import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
 
@@ -135,7 +135,7 @@ async function boot() {
       try {
         const [{ initFirebase }, { startCloud }] = await Promise.all([import('./platform/firebase'), import('./cloudBoot')])
         const fb = initFirebase()
-        if (fb) cloud = startCloud(fb, controller)
+        if (fb) cloud = startCloud(fb, controller, { onAdopted: finishTutorial })
       } catch (e) {
         console.warn('cloud save unavailable', e)
       }

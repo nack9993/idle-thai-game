@@ -121,6 +121,41 @@ describe('startCloud sign-out', () => {
   })
 })
 
+describe('startCloud adopting a cloud save', () => {
+  it('ends the new-game flow and the tutorial', async () => {
+    const net = { online: true }
+    const controller = new GameController(createMemoryStore(), () => NOW)
+    await controller.load()
+    const backend = offlineBackend(net)
+    backend.docs.set('u1', toDoc(progressed(5000), 'other'))
+    isNewGame.value = true
+    storyOpen.value = 'new'
+    nameDialog.value = 'start'
+    let adopted = 0
+    const hooks = startCloud({ auth: fakeAuth(net, linked), backend }, controller, { onAdopted: () => adopted++ })
+    await hooks.idle()
+    expect(controller.state.lifetimeEarned.eq(D(5000))).toBe(true)
+    expect(isNewGame.value).toBe(false)
+    expect(storyOpen.value).toBeNull()
+    expect(nameDialog.value).toBeNull()
+    expect(adopted).toBe(1)
+  })
+
+  it('leaves a replayed story and a rename alone', async () => {
+    const net = { online: true }
+    const controller = new GameController(createMemoryStore(), () => NOW)
+    await controller.load()
+    const backend = offlineBackend(net)
+    backend.docs.set('u1', toDoc(progressed(5000), 'other'))
+    storyOpen.value = 'replay'
+    nameDialog.value = 'rename'
+    const hooks = startCloud({ auth: fakeAuth(net, linked), backend }, controller)
+    await hooks.idle()
+    expect(storyOpen.value).toBe('replay')
+    expect(nameDialog.value).toBe('rename')
+  })
+})
+
 describe('startCloud link', () => {
   it('reports a failed link', async () => {
     await setup({ online: true }, { ...linked, anonymous: true, provider: null })

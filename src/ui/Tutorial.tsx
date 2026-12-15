@@ -44,6 +44,11 @@ function markMoveSeen(): void {
   void localStorageStore.set(MOVE_HINT_KEY, '1')
 }
 
+/** Ends the tutorial, e.g. when a progressed save replaced a new game. */
+export function finishTutorial(): void {
+  if (tutorialStep.value < TUTORIAL_DONE) setProgress(TUTORIAL_DONE)
+}
+
 /** Starts the tutorial over, e.g. for a new game. */
 export function restartTutorial(): void {
   setProgress(0)
