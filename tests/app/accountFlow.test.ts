@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOUD_FETCH_TIMEOUT_MS, choose, linkAccount, reconcile, type SyncDeps } from '../../src/app/accountFlow'
-import { CloudSync, createMemoryBackend, toDoc, type CloudBackend } from '../../src/app/cloudSync'
+import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBackend, type CloudDoc } from '../../src/app/cloudSync'
 import { GameController, REPLACED_KEY } from '../../src/app/controller'
 import { D } from '../../src/core/decimal'
-import { serialize } from '../../src/core/save'
+import { CURRENT_SAVE_VERSION, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 import type { Account, AuthPort, Provider } from '../../src/platform/firebase'
 import { createMemoryStore } from '../../src/platform/storage'
 
+type MemBackend = CloudBackend & { docs: Map<string, CloudDoc> }
 const NOW = 1_000_000
 const acct = (uid: string): Account => ({ uid, anonymous: false, provider: 'google', email: null })
 
@@ -34,7 +35,7 @@ function progressed(earned: number, seed = 1) {
   return serialize(s)
 }
 
-async function setup(opts: { local?: string; backend?: CloudBackend & { docs: Map<string, any> }; auth?: AuthPort } = {}) {
+async function setup(opts: { local?: string; backend?: MemBackend; auth?: AuthPort } = {}) {
   const store = createMemoryStore()
   const controller = new GameController(store, () => NOW)
   await controller.load()
@@ -42,7 +43,7 @@ async function setup(opts: { local?: string; backend?: CloudBackend & { docs: Ma
   const backend = opts.backend ?? createMemoryBackend()
   const sync = new CloudSync(backend, () => controller.serialized(), 'dev', () => NOW)
   const deps: SyncDeps = { auth: opts.auth ?? fakeAuth('u1'), backend, controller, sync }
-  return { store, controller, backend: backend as ReturnType<typeof createMemoryBackend>, sync, deps }
+  return { store, controller, backend: backend as MemBackend, sync, deps }
 }
 
 afterEach(() => vi.useRealTimers())
@@ -59,20 +60,49 @@ describe('reconcile', () => {
   it('keeps local and pushes nothing when the fetch never resolves', async () => {
     vi.useFakeTimers()
     const base = createMemoryBackend()
-    const hang: CloudBackend & { docs: Map<string, any> } = { ...base, fetch: () => new Promise(() => {}) }
-    const { deps } = await setup({ backend: hang })
+    const hang: MemBackend = { ...base, fetch: () => new Promise(() => {}) }
+    const { deps, sync } = await setup({ backend: hang })
     const p = reconcile(deps)
     await vi.advanceTimersByTimeAsync(CLOUD_FETCH_TIMEOUT_MS)
     expect((await p).resolution.kind).toBe('keep')
+    expect(sync.uid).toBeNull()
+    sync.tick(CLOUD_PUSH_SEC)
+    await sync.flush()
     expect(base.docs.size).toBe(0)
   })
 
   it('keeps local and pushes nothing when the fetch rejects', async () => {
     const base = createMemoryBackend()
-    const bad: CloudBackend & { docs: Map<string, any> } = { ...base, fetch: async () => Promise.reject(new Error('offline')) }
-    const { deps } = await setup({ backend: bad })
+    const bad: MemBackend = { ...base, fetch: async () => Promise.reject(new Error('offline')) }
+    const { deps, sync } = await setup({ backend: bad })
     expect((await reconcile(deps)).resolution.kind).toBe('keep')
+    expect(sync.uid).toBeNull()
+    sync.tick(CLOUD_PUSH_SEC)
+    await sync.flush()
     expect(base.docs.size).toBe(0)
+  })
+
+  it('never overwrites a cloud save from a newer app version', async () => {
+    const { deps, backend, sync } = await setup({ local: progressed(4000) })
+    const doc = { ...toDoc(progressed(9000, 2), 'other'), v: 999 }
+    backend.docs.set('u1', doc)
+    const out = await reconcile(deps)
+    expect(out.resolution.kind).toBe('keep')
+    expect(out.cloudTooNew).toBe(true)
+    expect(sync.uid).toBeNull()
+    sync.tick(CLOUD_PUSH_SEC)
+    await sync.flush()
+    expect(backend.docs.get('u1')).toBe(doc)
+  })
+
+  it('treats a garbage blob as missing and overwrites it with local', async () => {
+    const { deps, backend, controller } = await setup({ local: progressed(4000) })
+    const before = controller.serialized()
+    backend.docs.set('u1', { blob: 'garbage', v: CURRENT_SAVE_VERSION, lifetimeEarned: '1', savedAt: 1, device: 'x' })
+    const out = await reconcile(deps)
+    expect(out.resolution.kind).toBe('useLocal')
+    expect(controller.serialized()).toBe(before)
+    expect(backend.docs.get('u1')?.blob).toBe(before)
   })
 
   it('uses the cloud save when local is fresh, backing up the old local', async () => {
@@ -125,6 +155,19 @@ describe('linkAccount', () => {
     const out = await linkAccount('google', deps)
     expect(out.resolution.kind).toBe('ask')
     expect(backend.docs.get('u2')).toBe(doc)
+  })
+
+  it('disarms the sync when the switched account cannot be fetched', async () => {
+    vi.useFakeTimers()
+    const base = createMemoryBackend()
+    const hang: MemBackend = { ...base, fetch: () => new Promise(() => {}) }
+    const { deps, sync } = await setup({ local: progressed(4000), backend: hang, auth: fakeAuth('anon', { uid: 'u2', switched: true }) })
+    const p = linkAccount('google', deps)
+    await vi.advanceTimersByTimeAsync(CLOUD_FETCH_TIMEOUT_MS)
+    expect((await p).resolution.kind).toBe('keep')
+    sync.tick(CLOUD_PUSH_SEC)
+    await sync.flush()
+    expect(base.docs.size).toBe(0)
   })
 })
 

@@ -55,6 +55,18 @@ describe('CloudSync', () => {
     expect(b.docs.size).toBe(1)
   })
 
+  it('a follow-up queued before a pause does not push', async () => {
+    const { backend, stats } = countingBackend({ delayMs: 5 })
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
+    s.uid = 'u1'
+    const first = s.flush()
+    const second = s.flush()
+    s.paused = true
+    s.uid = 'u2'
+    await Promise.all([first, second])
+    expect(stats.pushes).toBe(1)
+  })
+
   it('pushes after CLOUD_PUSH_SEC of ticks', async () => {
     const { backend, stats } = countingBackend()
     const s = new CloudSync(backend, raw, 'dev', () => 5)

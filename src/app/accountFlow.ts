@@ -1,14 +1,15 @@
 import type { AuthPort, Provider } from '../platform/firebase'
 import type { GameController } from './controller'
 import type { CloudBackend, CloudDoc, CloudSync } from './cloudSync'
+import { CURRENT_SAVE_VERSION } from '../core/save'
 import { resolve, type Resolution } from './saveSync'
 
 export const CLOUD_FETCH_TIMEOUT_MS = 5000
 
 export type SyncDeps = { auth: AuthPort; backend: CloudBackend; controller: GameController; sync: CloudSync }
-export type SyncOutcome = { resolution: Resolution; cloudBlob: string | null }
+export type SyncOutcome = { resolution: Resolution; cloudBlob: string | null; cloudTooNew?: true }
 
-const KEEP: SyncOutcome = { resolution: { kind: 'keep' }, cloudBlob: null }
+const keep = (): SyncOutcome => ({ resolution: { kind: 'keep' }, cloudBlob: null })
 
 /** Fetches the cloud doc; rejects on backend error or after CLOUD_FETCH_TIMEOUT_MS. */
 async function fetchWithTimeout(backend: CloudBackend, uid: string): Promise<CloudDoc | null> {
@@ -26,16 +27,22 @@ async function fetchWithTimeout(backend: CloudBackend, uid: string): Promise<Clo
 /** Reconciles the local save with the signed-in account's cloud save. Booting awaits auth before calling this. */
 export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   const uid = deps.auth.current()?.uid
-  if (!uid) return KEEP
+  if (!uid) return keep()
   const { backend, controller, sync } = deps
-  sync.uid = uid
+  // Disarmed until the cloud save has been read: a push before that could overwrite it unseen.
+  sync.uid = null
 
   let doc: CloudDoc | null
   try {
     doc = await fetchWithTimeout(backend, uid)
   } catch {
-    return KEEP
+    return keep()
   }
+  if (doc && doc.v > CURRENT_SAVE_VERSION) {
+    // Written by a newer app version; an older client must never overwrite it.
+    return { ...keep(), cloudTooNew: true }
+  }
+  sync.uid = uid
   const cloudRaw = doc?.blob ?? null
   const resolution = resolve(controller.serialized(), cloudRaw)
   switch (resolution.kind) {
@@ -69,7 +76,7 @@ export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutc
   if (!switched) {
     deps.sync.uid = account.uid
     await deps.sync.flush()
-    return KEEP
+    return keep()
   }
   return reconcile(deps)
 }

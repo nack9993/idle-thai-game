@@ -89,7 +89,7 @@ export class CloudSync {
 
   private async push(): Promise<boolean> {
     const uid = this.uid
-    if (uid === null) return false
+    if (uid === null || this.paused) return false
     try {
       await this.backend.push(uid, toDoc(this.getRaw(), this.device))
       this.lastSyncedAt = this.now()
