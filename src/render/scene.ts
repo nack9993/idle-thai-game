@@ -617,9 +617,12 @@ export class ShopScene {
 
   private async loadTiles(urls: readonly string[]): Promise<void> {
     try {
-      const loaded = await Assets.load<Texture>([...urls])
+      // Pixi only treats http(s) as URLs, so it resolves "/assets/x.png" against capacitor://localhost
+      // to "capacitor://assets/x.png" and fails in the iOS app. Hand it absolute URLs, keyed by the originals.
+      const loaded = await Assets.load<Texture>(urls.map((u) => ({ alias: u, src: new URL(u, location.href).href })))
       for (const tex of Object.values(loaded)) tex.source.scaleMode = 'nearest'
-    } catch {
+    } catch (err) {
+      console.warn('[scene] street tiles failed to load; keeping painted backdrop', String(err))
       return // Keep the painted backdrop.
     }
     if (this.theme.tiles?.urls === urls) this.drawBackground()
