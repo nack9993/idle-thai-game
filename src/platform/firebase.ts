@@ -1,10 +1,12 @@
 import { Capacitor } from '@capacitor/core'
-import { initializeApp } from 'firebase/app'
+import { getApps, initializeApp } from 'firebase/app'
 import {
   GoogleAuthProvider,
   OAuthProvider,
   connectAuthEmulator,
   getAuth,
+  indexedDBLocalPersistence,
+  initializeAuth,
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
@@ -30,6 +32,8 @@ export interface Account {
 
 export interface AuthPort {
   current(): Account | null
+  /** Resolves once persisted auth state has been restored. Call at boot. */
+  ready(): Promise<Account | null>
   onChange(cb: (a: Account | null) => void): () => void
   signInAnon(): Promise<Account>
   link(p: Provider): Promise<{ account: Account; switched: boolean }>
@@ -48,13 +52,15 @@ function errorCode(e: unknown): string | undefined {
   return (e as { code?: string } | null)?.code
 }
 
-function createAuthPort(auth: Auth): AuthPort {
+export function createAuthPort(auth: Auth): AuthPort {
   const needUser = (): User => {
     if (!auth.currentUser) throw new Error('no current user')
     return auth.currentUser
   }
 
   const signInAnon = async (): Promise<Account> => {
+    // currentUser is null until persistence has restored; never replace a restored linked user.
+    await auth.authStateReady()
     if (auth.currentUser) return toAccount(auth.currentUser)
     const cred = await signInAnonymously(auth)
     return toAccount(cred.user)
@@ -65,13 +71,14 @@ function createAuthPort(auth: Auth): AuthPort {
     const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication')
     if (p === 'apple') {
       const r = await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true })
-      return new OAuthProvider('apple.com').credential({
-        idToken: r.credential?.idToken ?? undefined,
-        rawNonce: r.credential?.nonce ?? undefined,
-      })
+      const idToken = r.credential?.idToken
+      if (!idToken) throw new Error('No idToken from apple sign-in')
+      return new OAuthProvider('apple.com').credential({ idToken, rawNonce: r.credential?.nonce ?? undefined })
     }
     const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true })
-    return GoogleAuthProvider.credential(r.credential?.idToken ?? null)
+    const idToken = r.credential?.idToken
+    if (!idToken) throw new Error('No idToken from google sign-in')
+    return GoogleAuthProvider.credential(idToken)
   }
 
   function webProvider(p: Provider): OAuthProvider | GoogleAuthProvider {
@@ -110,6 +117,10 @@ function createAuthPort(auth: Auth): AuthPort {
   }
 
   return {
+    ready: async () => {
+      await auth.authStateReady()
+      return auth.currentUser ? toAccount(auth.currentUser) : null
+    },
     current: () => (auth.currentUser ? toAccount(auth.currentUser) : null),
     onChange: (cb) => onAuthStateChanged(auth, (u) => cb(u ? toAccount(u) : null)),
     signInAnon,
@@ -121,22 +132,29 @@ function createAuthPort(auth: Auth): AuthPort {
   }
 }
 
+let cached: { auth: AuthPort; backend: CloudBackend } | null = null
+
 /** Returns null (guest mode, no network) unless Firebase config is present in the env. */
 export function initFirebase(env: Env = import.meta.env): { auth: AuthPort; backend: CloudBackend } | null {
   const apiKey = env.VITE_FIREBASE_API_KEY
   const projectId = env.VITE_FIREBASE_PROJECT_ID
   if (!apiKey || !projectId) return null
-  const app = initializeApp({
+  if (cached) return cached
+  const app = getApps()[0] ?? initializeApp({
     apiKey: String(apiKey),
     authDomain: env.VITE_FIREBASE_AUTH_DOMAIN ? String(env.VITE_FIREBASE_AUTH_DOMAIN) : undefined,
     projectId: String(projectId),
     appId: env.VITE_FIREBASE_APP_ID ? String(env.VITE_FIREBASE_APP_ID) : undefined,
   })
-  const auth = getAuth(app)
+  // The default getAuth() persistence can hang in the capacitor:// WKWebView, so pin IndexedDB there.
+  const auth = Capacitor.isNativePlatform()
+    ? initializeAuth(app, { persistence: indexedDBLocalPersistence })
+    : getAuth(app)
   const db = getFirestore(app)
   if (env.VITE_FIREBASE_EMULATOR === '1') {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true })
     connectFirestoreEmulator(db, '127.0.0.1', 8080)
   }
-  return { auth: createAuthPort(auth), backend: createFirestoreBackend(db) }
+  cached = { auth: createAuthPort(auth), backend: createFirestoreBackend(db) }
+  return cached
 }
