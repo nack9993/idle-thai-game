@@ -16,6 +16,7 @@ import { BoostChips } from './BoostChips'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
+import { PantryPanel } from './panels/PantryPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { FarmHud } from './FarmHud'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
@@ -32,6 +33,7 @@ const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
   staff: { icon: ICON.chef, label: 'tabStaff', skin: 'clip' },
   upgrades: { icon: ICON.up, label: 'tabUpgrades', skin: 'card' },
   farm: { icon: ICON.farm, label: 'tabFarm', skin: '' },
+  pantry: { icon: ICON.crate, label: 'tabPantry', skin: 'crate' },
 }
 
 /** Round pixel badge that holds the icon at the left end of a meter bar. */
@@ -69,21 +71,19 @@ function MoveButton() {
   const progress = last ? 0 : Math.min(1, s.cash.div(lease).toNumber())
   return (
     <button
-      class={`slot-btn wide${ready ? ' ready' : ''}`}
+      class={`slot-btn move${ready ? ' ready' : ''}`}
       data-tut="move"
       aria-haspopup="dialog"
       onClick={() => (mapOpen.value = true)}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
     >
       <PixelIcon sprite={ICON.truck} scale={3} />
-      <span class="move-text">
-        <span class="move-label">{t('prestige')}</span>
-        {!last && (
-          <span class="meter" aria-hidden="true">
-            <i style={{ width: `${progress * 100}%` }} />
-          </span>
-        )}
-      </span>
+      {!last && (
+        <span class="meter" aria-hidden="true">
+          <i style={{ width: `${progress * 100}%` }} />
+        </span>
+      )}
+      <span class="slot-label">{t('prestige')}</span>
     </button>
   )
 }
@@ -203,6 +203,7 @@ function HudBody() {
             {shown === 'shop' && <StationsPanel />}
             {shown === 'staff' && <StaffPanel />}
             {shown === 'upgrades' && <UpgradesPanel />}
+            {shown === 'pantry' && <PantryPanel />}
           </div>
         </section>
       )}
@@ -212,6 +213,7 @@ function HudBody() {
         <TabButton id="staff" />
         <TabButton id="upgrades" />
         <TabButton id="farm" />
+        <TabButton id="pantry" />
         <MoveButton />
       </nav>
 

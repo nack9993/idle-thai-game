@@ -124,7 +124,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .hotbar {
   position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 24px);
   max-width: 520px; margin: 0 auto; padding: 0 14px;
-  display: grid; grid-template-columns: repeat(4, minmax(0, 60px)) minmax(0, 1fr); gap: 8px; align-items: end;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 54px)) minmax(0, 1fr); gap: 8px; align-items: end;
 }
 /* Peach slot in a brick frame, like the ingredient slots on a prep counter. */
 .slot-btn {
@@ -145,14 +145,12 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .slot-btn.pressed .slot-label { background: var(--brick-lo); }
 .slot-btn:disabled { cursor: default; }
 
-.slot-btn.wide { display: flex; align-items: center; justify-content: flex-start; gap: 8px; padding: 0 12px 6px; min-width: 0; }
-.slot-btn.wide > .px-icon { margin-top: 0; }
-.move-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: stretch; }
-.move-label { font: 700 15px/1.1 var(--thai); text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Move: the truck over a meter of cash saved toward the next lease, named like the other slots. */
+.slot-btn.move { place-content: center; gap: 4px; padding: 0 8px 12px; }
+.slot-btn.move > .px-icon { margin-top: 2px; }
+.slot-btn.move .meter { width: 100%; max-width: 64px; height: 8px; }
 .meter { display: block; height: 10px; background: var(--well); box-shadow: 0 0 0 2px var(--ink); }
 .meter i { display: block; height: 100%; background: var(--leaf); box-shadow: inset 0 -3px 0 0 var(--leaf-lo), inset 0 2px 0 0 var(--leaf-hi); }
-.slot-btn.wide:disabled > .px-icon { filter: grayscale(.6) opacity(.7); }
-.slot-btn.wide:disabled .move-label { opacity: .6; }
 /* Ready to move: the slot turns green and the truck rocks, asking to be tapped. */
 .slot-btn.ready {
   background: var(--leaf);
@@ -210,6 +208,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .sheet.at-shop { --ox: 12%; }
 .sheet.at-staff { --ox: 28%; }
 .sheet.at-upgrades { --ox: 44%; }
+.sheet.at-pantry { --ox: 72%; }
 
 /* Shop: the stall's chalkboard menu. */
 .sheet.board { background: var(--board); color: var(--chalk); }
@@ -230,6 +229,23 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .sheet.clip .panel-title { background: none; color: var(--ink); text-shadow: none; box-shadow: none; border-bottom: 3px solid var(--peach-lo); }
 .sheet.clip .panel-body { background-image: repeating-linear-gradient(transparent 0 33px, rgb(217 154 94 / .25) 33px 35px); }
+
+/* Pantry: a produce crate; each ingredient is a paper label on its planks. */
+.sheet.crate { background: #b97a45; }
+.sheet.crate .panel-body { background: repeating-linear-gradient(#b97a45 0 22px, #a86b3a 22px 25px); padding: 8px 8px 10px; }
+.sheet.crate .list { display: flex; flex-direction: column; gap: 10px; }
+.sheet.crate .row { padding: 8px; gap: 10px; border: 0; background: var(--paper); box-shadow: var(--edge), inset 0 -4px 0 0 #ead2ad; }
+.pantry-note { margin: 0 2px 8px; font: 700 13px/1.2 var(--thai); color: var(--paper); text-shadow: 0 2px 0 var(--wood-lo); }
+.stock-head { display: flex; align-items: baseline; gap: 6px; }
+.stock-n { margin-left: auto; font: 400 20px/1 var(--pixel); font-variant-numeric: tabular-nums; }
+.stock-cap { opacity: .55; }
+.row.stock .meter { height: 8px; margin: 2px 0 3px; }
+.row.stock.short .stock-n { color: #b8321f; }
+.row.stock.short .meter i { background: #d9473b; box-shadow: none; }
+.row.stock.full .stock-n { color: #9a6a00; }
+.row.stock.full .meter i { background: var(--gold); box-shadow: inset 0 -3px 0 0 var(--gold-lo); }
+.stock-uses .recipe-item:first-of-type { margin-left: 4px; }
+.row.stock .btn { min-width: 84px; }
 
 .sheet.leaving { animation: sheet-out 170ms var(--ease-in) both; }
 .title-swap { display: flex; align-items: center; gap: 8px; animation: swap-in 260ms var(--ease-out) both; }
@@ -400,10 +416,10 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 
 @media (max-width: 380px) {
-  .hotbar { gap: 8px; padding: 0 10px; grid-template-columns: repeat(4, minmax(0, 56px)) minmax(0, 1fr); }
+  .hotbar { gap: 7px; padding: 0 10px; grid-template-columns: repeat(5, minmax(0, 50px)) minmax(0, 1fr); }
   .slot-btn { height: 58px; }
-  .slot-btn.wide { padding: 0 9px 6px; gap: 6px; }
-  .move-label { font-size: 14px; }
+  .slot-btn > .px-icon { scale: .9; }
+  .slot-label { font-size: 11px; padding: 3px 4px 4px; }
   .cash-amount { font-size: 26px; }
 }
 

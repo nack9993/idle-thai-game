@@ -557,6 +557,21 @@ export const ICON = {
     'kbBbbbBbbbBk',
     '.kkkkkkkkkk.',
   ]),
+  /** Pantry tab: a produce crate with greens and a chilli on top. */
+  crate: sprite([
+    '....gG..ro..',
+    '...gGgG.orR.',
+    'kkkkkkkkkkkk',
+    'ktttttttttTk',
+    'kTTTTTTTTTTk',
+    'ktktttttktTk',
+    'ktttttttttTk',
+    'kTTTTTTTTTTk',
+    'ktktttttktTk',
+    'ktttttttttTk',
+    'kTTTTTTTTTTk',
+    'kkkkkkkkkkkk',
+  ]),
   close: sprite([
     '..........',
     '.kk....kk.',

@@ -1,8 +1,9 @@
 import {
-  BASE_PANTRY_CAP, CROPS, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  BASE_PANTRY_CAP, CROPS, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
-import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationId } from './types'
+import { globalMultiplier, profitPerDish } from './economy'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationDef, StationId } from './types'
 
 export function recipeFor(s: GameState, id: StationId): Recipe {
   return RECIPES[dishFor(s.locationIndex, id).id]
@@ -184,4 +185,33 @@ export function farmhandOffline(s: GameState, elapsedSec: number): void {
     const pen = s.farm.pens[a]
     if (pen.startedAtSec !== null) pen.startedAtSec = run(a, pen.startedAtSec)
   }
+}
+
+/** Open stations whose dish at the current location uses this ingredient, with the units per dish. */
+export function dishesUsing(s: GameState, id: IngredientId): { def: StationDef; units: number }[] {
+  return STATIONS.filter((def) => s.stations[def.id].level > 0)
+    .map((def) => ({ def, units: recipeFor(s, def.id)[id] ?? 0 }))
+    .filter(({ units }) => units > 0)
+}
+
+/** Payout per recipe unit of an open station's dish, with every multiplier. */
+function payoutPerUnit(s: GameState, def: StationDef): Decimal {
+  return profitPerDish(def, s.stations[def.id].level).mul(globalMultiplier(s)).div(recipeUnits(recipeFor(s, def.id)))
+}
+
+/**
+ * What one unit is worth: the market cut it saves in the best-paying open dish that uses it. An
+ * ingredient no open dish uses is valued at the lowest-paying open dish. 0 with nothing open.
+ */
+export function unitValue(s: GameState, id: IngredientId): Decimal {
+  const using = dishesUsing(s, id).map(({ def }) => payoutPerUnit(s, def))
+  const open = STATIONS.filter((def) => s.stations[def.id].level > 0).map((def) => payoutPerUnit(s, def))
+  if (using.length > 0) return using.reduce((a, b) => (b.gt(a) ? b : a)).mul(MARKET_SHARE)
+  if (open.length > 0) return open.reduce((a, b) => (b.lt(a) ? b : a)).mul(MARKET_SHARE)
+  return D(0)
+}
+
+/** Cash paid for selling `n` units from the pantry. */
+export function sellPrice(s: GameState, id: IngredientId, n: number): Decimal {
+  return unitValue(s, id).mul(SELL_SHARE).mul(Math.max(0, n))
 }

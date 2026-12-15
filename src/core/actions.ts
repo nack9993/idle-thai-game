@@ -1,14 +1,14 @@
 import { CROPS, MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
-import { collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost } from './farm'
+import { collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost, sellPrice } from './farm'
 
 export { collectPen, harvest }
 import { canPrestige, prestigeStarsFor } from './offline'
 import { cleanShopName } from './shopName'
 import { createInitialState } from './state'
 import { serve, startCooking } from './tick'
-import type { AnimalId, FarmUpgradeId, GameEvent, GameState, PlantId, StationId, UpgradeId } from './types'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, PlantId, StationId, UpgradeId } from './types'
 
 export function canAfford(s: GameState, cost: Decimal): boolean {
   return s.cash.gte(cost)
@@ -96,6 +96,19 @@ export function hireFarmhand(s: GameState): boolean {
   if (!pay(s, farmhandCost(s))) return false
   s.farm.hasFarmhand = true
   return true
+}
+
+/**
+ * Sells up to `n` units of an ingredient from the pantry. The cash is not counted as earnings, so
+ * selling never adds prestige stars. Returns the cash paid, or null when there was nothing to sell.
+ */
+export function sellIngredient(s: GameState, id: IngredientId, n: number): Decimal | null {
+  const sold = Math.min(Math.floor(n), s.pantry[id])
+  if (sold <= 0) return null
+  const paid = sellPrice(s, id, sold)
+  s.pantry[id] -= sold
+  s.cash = s.cash.add(paid)
+  return paid
 }
 
 /** Player tap: serve a ready dish, otherwise start cooking for a waiting customer. */

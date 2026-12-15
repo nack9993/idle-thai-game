@@ -167,6 +167,11 @@ export const CROPS: Record<IngredientId, CropDef> = {
 
 /** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */
 export const MARKET_SHARE = 0.3
+/**
+ * Share of an ingredient's market value paid when the player sells it from the pantry. Kept small:
+ * a full single-crop farm grows far more than dishes use, and at 0.25 selling it out-earned the shop 5-7x.
+ */
+export const SELL_SHARE = 0.02
 export const START_PLOTS = 2
 export const MAX_PLOTS = 9
 /** Price of the next plot; index = plots owned - START_PLOTS. */

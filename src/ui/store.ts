@@ -11,7 +11,7 @@ export const bump = () => {
   version.value++
 }
 
-export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | null
+export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | 'pantry' | null
 export const openTab = signal<Tab>(null)
 /** Seed the farm's empty plots are sown with. */
 export const selectedSeed = signal<PlantId>('herb')

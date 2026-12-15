@@ -157,6 +157,11 @@ export const th = {
   ing_herb: 'ผักสมุนไพร',
   ing_fruit: 'ผลไม้',
   ing_tea: 'ชา/นม',
+  tabPantry: 'คลัง',
+  pantryCapNote: 'เก็บได้ {n} ต่ออย่าง',
+  usedIn: 'ใช้ใน',
+  noDishUses: 'ไม่มีเมนูใช้ตอนนี้',
+  sell: 'ขาย',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -320,6 +325,11 @@ export const en: Record<I18nKey, string> = {
   ing_herb: 'Herbs',
   ing_fruit: 'Fruit',
   ing_tea: 'Tea/Milk',
+  tabPantry: 'Pantry',
+  pantryCapNote: 'Holds {n} of each',
+  usedIn: 'Used in',
+  noDishUses: 'No open dish uses it',
+  sell: 'Sell',
 }
 
 export type Lang = 'th' | 'en'
