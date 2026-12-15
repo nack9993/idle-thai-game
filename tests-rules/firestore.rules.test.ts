@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { doc, getDoc, setDoc } from 'firebase/firestore'
+import { deleteDoc, doc, getDoc, setDoc } from 'firebase/firestore'
 
 let env: RulesTestEnvironment
 
@@ -36,10 +36,6 @@ describe('firestore rules for saves/{uid}', () => {
     await assertFails(setDoc(doc(db, 'saves/u1'), save()))
     await assertFails(getDoc(doc(db, 'saves/u1')))
   })
-  it('denies u2 creating a fresh doc under u1', async () => {
-    const db = env.authenticatedContext('u2').firestore()
-    await assertFails(setDoc(doc(db, 'saves/u1'), save()))
-  })
   it('allows 199999 chars and denies 200000', async () => {
     const db = env.authenticatedContext('u1').firestore()
     await assertSucceeds(setDoc(doc(db, 'saves/u1'), save('a'.repeat(199999))))
@@ -56,5 +52,33 @@ describe('firestore rules for saves/{uid}', () => {
   it('denies a blob of 200001 chars', async () => {
     const db = env.authenticatedContext('u1').firestore()
     await assertFails(setDoc(doc(db, 'saves/u1'), save('a'.repeat(200001))))
+  })
+  it('denies the owner deleting their save', async () => {
+    // Pins today's behaviour. TODO(App Store): account deletion must remove saves/{uid}, e.g. via a server function.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saves/u1'), save())
+    })
+    const db = env.authenticatedContext('u1').firestore()
+    await assertFails(deleteDoc(doc(db, 'saves/u1')))
+  })
+  it('denies a non-int v', async () => {
+    const db = env.authenticatedContext('u1').firestore()
+    await assertFails(setDoc(doc(db, 'saves/u1'), { ...save(), v: 1.5 }))
+  })
+  it('denies a wrong-type savedAt, lifetimeEarned or device', async () => {
+    const db = env.authenticatedContext('u1').firestore()
+    await assertFails(setDoc(doc(db, 'saves/u1'), { ...save(), savedAt: '1' }))
+    await assertFails(setDoc(doc(db, 'saves/u1'), { ...save(), lifetimeEarned: 10 }))
+    await assertFails(setDoc(doc(db, 'saves/u1'), { ...save(), device: 1 }))
+  })
+  it('denies a device of 200 chars', async () => {
+    const db = env.authenticatedContext('u1').firestore()
+    await assertSucceeds(setDoc(doc(db, 'saves/u1'), { ...save(), device: 'd'.repeat(199) }))
+    await assertFails(setDoc(doc(db, 'saves/u1'), { ...save(), device: 'd'.repeat(200) }))
+  })
+  it('denies a missing key', async () => {
+    const db = env.authenticatedContext('u1').firestore()
+    const { device: _device, ...rest } = save()
+    await assertFails(setDoc(doc(db, 'saves/u1'), rest))
   })
 })
