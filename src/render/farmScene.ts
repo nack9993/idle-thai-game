@@ -1,7 +1,7 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import type { Sprite } from '../art/pixels'
-import { CROPS, MAX_PLOTS, PEN_ORDER } from '../core/data'
+import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
 import { isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
@@ -34,7 +34,10 @@ const FLOWER = [0xfff6d8, 0xffcf3f, 0xf29a8a] as const
 /** Pen floor and fence colours; `speckW` is the width of a floor speckle (ripples are wider than mud). */
 const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; speckW: number; rail: number; post: number }> = {
   pork: { floor: 0xb07a4a, speck: 0x96643a, speckW: 1, rail: WOOD, post: WOOD_LO },
-  seafood: { floor: 0x4aa3df, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x3a86c0 },
+  shrimp: { floor: 0x4aa3df, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x3a86c0 },
+  oyster: { floor: 0x3f8fc4, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x2f6f9c },
+  crab: { floor: 0xe3c98f, speck: 0x4aa3df, speckW: 3, rail: WOOD, post: WOOD_LO },
+  duck: { floor: 0x8fc77a, speck: 0x4aa3df, speckW: 3, rail: WOOD, post: WOOD_LO },
   poultry: { floor: 0xe7c66a, speck: 0xc9a54a, speckW: 1, rail: WOOD, post: WOOD_LO },
 }
 const OBJECTS: readonly FarmObjectId[] = ['barn', 'compost', 'sign']
@@ -112,6 +115,9 @@ export class FarmScene {
   private readonly floaters: Floater[] = []
   private f: Frame
   private layout: FarmLayout
+  /** The pens the current location shows, left to right; the others are kept but hidden. */
+  private penIds: readonly AnimalId[] = pensFor(0)
+  private size: { w: number; h: number; insets: Insets } = { w: 0, h: 0, insets: NO_INSETS }
   private clock = 0
   private darkGoal = 0
   private darkShown: number | null = null
@@ -128,7 +134,7 @@ export class FarmScene {
     this.world.addChild(this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.night, this.hits)
     app.stage.addChild(this.world, this.labels)
     for (let i = 0; i < MAX_PLOTS; i++) this.plots.push(this.makePlot())
-    for (const a of PEN_ORDER) this.pens.set(a, this.makePen(a))
+    for (const a of ANIMAL_IDS) this.pens.set(a, this.makePen(a))
     for (const id of OBJECTS) {
       const g = new Graphics()
       this.objects.set(id, g)
@@ -179,7 +185,8 @@ export class FarmScene {
 
   /** `insets` are the screen's safe-area insets, so the farm stays clear of the overlay on notched phones. */
   resize(w: number, h: number, insets: Insets = NO_INSETS): void {
-    this.layout = farmLayout(w, h, insets)
+    this.size = { w, h, insets }
+    this.layout = farmLayout(w, h, insets, this.penIds)
     this.f = this.fit(w, h)
     const { px } = this.f
     this.world.scale.set(px)
@@ -199,9 +206,9 @@ export class FarmScene {
       v.price.setStyle({ fontSize: Math.round(6 * px) })
       this.addHit(v.cell, () => this.plotTap(i))
     })
-    PEN_ORDER.forEach((a, i) => {
+    this.penIds.forEach((a, i) => {
       const v = this.pens.get(a)!
-      const css = this.layout.pens[a]
+      const css = this.layout.pens[a]!
       v.rect = this.art(css)
       const sw = ANIMAL[a].w * px
       const sh = ANIMAL[a].h * px
@@ -278,7 +285,7 @@ export class FarmScene {
   /** Pen floors and fences; drawn into the background, under the animals. */
   private drawPenFloors(): void {
     const g = this.bg
-    for (const a of PEN_ORDER) {
+    for (const a of this.penIds) {
       const r = this.pens.get(a)!.rect
       const look = PEN_LOOK[a]
       g.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2).fill(INK)
@@ -343,6 +350,12 @@ export class FarmScene {
   /** Advances animations and mirrors the farm in `s`. */
   update(dtSec: number, s: GameState): void {
     this.clock += dtSec
+    const pens = pensFor(s.locationIndex)
+    if (pens.join() !== this.penIds.join()) {
+      // Moved location: lay the pen row out again for the new pens.
+      this.penIds = pens
+      this.resize(this.size.w, this.size.h, this.size.insets)
+    }
     this.updatePlots(s)
     this.updatePens(s)
     this.updateObjects(s)
@@ -439,8 +452,13 @@ export class FarmScene {
 
   private updatePens(s: GameState): void {
     const { px } = this.f
-    for (const a of PEN_ORDER) {
+    for (const a of ANIMAL_IDS) {
       const v = this.pens.get(a)!
+      if (!this.penIds.includes(a)) {
+        v.herdLayer.visible = v.bubble.visible = v.timer.visible = v.bar.visible = false
+        continue
+      }
+      v.bar.visible = true
       const started = s.farm.pens[a].startedAtSec !== null
       const ready = penReady(s, a)
       const p = penProgress(s, a)
@@ -510,7 +528,7 @@ export class FarmScene {
     const { px } = this.f
     for (const e of events) {
       if (e.type !== 'harvested') continue
-      const r = 'plot' in e.from ? this.plots[e.from.plot]?.cell : this.pens.get(e.from.pen)?.rect
+      const r = 'plot' in e.from ? this.plots[e.from.plot]?.cell : (this.penIds.includes(e.from.pen) ? this.pens.get(e.from.pen)?.rect : undefined)
       if (!r) continue
       const text = new Text({
         text: `+${e.amount}`,

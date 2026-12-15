@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { ANIMAL_IDS } from '../../src/core/data'
 import { nextRandom } from '../../src/core/rng'
 import { critterPos, critterSpeed, herdSize, spawnHerd, stepCritter } from '../../src/render/critters'
 import type { Rect } from '../../src/render/layout'
@@ -19,7 +20,7 @@ const inside = (p: { x: number; y: number }, b: Rect) =>
 
 describe('spawnHerd', () => {
   it('spawns the herd size inside the box', () => {
-    for (const a of ['pork', 'poultry', 'shrimp'] as const) {
+    for (const a of ANIMAL_IDS) {
       const herd = spawnHerd(a, BOX, 7)
       expect(herd).toHaveLength(herdSize[a])
       for (const c of herd) expect(inside(c, BOX)).toBe(true)

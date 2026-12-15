@@ -21,7 +21,7 @@ export interface Critter {
   startSec: number
 }
 
-export const herdSize: Record<AnimalId, number> = { pork: 2, poultry: 3, seafood: 3 }
+export const herdSize: Record<AnimalId, number> = { pork: 2, poultry: 3, shrimp: 3, oyster: 3, duck: 3, crab: 2 }
 
 /** Furthest one walk goes from where it stands. */
 const STEP_X = 46
@@ -41,7 +41,10 @@ const MIN_WALK_SEC = 0.2
 export const CRITTER: Record<AnimalId, { speed: number; swims: boolean }> = {
   pork: { speed: 35, swims: false },
   poultry: { speed: 35, swims: false },
-  seafood: { speed: 50, swims: true },
+  shrimp: { speed: 50, swims: true },
+  oyster: { speed: 10, swims: true },
+  duck: { speed: 35, swims: false },
+  crab: { speed: 30, swims: false },
 }
 
 export function critterSpeed(a: AnimalId): number {

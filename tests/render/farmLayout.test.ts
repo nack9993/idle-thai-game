@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLANT_STAGES } from '../../src/art/farmSprites'
-import { FARM_OVERLAY, farmLayout, farmPx, type Insets, overlayBands } from '../../src/render/farmLayout'
+import { pensFor } from '../../src/core/data'
+import { FARM_OVERLAY, farmLayout, farmPx, type Insets, NO_INSETS, overlayBands } from '../../src/render/farmLayout'
 import { frame, type Rect, uiZoom } from '../../src/render/layout'
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -33,8 +34,15 @@ describe.each([
     expect(pensBottom).toBeLessThanOrEqual(plotsTop)
     for (const r of [L.barn, L.compost, L.sign]) expect(r.y).toBeGreaterThanOrEqual(plotsBottom)
     // Pig pen left, shrimp pond in the middle, chicken coop right.
-    expect(L.pens.pork.x).toBeLessThan(L.pens.shrimp.x)
-    expect(L.pens.shrimp.x).toBeLessThan(L.pens.poultry.x)
+    expect(L.pens.pork!.x).toBeLessThan(L.pens.shrimp!.x)
+    expect(L.pens.shrimp!.x).toBeLessThan(L.pens.poultry!.x)
+  })
+
+  it('lays out two pens at the mall, wider than three', () => {
+    const three = farmLayout(w, h)
+    const two = farmLayout(w, h, NO_INSETS, pensFor(4))
+    expect(Object.keys(two.pens)).toEqual(['crab', 'poultry'])
+    expect(two.pens.crab!.w).toBeGreaterThan(three.pens.pork!.w)
   })
 })
 
@@ -61,7 +69,7 @@ describe.each([
   })
 
   it('moves the farm down by the top inset', () => {
-    expect(farmLayout(w, h, insets).pens.pork.y).toBeGreaterThan(farmLayout(w, h).pens.pork.y)
+    expect(farmLayout(w, h, insets).pens.pork!.y).toBeGreaterThan(farmLayout(w, h).pens.pork!.y)
   })
 })
 
