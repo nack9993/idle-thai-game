@@ -76,6 +76,7 @@ Meaning of each kind:
   - `export const REPLACED_KEY = 'sfi.save.replaced'`
   - `async replaceState(raw: string): Promise<boolean>`: deserialize. If invalid, return false and change nothing. Otherwise write the current serialized save to `REPLACED_KEY`, set state, reset `accumulator`/`sinceSave`, and run `applyOffline(state, now())` so cloud time away still counts. Then `save()` and return true.
   - `serialized(): string`: `serialize(this.state)`, for uploading without touching `lastSavedAt`.
+  - `async backupReplaced(raw: string): Promise<void>`: writes `raw` to `REPLACED_KEY` (used when the player keeps local over cloud).
 
 - [ ] **Step 1: Failing tests:**
   - After `replaceState(otherRaw)`, `c.state.stars` equals the other save's value, and `store.get(REPLACED_KEY)` deserializes to the old state.
@@ -161,20 +162,22 @@ Provider steps:
 - Consumes: `resolve` (Task 1), `GameController.replaceState`/`serialized` (Task 2), `CloudSync`, `CloudBackend` (Task 3), `AuthPort` (Task 4).
 - Produces:
   - `export const CLOUD_FETCH_TIMEOUT_MS = 5000`
-  - `async reconcile(deps: { auth: AuthPort; backend: CloudBackend; controller: GameController; sync: CloudSync }): Promise<Resolution>`. It sets `sync.uid`, fetches with the timeout, then acts on the resolution:
+  - `type SyncDeps = { auth: AuthPort; backend: CloudBackend; controller: GameController; sync: CloudSync }`
+  - `type SyncOutcome = { resolution: Resolution; cloudBlob: string | null }` (the UI needs `cloudBlob` to call `choose`)
+  - `async reconcile(deps: SyncDeps): Promise<SyncOutcome>`. It sets `sync.uid`, fetches with the timeout, then acts on the resolution:
     - fetch error or timeout → treat as `keep` and push nothing
     - `useLocal` → `sync.flush()`
     - `useCloud` → `controller.replaceState(cloud.blob)`
     - `ask` → act on nothing; return it for the UI
-  - `async choose(which: 'local' | 'cloud', deps, cloudBlob: string): Promise<void>`: `cloud` → `replaceState` then flush; `local` → back up the cloud blob to `REPLACED_KEY`, then flush.
-  - `async linkAccount(p: Provider, deps): Promise<Resolution>`: `auth.link(p)`. If not `switched`, flush (same uid, so local is already this account's save) and return `keep`. If `switched`, return `reconcile(deps)`.
+  - `async choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob: string): Promise<void>`: `cloud` → `replaceState` then flush; `local` → `controller.backupReplaced(cloudBlob)`, then flush.
+  - `async linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutcome>`: `auth.link(p)`. If not `switched`, flush (same uid, so local is already this account's save) and return `{ resolution: {kind:'keep'}, cloudBlob: null }`. If `switched`, return `reconcile(deps)`.
 
 - [ ] **Step 1: Failing tests** with a fake `AuthPort` and `createMemoryBackend()`:
-  - A backend whose `fetch` never resolves → `reconcile` resolves `{kind:'keep'}` after the timeout (fake timers), and the backend stays empty.
+  - A backend whose `fetch` never resolves → `reconcile` resolves with `resolution.kind === 'keep'` after the timeout (fake timers), and the backend stays empty.
   - A backend whose fetch rejects → `keep`, no push.
   - Cloud progressed, local fresh → state becomes cloud and `REPLACED_KEY` holds the old local.
-  - Both progressed → returns `ask` and the backend doc is unchanged.
-  - `linkAccount` with `switched: true` and that uid's cloud progressed → returns `ask`. The cloud doc is **not** overwritten (Review Focus 5).
+  - Both progressed → `resolution.kind === 'ask'`, `cloudBlob` equals the cloud doc blob, and the backend doc is unchanged.
+  - `linkAccount` with `switched: true` and that uid's cloud progressed → `resolution.kind === 'ask'`. The cloud doc is **not** overwritten (Review Focus 5).
   - `choose('local')` → the cloud doc now equals local, and `REPLACED_KEY` holds the old cloud blob.
 - [ ] **Step 2:** `npx vitest run tests/app/accountFlow.test.ts` → FAIL
 - [ ] **Step 3:** Implement.
@@ -212,7 +215,7 @@ i18n keys (th / en):
 Boot wiring in `main.ts`, after `controller.load()`:
 - `const fb = initFirebase()`. If null, skip all cloud code.
 - Else create `CloudSync(fb.backend, () => controller.serialized(), navigator.userAgent.slice(0, 60), Date.now)`.
-- `fb.auth.current() ?? await fb.auth.signInAnon()` (catch → stay offline), then `reconcile`. If `ask`, set `savePick`.
+- `fb.auth.current() ?? await fb.auth.signInAnon()` (catch → stay offline), then `reconcile`. If `ask`, set `savePick` from the outcome (`{ ...resolution, cloudBlob }`). After `signOut()`, set `sync.uid` to the new anonymous uid and keep the local save.
 - Call `sync.tick(dt)` in the ticker, and `void sync.flush()` in the `document.hidden` branch.
 
 - [ ] **Step 1:** Implement the store signals, i18n, `ReceiptPaper` extraction (Home must look the same), the Account row and `SavePickModal`. In the modal, pressing a receipt calls `choose` and then clears `savePick`. The modal has no close button: the player must choose.
