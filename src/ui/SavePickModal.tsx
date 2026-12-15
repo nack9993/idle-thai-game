@@ -1,9 +1,14 @@
 import { useState } from 'preact/hooks'
 import type { SaveSummary } from '../app/saveSync'
 import { ReceiptPaper } from './Home'
-import { t } from './i18n'
+import { getLang, t } from './i18n'
 import { usePresence } from './motion'
 import { cloudActions, savePick } from './store'
+
+/** When the save was made, as a short local date and time. */
+function savedDate(ms: number): string {
+  return new Date(ms).toLocaleString(getLang() === 'th' ? 'th-TH' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' })
+}
 
 /** One save as a pressable receipt, labelled with where it lives. */
 function PickReceipt({ summary, label, recommended, disabled, onPick }: {
@@ -21,6 +26,7 @@ function PickReceipt({ summary, label, recommended, disabled, onPick }: {
           <>
             <span class="home-receipt-name">{label}</span>
             {recommended && <span class="pick-badge">{t('recommended')}</span>}
+            <span class="home-receipt-day pick-date">{savedDate(summary.savedAt)}</span>
           </>
         }
       />
