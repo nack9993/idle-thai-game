@@ -2,7 +2,7 @@ import type { AuthPort, Provider } from '../platform/firebase'
 import type { GameController } from './controller'
 import type { CloudBackend, CloudDoc, CloudSync } from './cloudSync'
 import { CURRENT_SAVE_VERSION, checksum } from '../core/save'
-import { resolve, type Resolution } from './saveSync'
+import { isFresh, resolve, type Resolution } from './saveSync'
 
 export const CLOUD_FETCH_TIMEOUT_MS = 5000
 
@@ -57,7 +57,9 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   const base = doc ? await controller.readCloudBase() : null
   if (stale()) return keep(uid)
   // The cloud still holds what this device last pushed or adopted, so the local save descends from it.
-  const descends = doc !== null && base !== null && base.uid === uid && checksum(doc.blob) === base.sum
+  // A fresh local save (reset, or a corrupt save replaced) never does: resolve() then adopts the cloud.
+  const descends =
+    doc !== null && base !== null && base.uid === uid && checksum(doc.blob) === base.sum && !isFresh(controller.state)
   const resolution: Resolution = descends ? { kind: 'useLocal' } : resolve(controller.serialized(), cloudRaw)
   switch (resolution.kind) {
     case 'useLocal':
@@ -97,7 +99,11 @@ export async function choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob
   // The sync stays paused until the picked save is in place.
   if (which === 'cloud') {
     if (!(await controller.replaceState(cloudBlob))) throw new Error('cloud save could not be applied')
-  } else await controller.backupReplaced(cloudBlob)
+  } else {
+    await controller.backupReplaced(cloudBlob)
+    // The local save does not descend from the rejected cloud save; the next push records a new base.
+    await controller.clearCloudBase()
+  }
   // A reconcile that started while we saved owns the sync now; leave its pause alone.
   if (!current()) return false
   if (which === 'cloud') await controller.writeCloudBase(uid as string, cloudBlob)

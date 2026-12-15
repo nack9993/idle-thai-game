@@ -426,10 +426,75 @@ describe('synced base', () => {
   })
 
   it('without a base the old rule applies: both progressed asks', async () => {
-    const { deps, backend, store } = await setup({ local: progressed(4000, 1) })
+    const { deps, backend, controller } = await setup({ local: progressed(4000, 1) })
     backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
-    expect(await store.get(CLOUD_BASE_KEY)).toBeNull()
+    expect(await controller.readCloudBase()).toBeNull()
     expect((await reconcile(deps)).resolution.kind).toBe('ask')
+  })
+})
+
+describe('synced base invalidation', () => {
+  const base = async (store: KeyValueStore) => JSON.parse((await store.get(CLOUD_BASE_KEY)) ?? 'null')
+
+  it('A1: a matching base does not push a fresh local save over the cloud', async () => {
+    const cloud = progressed(5000, 2)
+    const doc = toDoc(cloud, 'other')
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', doc)
+    const { deps, controller, store } = await setup({ local: progressed(4000, 1), backend })
+    await controller.reset()
+    // Even if the base survived (written after the reset), a fresh local save must not count as descending.
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: checksum(cloud) }))
+    const out = await reconcile(deps)
+    expect(out.resolution.kind).toBe('useCloud')
+    expect(controller.state.lifetimeEarned.eq(D(5000))).toBe(true)
+    expect(backend.docs.get('u1')).toBe(doc)
+  })
+
+  it('B2: adopting the cloud save clears the old base even if recording the new one fails', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000, 2), 'other'))
+    const { deps, controller, store } = await setup({ backend })
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: 'previous' }))
+    controller.writeCloudBase = async () => {}
+    expect((await reconcile(deps)).resolution.kind).toBe('useCloud')
+    expect(await base(store)).toBeNull()
+  })
+
+  it('B2: picking the cloud save clears the old base even if recording the new one fails', async () => {
+    const { deps, backend, controller, store } = await setup({ local: progressed(4000, 1) })
+    backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
+    backend.push = () => new Promise(() => {})
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: 'previous' }))
+    const out = await reconcile(deps)
+    expect(out.resolution.kind).toBe('ask')
+    controller.writeCloudBase = async () => {}
+    expect(await choose('cloud', deps, out.cloudBlob!, out.uid)).toBe(true)
+    expect(await base(store)).toBeNull()
+  })
+
+  it('B3: picking local clears the base before the push', async () => {
+    const { deps, backend, store } = await setup({ local: progressed(4000, 1) })
+    const cloud = progressed(9000, 2)
+    backend.docs.set('u1', toDoc(cloud, 'other'))
+    backend.push = () => new Promise(() => {})
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: 'previous' }))
+    const out = await reconcile(deps)
+    expect(await choose('local', deps, out.cloudBlob!, out.uid)).toBe(true)
+    expect(await base(store)).toBeNull()
+  })
+
+  it('B3: after picking local the base is the pushed local blob, never the rejected cloud one', async () => {
+    const { deps, backend, store, sync } = await setup({ local: progressed(4000, 1) })
+    const cloud = progressed(9000, 2)
+    backend.docs.set('u1', toDoc(cloud, 'other'))
+    const out = await reconcile(deps)
+    expect(await choose('local', deps, out.cloudBlob!, out.uid)).toBe(true)
+    await sync.flush()
+    await new Promise((r) => setTimeout(r, 0))
+    const b = await base(store)
+    expect(b).toEqual({ uid: 'u1', sum: checksum(backend.docs.get('u1')!.blob) })
+    expect(b.sum).not.toBe(checksum(cloud))
   })
 })
 

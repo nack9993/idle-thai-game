@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { AUTOSAVE_SEC, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, REPLACED_KEY, SAVE_KEY } from '../../src/app/controller'
-import { deserialize, serialize } from '../../src/core/save'
+import { AUTOSAVE_SEC, CLOUD_BASE_KEY, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, REPLACED_KEY, SAVE_KEY } from '../../src/app/controller'
+import { checksum, deserialize, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 import { createMemoryStore } from '../../src/platform/storage'
 
@@ -146,5 +146,50 @@ describe('GameController.replaceState', () => {
     expect(deserialize(c.serialized())?.stars).toBe(c.state.stars)
     await c.backupReplaced('raw')
     expect(await store.get(REPLACED_KEY)).toBe('raw')
+  })
+})
+
+describe('GameController cloud base', () => {
+  const BASE = JSON.stringify({ uid: 'u1', sum: 'abc' })
+
+  it('reset clears the base', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    await c.writeCloudBase('u1', c.serialized())
+    expect(await c.readCloudBase()).toEqual({ uid: 'u1', sum: checksum(c.serialized()) })
+    await c.reset()
+    expect(await c.readCloudBase()).toBeNull()
+    expect(await store.get(CLOUD_BASE_KEY)).not.toBe(BASE)
+  })
+
+  it('load of a corrupt save clears the base', async () => {
+    const { make, store } = setup()
+    await store.set(SAVE_KEY, 'garbage')
+    await store.set(CLOUD_BASE_KEY, BASE)
+    const c = make()
+    expect((await c.load()).isNew).toBe(true)
+    expect(await c.readCloudBase()).toBeNull()
+  })
+
+  it('load of a valid save keeps the base', async () => {
+    const { make, store } = setup()
+    const a = make()
+    await a.load()
+    await a.save()
+    await store.set(CLOUD_BASE_KEY, BASE)
+    const b = make()
+    expect((await b.load()).isNew).toBe(false)
+    expect(await b.readCloudBase()).toEqual({ uid: 'u1', sum: 'abc' })
+  })
+
+  it('clearCloudBase swallows store errors', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    store.set = async () => {
+      throw new Error('quota')
+    }
+    await expect(c.clearCloudBase()).resolves.toBeUndefined()
   })
 })

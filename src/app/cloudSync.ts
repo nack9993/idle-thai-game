@@ -95,9 +95,13 @@ export class CloudSync {
     try {
       const doc = toDoc(this.getRaw(), this.device)
       await this.backend.push(uid, doc)
-      this.onPushed?.(uid, doc.blob)
-      this.lastSyncedAt = this.now()
-      this.pending = false
+      // The account switched (or a reconcile disarmed the sync) during the upload: the push landed,
+      // but recording it would mark a base for an account this device no longer syncs with.
+      if (this.uid === uid) {
+        this.onPushed?.(uid, doc.blob)
+        this.lastSyncedAt = this.now()
+        this.pending = false
+      }
       return true
     } catch {
       this.pending = true

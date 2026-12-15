@@ -42,6 +42,8 @@ export class GameController {
     if (raw !== null && loaded === null) await this.store.set(CORRUPT_KEY, raw)
     if (!loaded) {
       this.state = createInitialState(this.now(), randomSeed())
+      // The fresh game does not descend from any cloud save.
+      await this.clearCloudBase()
       return { offline: { seconds: 0, earned: D(0) }, isNew: true }
     }
     this.state = loaded
@@ -54,6 +56,8 @@ export class GameController {
     this.accumulator = 0
     this.sinceSave = 0
     await this.save()
+    // The fresh game no longer descends from the cloud save, so it must not be pushed over it unasked.
+    await this.clearCloudBase()
   }
 
   /** Advances the simulation by real elapsed time; long gaps are dropped (offline covers them). */
@@ -101,6 +105,8 @@ export class GameController {
   async replaceState(raw: string): Promise<boolean> {
     const next = deserialize(raw)
     if (!next) return false
+    // The old base describes the save being replaced; the caller records a new one once this succeeds.
+    await this.clearCloudBase()
     await this.backupReplaced(this.serialized())
     this.state = next
     this.accumulator = 0
@@ -127,6 +133,17 @@ export class GameController {
       await this.store.set(CLOUD_BASE_KEY, JSON.stringify({ uid, sum: checksum(blob) }))
     } catch {
       // Without a base the next launch falls back to asking, which loses nothing.
+    }
+  }
+
+  /** Forgets the synced base, so the next reconcile cannot treat the local save as descending. Best effort. */
+  async clearCloudBase(): Promise<void> {
+    try {
+      // KeyValueStore has no remove; readCloudBase reads 'null' as no base.
+      await this.store.set(CLOUD_BASE_KEY, 'null')
+    } catch {
+      // Ignored: a failed clear only matters together with other failures, and the
+      // fresh-local check in reconcile still keeps an empty game from being pushed.
     }
   }
 

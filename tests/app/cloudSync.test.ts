@@ -164,3 +164,29 @@ describe('CloudSync', () => {
     expect(JSON.parse(pushed[1]).data.lifetimeEarned).toBe('c')
   })
 })
+
+describe('CloudSync account switch during a push', () => {
+  for (const next of ['u2', null] as const) {
+    it(`does not record a base for the old uid when the uid became ${next}`, async () => {
+      let release!: () => void
+      const gate = new Promise<void>((r) => (release = r))
+      const b = createMemoryBackend()
+      const backend: CloudBackend = {
+        fetch: b.fetch,
+        push: async (u, d) => {
+          await gate
+          await b.push(u, d)
+        },
+      }
+      const pushed: [string, string][] = []
+      const s = new CloudSync(backend, raw, 'dev', () => 5, (u, blob) => pushed.push([u, blob]))
+      s.uid = 'u1'
+      const p = s.flush()
+      s.uid = next
+      release()
+      expect(await p).toBe(true)
+      expect(pushed).toEqual([])
+      expect(s.lastSyncedAt).toBeNull()
+    })
+  }
+})
