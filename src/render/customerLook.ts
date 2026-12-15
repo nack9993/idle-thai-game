@@ -109,8 +109,8 @@ interface LookSet {
 export const ARCHETYPE_LOOKS: Record<ArchetypeId, LookSet> = {
   office: { outfits: [1, 6, 7, 8], hairs: ['short', 'ponytail', 'long'], gears: ['tie'] },
   student: { outfits: [9, 10, 11], hairs: ['bowl', 'short', 'ponytail'], gears: ['backpack'] },
-  local: { outfits: [2, 12, 13], hairs: ['short', 'long', 'cap', 'bowl'], gears: ['plain'] },
-  foodie: { outfits: [0, 3, 4, 5], hairs: ['cap', 'ponytail', 'bowl', 'long'], gears: ['backpack', 'plain'] },
+  local: { outfits: [2, 12, 13], hairs: ['short', 'long', 'bowl'], gears: ['plain'] },
+  foodie: { outfits: [0, 3, 4, 5], hairs: ['ponytail', 'bowl', 'long'], gears: ['backpack', 'plain'] },
   family: { outfits: [14, 15, 2], hairs: ['long', 'short', 'ponytail'], gears: ['plain'] },
 }
 
@@ -130,9 +130,10 @@ export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly Sheet
   office: { ids: ['officeMan'], every: 1 },
   // Every student comes from a sheet too: a schoolboy, a schoolgirl or one of the two university students.
   student: { ids: ['schoolBoy', 'schoolGirl', 'uniGirl', 'uniBoy'], every: 1 },
-  local: { ids: ['grandma'], every: 3 },
-  // Half the families are the mother-and-child sheet; the other half stay code-drawn.
-  family: { ids: ['momKid'], every: 2 },
+  // Locals, foodies and families are all sheet characters as well; no code-drawn customer is left.
+  local: { ids: ['grandma', 'capGuy'], every: 1 },
+  foodie: { ids: ['capGuy', 'thaiGirl'], every: 1 },
+  family: { ids: ['momKid'], every: 1 },
 }
 
 /** How a customer looks for this visit: picked from their archetype by their appearance seed. */

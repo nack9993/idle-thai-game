@@ -7,11 +7,13 @@
  */
 import type { Anim, View } from './characters'
 import type { Palette, Sprite } from './pixels'
+import { capGuy } from './sheets/capGuy'
 import { grandma } from './sheets/grandma'
 import { momKid } from './sheets/momKid'
 import { officeMan } from './sheets/officeMan'
 import { schoolBoy } from './sheets/schoolBoy'
 import { schoolGirl } from './sheets/schoolGirl'
+import { thaiGirl } from './sheets/thaiGirl'
 import { uniBoy } from './sheets/uniBoy'
 import { uniGirl } from './sheets/uniGirl'
 
@@ -29,13 +31,13 @@ export interface SheetCharacter {
   idle?: Record<View, readonly string[]>
 }
 
-export const SHEET_IDS = ['uniGirl', 'uniBoy', 'grandma', 'officeMan', 'schoolBoy', 'schoolGirl', 'momKid'] as const
+export const SHEET_IDS = ['uniGirl', 'uniBoy', 'grandma', 'officeMan', 'schoolBoy', 'schoolGirl', 'momKid', 'capGuy', 'thaiGirl'] as const
 export type SheetId = (typeof SHEET_IDS)[number]
 
 /** Sheets whose frames already show a child walking along, so no code-drawn kid is added. */
 export const SHEETS_WITH_CHILD: ReadonlySet<SheetId> = new Set<SheetId>(['momKid'])
 
-export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = { uniGirl, uniBoy, grandma, officeMan, schoolBoy, schoolGirl, momKid }
+export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = { uniGirl, uniBoy, grandma, officeMan, schoolBoy, schoolGirl, momKid, capGuy, thaiGirl }
 
 /** Frames per second of the walk cycle. */
 export const SHEET_WALK_FPS = 10
