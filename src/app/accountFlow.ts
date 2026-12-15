@@ -70,8 +70,9 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
     case 'useCloud':
       // Stay disarmed until the cloud save is in place, so no push can carry the old local save.
       if (!(await controller.replaceState(cloudRaw as string))) throw new Error('cloud save could not be applied')
-      if (stale()) break
       await controller.writeCloudBase(uid, cloudRaw as string)
+      // A newer reconcile that started meanwhile owns the sync; do not arm over it.
+      if (stale()) break
       sync.uid = uid
       sync.paused = false
       break
