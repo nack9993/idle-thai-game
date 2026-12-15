@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { GRASS_TILES } from '../../src/art/grassTiles'
+import { PEN_DECOR } from '../../src/art/penDecor'
 import { PEN_KIT } from '../../src/art/penKit'
-import { penKitRuns } from '../../src/render/penKitPaint'
+import { penKitRuns, penLookOf, penLookOfKit } from '../../src/render/penKitPaint'
 
-const kit = PEN_KIT.crab!
+const kit = penLookOfKit(PEN_KIT.crab!)
 
 describe('penKitRuns', () => {
   it.each([
@@ -26,5 +28,12 @@ describe('penKitRuns', () => {
 
   it('is the same for the same seed', () => {
     expect(penKitRuns(kit, 75, 48, 9)).toEqual(penKitRuns(kit, 75, 48, 9))
+  })
+
+  it.each(Object.keys(PEN_DECOR) as (keyof typeof PEN_DECOR)[])('covers a phone pen with the %s decor', (a) => {
+    const look = penLookOf(PEN_KIT.crab!, PEN_DECOR[a], GRASS_TILES[0])
+    const covered = Array.from({ length: 48 }, () => Array<boolean>(49).fill(false))
+    for (const r of penKitRuns(look, 49, 48, 5)) for (let i = 0; i < r.len; i++) covered[r.y][r.x + i] = true
+    expect(covered.every((row) => row.every(Boolean))).toBe(true)
   })
 })

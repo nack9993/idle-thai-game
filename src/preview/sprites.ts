@@ -20,6 +20,8 @@ import {
 } from '../art/characters'
 import { DISH, hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
 import * as FARM from '../art/farm'
+import { GRASS_TILES } from '../art/grassTiles'
+import { PEN_DECOR } from '../art/penDecor'
 import { PEN_KIT } from '../art/penKit'
 import { SHEET_CUSTOMERS, SHEET_IDS, SHEET_IDLE_FRAME, SHEET_WALK_FPS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
 import { DECOR } from '../art/decor'
@@ -32,7 +34,7 @@ import { ANGRY_SEC, ARCHETYPE_SHEETS, BORED_SEC, queueFeeling } from '../render/
 import { decorPieces, type DecorTiers } from '../render/decor'
 import { CART_H, frame, FRONT_STRIP } from '../render/layout'
 import { bakeLightmap } from '../render/lightmap'
-import { penKitRuns } from '../render/penKitPaint'
+import { penKitRuns, penLookOf } from '../render/penKitPaint'
 import { type LocationTheme, type Paint, stageOf, themeFor } from '../render/themes'
 import { visitorLook } from '../render/visitorLook'
 
@@ -469,13 +471,13 @@ function onGrass(s: Sprite, scale: number, label: string): { c: HTMLCanvasElemen
     [248, 38, 'desktop'],
   ]
   const PS = 3
-  for (const [id, kit] of Object.entries(PEN_KIT)) {
-    if (!kit) continue
+  for (const [id, decor] of Object.entries(PEN_DECOR)) {
+    const look = penLookOf(PEN_KIT.crab!, decor, GRASS_TILES[0])
     const row = labelledRow($('farm-pens'), id)
     for (const [w, h, label] of PEN_SIZES) {
       const c = canvas(w, h, PS, `${id} pen, ${label}`)
       const ctx = c.getContext('2d')!
-      for (const r of penKitRuns(kit, w, h, id.length * 31)) {
+      for (const r of penKitRuns(look, w, h, id.length * 31)) {
         ctx.fillStyle = hex(r.color)
         ctx.fillRect(r.x * PS, r.y * PS, r.len * PS, PS)
       }

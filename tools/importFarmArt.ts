@@ -46,6 +46,8 @@ interface Job {
   bg: Bg
   /** Game pixels per source grid cell. */
   scale: number
+  /** Per-frame overrides of `scale`, left to right. */
+  frameScale?: readonly (number | undefined)[]
   /** Line the frames up as one group (same w×h) on this anchor; otherwise each frame is cropped alone. */
   align?: Anchor
   /** Add a dark ink outline (the art has none). */
@@ -56,14 +58,20 @@ interface Job {
   fringe?: boolean
   /** Drop pinkish cells touching the background, repeatedly: light art (cream boards, spoked wheels) blended with the magenta. */
   pink?: boolean
+  /** Extra vote for dark colours (luma < 60) in the downscale, so thin outlines survive; 1 when the art's outlines are thick already. */
+  darkWeight?: number
   /** Weight of art against background in the downscale; above 1 keeps thin lines (antennae, legs). */
   thin?: number
   /** Connected bits smaller than this many cells are noise. */
   minSpeck?: number
+  /** Key out only cells within this RGB distance of pure magenta, not every magenta-tinted one: art with pink of its own (neon). */
+  keyDist?: number
   /** Force a cell size when the detector is fooled. */
   cell?: number
   /** Colour merge distance, when the default leaves too many colours. */
   merge?: number
+  /** Keep only the first `use` frames (the rest of the row is unused art). */
+  use?: number
   /** Use only one of `of` equal horizontal bands of the source (a sheet with several rows of frames). */
   rows?: { of: number; index: number }
 }
@@ -91,8 +99,8 @@ const CROP_ART = {
 } as Record<PlantId, string>
 const PLANTS = Object.keys(CROP_ART) as PlantId[]
 const CROP_SOURCES = [...new Set(Object.values(CROP_ART))]
-/** Walk frames per animal. Oyster, crab and duck borrow shrimp and chicken until their own art exists. */
-const ANIMALS = { pork: 'pig', poultry: 'chicken', shrimp: 'shrimp', oyster: 'shrimp', crab: 'shrimp', duck: 'chicken' } as const
+/** Walk frames per animal. Oysters have no walking art; their pen shows shrimp. */
+const ANIMALS = { pork: 'pig', poultry: 'chicken', shrimp: 'shrimp', oyster: 'shrimp', crab: 'crab', duck: 'duck' } as const
 /** The icon sheet ingredients-v2.jpeg: 4 rows of 7, reading order. */
 const ICON_SHEET = [
   ['pork', 'poultry', 'shrimp', 'rice', 'flour', 'basil', 'watermelon'],
@@ -119,6 +127,14 @@ const DISH_SHEET: readonly (readonly DishId[])[] = [
   ['khanom-jeeb', 'ped-yang', 'kuay-jap', 'khao-moo-daeng', 'bua-loy'],
   ['khao-soi', 'massaman', 'poo-pad-pong-karee', 'khao-niao-mamuang', 'cha-thai-pun'],
 ]
+
+const DECOR_SHEET = [
+  ['stool', 'table', 'plant', 'flag'],
+  ['lightbox', 'neon', 'spiritHouse', 'fan'],
+  ['parasol', 'parasolBig', 'stringLights', 'bunting'],
+] as const
+/** Smaller scales for the tall pieces (spirit house, parasols): the back row has room for about 39px above the road before it covers the dish slots. */
+const DECOR_TALL: readonly (readonly (number | undefined)[] | undefined)[] = [undefined, [, , 0.52], [0.47, 0.47]]
 
 const JOBS = {
   ...Object.fromEntries(
@@ -147,6 +163,14 @@ const JOBS = {
       { src: '../dishes/dishes.jpeg', rows: { of: DISH_SHEET.length, index }, frames: row.length, bg: 'magenta', scale: DISH_SCALE, outline: true, merge: 40 },
     ]),
   ),
+  // Shop decor, a 4x3 sheet on a 5.84px grid; scaled up (table 30 wide) so the small pieces stay readable.
+  // Row 2 holds the pink neon sign, so it keys out only near-pure magenta.
+  ...Object.fromEntries(
+    DECOR_SHEET.map((row, index) => [
+      `decor-${index + 1}`,
+      { src: '../decor/decor.jpeg', rows: { of: DECOR_SHEET.length, index }, frames: row.length, bg: 'magenta', scale: 0.6, frameScale: DECOR_TALL[index], darkWeight: 1, merge: 36, cell: 5.84, ...(index === 1 ? { keyDist: 110 } : { pink: true }) },
+    ]),
+  ),
   // The home alley cart, front view, on the same 112-wide grid as the scene's CART_W.
   'shop-soi': { src: '../shops/soi.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true },
   'shop-talad-nat': { src: '../shops/talad-nat.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.2 },
@@ -155,6 +179,9 @@ const JOBS = {
   'shop-hang': { src: '../shops/hang.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.21 },
   'animal-pig': { src: 'animal-pig.jpeg', frames: 2, bg: 'grey', scale: 0.55, align: 'centroid' },
   'animal-chicken': { src: 'animal-chicken.jpeg', frames: 2, bg: 'grey', scale: 0.3, align: 'centroid' },
+  // animals-duck-crab.jpeg: a row of 4 walk frames each, on magenta; the first two are used.
+  'animal-duck': { src: 'animals-duck-crab.jpeg', rows: { of: 2, index: 0 }, frames: 4, use: 2, bg: 'magenta', scale: 0.36, align: 'centroid' },
+  'animal-crab': { src: 'animals-duck-crab.jpeg', rows: { of: 2, index: 1 }, frames: 4, use: 2, bg: 'magenta', scale: 0.4, align: 'centroid' },
   'animal-shrimp': { src: 'animal-shrimp.jpeg', frames: 2, bg: 'grey', scale: 0.28, align: 'centroid', outline: true, thin: 2.5 },
   tree: { src: 'tree.jpeg', frames: 2, bg: 'magenta', scale: 0.5, align: 'soil', fringe: true },
   barn: { src: 'barn.jpeg', frames: 1, bg: 'magenta', scale: 0.5, shadow: true },
@@ -263,7 +290,11 @@ function sample(png: PNG, cell: number, ox: number, oy: number): Img {
 
 const isMagentaTinted = (c: Rgb) => c[0] - c[1] > 50 && c[2] - c[1] > 50 && Math.abs(c[0] - c[2]) < 70
 
-function keyBackground(img: Img, bg: Bg, shadow: boolean, fringe: boolean, pink = false): void {
+function keyBackground(img: Img, bg: Bg, shadow: boolean, fringe: boolean, pink = false, keyDist?: number): void {
+  if (bg === 'magenta' && keyDist !== undefined) {
+    img.px = img.px.map((c) => (c && dist(c, [255, 0, 255]) < keyDist ? null : c))
+    return
+  }
   if (bg === 'magenta') {
     img.px = img.px.map((c) => {
       if (!c || !isMagentaTinted(c)) return c
@@ -428,12 +459,12 @@ function quantize(frames: Img[], merge: number): { pal: Rgb[]; frames: Indexed[]
 // ---------- scaling ----------
 
 /** Each target pixel takes the palette entry covering most of it; the darkest entries count extra. */
-function downscale(img: Indexed, pal: Rgb[], scale: number, thin = 1): Indexed {
+function downscale(img: Indexed, pal: Rgb[], scale: number, thin = 1, darkWeight = 1.6): Indexed {
   const w = Math.max(1, Math.round(img.w * scale))
   const h = Math.max(1, Math.round(img.h * scale))
   const sx = img.w / w
   const sy = img.h / h
-  const weight = pal.map((c) => (luma(c) < 60 ? 1.6 : 1))
+  const weight = pal.map((c) => (luma(c) < 60 ? darkWeight : 1))
   const px: number[] = []
   for (let ty = 0; ty < h; ty++) {
     for (let tx = 0; tx < w; tx++) {
@@ -543,6 +574,23 @@ function alignGroup(frames: Indexed[], anchor: Anchor): Indexed[] {
   })
 }
 
+/** Drops border rows and columns that are empty in every frame of a same-size group. */
+function trimGroup(frames: Indexed[]): Indexed[] {
+  const { w, h } = frames[0]
+  const empty = (x0: number, y0: number, dx: number, dy: number, n: number) =>
+    frames.every((f) => Array.from({ length: n }, (_, i) => f.px[(y0 + i * dy) * w + x0 + i * dx]).every((c) => c < 0))
+  let l = 0
+  let r = w
+  let t = 0
+  let b = h
+  while (r - l > 1 && empty(l, 0, 0, 1, h)) l++
+  while (r - l > 1 && empty(r - 1, 0, 0, 1, h)) r--
+  while (b - t > 1 && empty(0, t, 1, 0, w)) t++
+  while (b - t > 1 && empty(0, b - 1, 1, 0, w)) b--
+  if (l === 0 && t === 0 && r === w && b === h) return frames
+  return frames.map((f) => ({ w: r - l, h: b - t, px: Array.from({ length: (r - l) * (b - t) }, (_, i) => f.px[(t + Math.floor(i / (r - l))) * w + l + (i % (r - l))]) }))
+}
+
 // ---------- jobs ----------
 
 interface Result {
@@ -566,7 +614,7 @@ function run(job: Job, tmp: string): Result {
   const png = job.rows ? band(src, job.rows.of, job.rows.index) : src
   const { cell, ox, oy } = detectGrid(png, job.cell)
   const img = sample(png, cell, ox, oy)
-  keyBackground(img, job.bg, job.shadow ?? false, job.fringe ?? false, job.pink)
+  keyBackground(img, job.bg, job.shadow ?? false, job.fringe ?? false, job.pink, job.keyDist)
   despeckle(img, job.minSpeck ?? 4)
   const q = quantize(splitFrames(img, job.frames), job.merge ?? MERGE_DIST)
   let pal = q.pal
@@ -575,11 +623,12 @@ function run(job: Job, tmp: string): Result {
     pal = [...pal, INK]
     ink = pal.length - 1
   }
-  let frames = q.frames.map((f) => {
-    const small = downscale(f, pal, job.scale, job.thin)
+  let frames = q.frames.map((f, i) => {
+    const small = downscale(f, pal, job.frameScale?.[i] ?? job.scale, job.thin, job.darkWeight)
     return job.outline ? addOutline(trim(dropLonePixels(small)), ink) : trim(small)
   })
-  if (job.align) frames = alignGroup(frames, job.align)
+  if (job.use) frames = frames.slice(0, job.use)
+  if (job.align) frames = trimGroup(alignGroup(frames, job.align))
   // Most merged colours vanish in the downscale; keep only the ones drawn.
   const used = [...new Set(frames.flatMap((f) => f.px.filter((c) => c >= 0)))].sort((a, b) => a - b)
   if (used.length - 1 > KEYS.length) throw new Error(`${job.src}: ${used.length} colours; raise its merge distance`)
@@ -717,6 +766,9 @@ function main(): void {
   one('SHOP_TUEK_THAEW', 'shop-tuek-thaew', 0, 'Shophouse ground floor, front view: a CART_W x CART_H body with a 1px outline around it.')
   one('SHOP_YAOWARAT', 'shop-yaowarat', 0, 'Chinatown shopfront, front view: a CART_W wide body whose roof eaves overhang 6px each side, with a 1px outline around it.')
   one('SHOP_HANG', 'shop-hang', 0, 'Mall kiosk, front view: a CART_W wide body only 90px tall (the scene stretches its counter to CART_H), with a 1px outline around it.')
+  out.push('/** Shop decor pieces; the two strips (stringLights, bunting) are one tile each, repeated by src/art/decor.ts. */', 'export const DECOR_ART = {')
+  DECOR_SHEET.forEach((row, r) => row.forEach((id, col) => entry(id, `decor-${r + 1}`, results.get(`decor-${r + 1}`)!.frames[col])))
+  out.push('} satisfies Record<string, Sprite>', '')
   one('TREE', 'tree', 0, 'Shade tree.')
   one('TREE_FRUIT', 'tree', 1, 'The same tree with ripe fruit; same size as TREE.')
   one('BARN', 'barn', 0, 'Barn on stilts (ยุ้งฉาง).')

@@ -1,293 +1,44 @@
+import { DECOR_ART } from './farmSprites'
 import type { Sprite } from './pixels'
 
 /**
  * Shop decor art. Each decor tier picks pieces from here; see src/render/decor.ts
- * for where they stand. Same palette keys and outline color as the rest of the art, and
- * sized against the 24×32 characters (a stool reaches their knee, a parasol clears their head).
+ * for where they stand. The pieces are imported AI art (art-src/decor/decor.jpeg via
+ * tools/importFarmArt.ts), sized against the 24×32 characters (a stool reaches their knee,
+ * a parasol clears their head).
  */
 
-function sprite(rows: readonly string[]): Sprite {
-  return { w: rows[0].length, h: rows.length, rows }
+/** `tile` repeated left to right until it is `w` wide. */
+function repeatX(tile: Sprite, w: number): Sprite {
+  const rows = tile.rows.map((row) => row.repeat(Math.ceil(w / tile.w)).slice(0, w))
+  return { w, h: tile.h, rows, pal: tile.pal }
 }
 
-/** Bulbs hung on a sagging wire, `w` wide, colors cycling. */
-function stringLights(w: number): Sprite {
-  const colors = ['y', 'r', 'n', 'o', 'g']
-  const rows = Array.from({ length: 5 }, () => [...'.'.repeat(w)])
-  const span = 16
-  for (let x = 0; x < w; x++) {
-    const t = (x % span) / span
-    const sag = Math.round(Math.sin(t * Math.PI) * 1.5)
-    rows[sag][x] = 'k'
-    if (x % span === span / 2) {
-      rows[sag + 1][x] = 'k'
-      rows[sag + 2][x] = colors[Math.floor(x / span) % colors.length]
+/** Centres of the hanging bulbs in a string-light strip: runs of columns with art below the wire. */
+function bulbCentres(s: Sprite): number[] {
+  const hangs = (x: number) => s.rows.slice(Math.ceil(s.h / 2)).some((row) => row[x] !== '.')
+  const centres: number[] = []
+  let start = -1
+  for (let x = 0; x <= s.w; x++) {
+    if (x < s.w && hangs(x)) {
+      if (start < 0) start = x
+    } else if (start >= 0) {
+      centres.push((start + x) / 2)
+      start = -1
     }
   }
-  return sprite(rows.map((r) => r.join('')))
+  return centres
 }
 
-/** Little triangle flags strung along the top of the roof sign. */
-function bunting(w: number): Sprite {
-  const colors = ['r', 'y', 'n', 'w']
-  const top = 'k'.repeat(w)
-  const a: string[] = []
-  const b: string[] = []
-  for (let x = 0; x < w; x++) {
-    const i = Math.floor(x / 4)
-    const k = x % 4
-    const c = colors[i % colors.length]
-    a.push(k === 3 ? '.' : c)
-    b.push(k === 1 ? c : '.')
-  }
-  return sprite([top, a.join(''), b.join('')])
-}
+const { stringLights, bunting, ...pieces } = DECOR_ART
 
 export const DECOR = {
-  stool: sprite([
-    '.kkkkkkkk.',
-    'krrrrrrrrk',
-    'krwrrrrrRk',
-    'kRRRRRRRRk',
-    '.kkkkkkkk.',
-    '.kR....Rk.',
-    '.kR....Rk.',
-    '.kRkkkkRk.',
-    '.kR....Rk.',
-    '.kk....kk.',
-  ]),
-  table: sprite([
-    'kkkkkkkkkkkkkkkkkkkkkkkk',
-    'kwwwwwwwwwwwwwwwwwwwwwwk',
-    'kpppppppppppppppppppppPk',
-    'kPPPPPPPPPPPPPPPPPPPPPPk',
-    'kkkkkkkkkkkkkkkkkkkkkkkk',
-    '..ke................ek..',
-    '...ke..............ek...',
-    '....ke............ek....',
-    '.....ke..........ek.....',
-    '.....keekkkkkkkkeek.....',
-    '.....ke..........ek.....',
-    '....ke............ek....',
-    '...ke..............ek...',
-    '..kk................kk..',
-  ]),
-  plant: sprite([
-    '....g.g....',
-    '..g.gGg.g..',
-    '.gGgGgGgGg.',
-    'gGgGgGgGgGg',
-    '.gGgGgGgGG.',
-    'gGgGGgGGgGg',
-    '.gGGgGgGGg.',
-    '..gGgGgGg..',
-    '....kGk....',
-    'kkkkkkkkkkk',
-    'kooooooooOk',
-    'kOOOOOOOOOk',
-    '.kooooooOk.',
-    '.koooooOOk.',
-    '..kOOOOOk..',
-    '...kkkkk...',
-  ]),
-  flag: sprite([
-    'kkkkkkkkk',
-    'kyyyyyyyk',
-    'kyrrrrryk',
-    'kyrwwwryk',
-    'kyrrrrryk',
-    'kyyyyyyyk',
-    'kyrrrrryk',
-    'kyrrrrryk',
-    'kyyyyyyyk',
-    'kkkkkkkkk',
-    '....kE...',
-    '....kE...',
-    '....kE...',
-    '....kE...',
-    '....kE...',
-    '....kE...',
-    '....kE...',
-    '...kkkk..',
-  ]),
-  lightbox: sprite([
-    'kkkkkkkkkkkkkkkkkk',
-    'kwwwwwwwwwwwwwwwwk',
-    'kwyyyyyyyyyyyyyywk',
-    'kwyrrrrrrrrrrrrywk',
-    'kwyrwwrwwrwwrwrywk',
-    'kwyrwrrwrrwrrwrywk',
-    'kwyrwwrwwrwwrwrywk',
-    'kwyrrrrrrrrrrrrywk',
-    'kwyyyyyyyyyyyyyywk',
-    'kwyRRyyRRyyRRyyywk',
-    'kwyyyyyyyyyyyyyywk',
-    'kwyyybbbbbbbbyyywk',
-    'kwyyyyyyyyyyyyyywk',
-    'kwwwwwwwwwwwwwwwwk',
-    'kkkkkkkkkkkkkkkkkk',
-    '..kE..........kE..',
-    '..kE..........kE..',
-    '..kE..........kE..',
-    '..kE..........kE..',
-    '..kE..........kE..',
-    '.kkkk........kkkk.',
-    '.kkkk........kkkk.',
-  ]),
-  neon: sprite([
-    'kkkkkkkkkkkkkkkkkkkkkk',
-    'khhhhhhhhhhhhhhhhhhhhk',
-    'khzzzzzzzzzzzzzzzzzzhk',
-    'khzhhhhhhhhhhhhhhhhzhk',
-    'khzhhnnnhhhhhhnnnhhzhk',
-    'khzhnhhhnhhhhnhhhnhzhk',
-    'khzhnhhhhnhhnhhhhnhzhk',
-    'khzhnhhhhhnnhhhhhnhzhk',
-    'khzhhhhhhhhhhhhhhhhzhk',
-    'khzhhyyyyyyyyyyyyhhzhk',
-    'khzhhhhhhhhhhhhhhhhzhk',
-    'khzhhcchcchcchcchhhzhk',
-    'khzhhhhhhhhhhhhhhhhzhk',
-    'khzzzzzzzzzzzzzzzzzzhk',
-    'khhhhhhhhhhhhhhhhhhhhk',
-    'kkkkkkkkkkkkkkkkkkkkkk',
-    '...kE............kE...',
-    '...kE............kE...',
-    '...kE............kE...',
-    '...kE............kE...',
-    '...kE............kE...',
-    '...kE............kE...',
-    '..kkkk..........kkkk..',
-    '..kkkk..........kkkk..',
-  ]),
-  spiritHouse: sprite([
-    '........kk........',
-    '.......kYYk.......',
-    '......kYyyYk......',
-    '.....kYyyyyYk.....',
-    '....kYyyyyyyYk....',
-    '...kYYYYYYYYYYk...',
-    '..kYyyyyyyyyyyYk..',
-    '.kYYYYYYYYYYYYYYk.',
-    'kkkkkkkkkkkkkkkkkk',
-    '.kwwwwwwwwwwwwwwk.',
-    '.kwRRkkkkkkkkRRwk.',
-    '.kwRRkyyyyyykRRwk.',
-    '.kwRRkyYYYYykRRwk.',
-    '.kwRRkyyyyyykRRwk.',
-    '.kwRRkkkkkkkkRRwk.',
-    '.kwwwwwwwwwwwwwwk.',
-    'kkkkkkkkkkkkkkkkkk',
-    'kYyYyYyYyYyYyYyYyk',
-    '.kkkkkkkkkkkkkkkk.',
-    '..y.g.y.g.y.g.y...',
-    '...g.y.g.y.g.y....',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.......kTtk.......',
-    '.....kkkkkkkk.....',
-    '....kTTTTTTTTk....',
-    '....kkkkkkkkkk....',
-  ]),
-  parasol: sprite([
-    '.............krrrrk.............',
-    '............krwrrwrk............',
-    '..........kwrwwrrwwrwk..........',
-    '........kwrrwwrrrrwwrrwk........',
-    '......kwwrrwwwrrrrwwwrrwwk......',
-    '....kwwrrrwwwrrrrrrwwwrrrwwk....',
-    '..kwwwrrrwwwwrrrrrrwwwwrrrwwwk..',
-    'kwwwrrrrwwwwrrrrrrrrwwwwrrrrwwwk',
-    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-    'krrrk...krrrk...krrrk...krrrk...',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '...............kE...............',
-    '.............kkkkkk.............',
-  ]),
-  parasolBig: sprite([
-    '................knnnnk................',
-    '...............knwnnwnk...............',
-    '.............kwnwwnnwwnwk.............',
-    '...........kwnnwwnnnnwwnnwk...........',
-    '........kwwnnnwwnnnnnnwwnnnwwk........',
-    '......kwwnnnnwwwnnnnnnwwwnnnnwwk......',
-    '....kwwwnnnnwwwnnnnnnnnwwwnnnnwwwk....',
-    '..kwwwnnnnnwwwwnnnnnnnnwwwwnnnnnwwwk..',
-    'kwwwwnnnnnwwwwnnnnnnnnnnwwwwnnnnnwwwwk',
-    'kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk',
-    'knnnk...knnnk...knnnk...knnnk...knnnk.',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '..................kE..................',
-    '................kkkkkk................',
-  ]),
-  fan: sprite([
-    '.kkkkk.',
-    'keeeeek',
-    'kewEwek',
-    'keEkEek',
-    'kewEwek',
-    'keeeeek',
-    '.kkkkk.',
-    '...k...',
-    '..kkk..',
-  ]),
-  stringLights: stringLights(96),
-  bunting: bunting(72),
+  ...pieces,
+  stringLights: repeatX(stringLights, 96),
+  bunting: repeatX(bunting, 72),
 } as const satisfies Record<string, Sprite>
+
+/** Bulb centres along DECOR.stringLights, for the night glow. */
+export const LIGHT_BULBS: readonly number[] = bulbCentres(DECOR.stringLights)
 
 export type DecorSpriteId = keyof typeof DECOR

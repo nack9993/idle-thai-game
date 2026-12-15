@@ -1,6 +1,8 @@
 import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
+import { FIELD_KIT } from '../art/fieldKit'
 import { GRASS_TILES } from '../art/grassTiles'
+import { PEN_DECOR } from '../art/penDecor'
 import { PEN_KIT } from '../art/penKit'
 import { hex, spriteRuns, type Sprite } from '../art/pixels'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
@@ -15,7 +17,8 @@ import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
 import { bakeLightmap } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
-import { penKitRuns } from './penKitPaint'
+import { bedBox, cobblePaths, fitSprite } from './fieldPaint'
+import { penKitRuns, penLookOf } from './penKitPaint'
 import { spriteContext } from './scene'
 
 export type FarmObjectId = 'barn' | 'compost' | 'sign'
@@ -23,12 +26,7 @@ export type FarmObjectId = 'barn' | 'compost' | 'sign'
 const INK = 0x3a2420
 const PAPER = 0xfff0d8
 const GOLD = 0xffcf3f
-const DIRT = 0xc98d55
 const DIRT_LO = 0x9a6337
-const DIRT_HI = 0xdba36b
-const HOLE = 0x8a5530
-const HOLE_SHADE = 0x6e3f24
-const HOLE_RIM = 0xb37a46
 const WOOD = 0x9a5a2c
 const WOOD_LO = 0x6b3a1a
 const BAR_FILL = 0xa6e88a
@@ -38,15 +36,6 @@ const STUCK_TINT = 0xb4b4a8
 const GLASS = 0xf3e6c4
 const BULB_LIT = 0xfff6cf
 const BULB_GLOW = 0xffb347
-/** Pen floor and fence colours; `speckW` is the width of a floor speckle (ripples are wider than mud). */
-const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; speckW: number; rail: number; post: number }> = {
-  pork: { floor: 0xb07a4a, speck: 0x96643a, speckW: 1, rail: WOOD, post: WOOD_LO },
-  shrimp: { floor: 0x4aa3df, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x3a86c0 },
-  oyster: { floor: 0x3f8fc4, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x2f6f9c },
-  crab: { floor: 0xe3c98f, speck: 0x4aa3df, speckW: 3, rail: WOOD, post: WOOD_LO },
-  duck: { floor: 0x8fc77a, speck: 0x4aa3df, speckW: 3, rail: WOOD, post: WOOD_LO },
-  poultry: { floor: 0xe7c66a, speck: 0xc9a54a, speckW: 1, rail: WOOD, post: WOOD_LO },
-}
 const OBJECTS: readonly FarmObjectId[] = ['barn', 'compost', 'sign']
 
 /** Share of ground tiles that are plain grass; the rest carry clover, flowers or stones. */
@@ -292,14 +281,10 @@ export class FarmScene {
     const W = Math.ceil(this.f.artW)
     const H = Math.ceil(this.f.artH)
     this.drawGround(W, H)
-
-    // Dirt field with notched pixel corners, a lit top lip and a dark bottom lip.
+    // Dark bottom lip under the dirt yard.
     const fl = this.art(this.layout.field)
     const n = 3
-    g.rect(fl.x + n, fl.y, fl.w - 2 * n, fl.h).fill(DIRT)
-    g.rect(fl.x, fl.y + n, fl.w, fl.h - 2 * n).fill(DIRT)
-    g.rect(fl.x + n, fl.y, fl.w - 2 * n, 1).fill(DIRT_HI)
-    g.rect(fl.x + n, fl.y + fl.h - 2, fl.w - 2 * n, 2).fill(DIRT_LO)
+    g.rect(fl.x + n, fl.y + fl.h - 1, fl.w - 2 * n, 1).fill(DIRT_LO)
   }
 
   /** Grass ground: the plain tile, with a seeded scatter of detail tiles, baked into one texture. */
@@ -316,11 +301,31 @@ export class FarmScene {
         ctx.drawImage(tileCanvas(pick), x, y)
       }
     }
+    this.paintField(ctx)
     const old = this.ground.texture
     const tex = Texture.from(canvas)
     tex.source.scaleMode = 'nearest'
     this.ground.texture = tex
     if (old !== Texture.EMPTY) old.destroy(true)
+  }
+
+  /** The field into the ground texture: a dirt yard with notched corners, cobbles between the beds. */
+  private paintField(ctx: CanvasRenderingContext2D): void {
+    const fl = this.art(this.layout.field)
+    const n = 3
+    const tiled = (s: Sprite, r: Rect) => {
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(r.x, r.y, r.w, r.h)
+      ctx.clip()
+      for (let y = r.y; y < r.y + r.h; y += s.h) for (let x = r.x; x < r.x + r.w; x += s.w) ctx.drawImage(spriteCanvas(s), x, y)
+      ctx.restore()
+    }
+    tiled(FIELD_KIT.dirt, { x: fl.x + n, y: fl.y, w: fl.w - 2 * n, h: fl.h })
+    tiled(FIELD_KIT.dirt, { x: fl.x, y: fl.y + n, w: fl.w, h: fl.h - 2 * n })
+    // From the layout: drawBackground runs before resize() updates the plot views' cells.
+    const cells = this.layout.plots.map((r) => this.art(r))
+    for (const path of cobblePaths(cells)) tiled(FIELD_KIT.cobble, path)
   }
 
   private drawTrees(): void {
@@ -337,33 +342,28 @@ export class FarmScene {
     place(TREE, 'farm:tree', W - (W - fl.x - fl.w) - 6, fl.y + 4)
     place(TREE, 'farm:tree', fl.x - TREE.w + 4, fl.y + fl.h - TREE.h - 2)
     place(TREE_FRUIT, 'farm:tree-fruit', fl.x + fl.w - 4, fl.y + fl.h - TREE.h + 6)
+
+    // Props around the field: flower boxes and a can on its top edge, a fence under it, fruit by the trees.
+    const K = FIELD_KIT
+    const prop = (key: keyof typeof FIELD_KIT, x: number, y: number) => place(K[key], `farm:kit:${key}`, x, y)
+    const top = fl.y - K.flowerBox.h + 4
+    prop('flowerBox', fl.x + 4, top)
+    prop('wateringCan', fl.x + 4 + K.flowerBox.w + 2, fl.y - K.wateringCan.h + 4)
+    prop('flowerBox', fl.x + fl.w - 4 - K.flowerBox.w, top)
+    const bottom = fl.y + fl.h - 3
+    prop('fence', fl.x + fl.w - 4 - K.fence.w, bottom)
+    prop('orangeCrate', fl.x - K.orangeCrate.w - 1, fl.y + Math.round(fl.h * 0.55))
+    prop('mangoBasket', fl.x + fl.w + 1, fl.y + Math.round(fl.h * 0.3))
   }
 
-  /** Pen floors and fences; drawn into the background, under the animals. Pens with an art kit tile it. */
+  /** Pen floors, props and fences from the pen decor art; drawn into the background, under the animals. */
   private drawPenFloors(): void {
     const g = this.bg
     for (const a of this.penIds) {
       const r = this.pens.get(a)!.rect
-      const look = PEN_LOOK[a]
       g.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2).fill(INK)
-      const kit = PEN_KIT[a]
-      if (kit) {
-        for (const run of penKitRuns(kit, r.w, r.h, a.length * 31)) g.rect(r.x + run.x, r.y + run.y, run.len, 1).fill(run.color)
-        continue
-      }
-      g.rect(r.x, r.y, r.w, r.h).fill(look.floor)
-      // Speckles (mud, ripples or straw).
-      const rand = seededRandom(a.length * 31)
-      for (let k = 0; k < Math.floor((r.w * r.h) / 40); k++) {
-        const x = r.x + 3 + Math.floor(rand() * (r.w - 6))
-        const y = r.y + 3 + Math.floor(rand() * (r.h - 6))
-        g.rect(x, y, look.speckW, 1).fill(look.speck)
-      }
-      // Two-pixel rail with posts every 6 px.
-      g.rect(r.x, r.y, r.w, 2).fill(look.rail).rect(r.x, r.y + r.h - 2, r.w, 2).fill(look.rail)
-      g.rect(r.x, r.y, 2, r.h).fill(look.rail).rect(r.x + r.w - 2, r.y, 2, r.h).fill(look.rail)
-      for (let x = r.x; x < r.x + r.w; x += 6) g.rect(x, r.y, 1, 2).fill(look.post).rect(x, r.y + r.h - 2, 1, 2).fill(look.post)
-      for (let y = r.y; y < r.y + r.h; y += 6) g.rect(r.x, y, 2, 1).fill(look.post).rect(r.x + r.w - 2, y, 2, 1).fill(look.post)
+      const look = penLookOf(PEN_KIT.crab!, PEN_DECOR[a], GRASS_TILES[0])
+      for (const run of penKitRuns(look, r.w, r.h, a.length * 31)) g.rect(r.x + run.x, r.y + run.y, run.len, 1).fill(run.color)
     }
   }
 
@@ -440,28 +440,34 @@ export class FarmScene {
     this.plots.forEach((v, i) => {
       const { cell } = v
       const cx = cell.x + Math.floor(cell.w / 2)
-      const bottom = cell.y + cell.h - 4
       const plot = s.farm.plots[i]
       const locked = i >= owned
       const next = i === owned
-      const holeKey = locked ? 'faded' : 'open'
+      const crop = !locked ? plot?.crop ?? null : null
+      // A growing crop's bed is watered; a ripe or empty one is dry.
+      const variant = locked ? 'bedLocked' : crop && !isRipe(s, i) ? 'bedWet' : 'bed'
+      const bed = bedBox(cell, FIELD_KIT[variant])
+      // The planting hole sits a little below the bed's middle; crops stand in it.
+      const bottom = bed.y + Math.round(bed.h * 0.55) + 1
+      const holeKey = `${variant}:${bed.w}x${bed.h}`
       if (v.holeKey !== holeKey) {
-        this.drawHole(v.hole, cx, bottom, Math.min(cell.w - 4, 20), locked)
+        v.hole.context = spriteContext(`farm:${holeKey}`, fitSprite(FIELD_KIT[variant], bed.w, bed.h))
+        v.hole.position.set(bed.x, bed.y)
         v.holeKey = holeKey
       }
       v.sign.visible = next
       v.price.visible = next && this.visible
       if (next) {
-        v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), bottom - PRICE_SIGN.h + 2)
+        // Where resize() put the price text: on the board, near the cell's foot.
+        v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), cell.y + cell.h - 4 - PRICE_SIGN.h + 2)
         const price = this.formatCash(plotCost(s))
         v.price.text = price
         v.price.scale.set(1)
         const room = (PRICE_SIGN.w - 2) * this.f.px
         if (v.price.width > room) v.price.scale.set(room / v.price.width)
       }
-      const crop = !locked ? plot?.crop ?? null : null
       v.plus.visible = !locked && crop === null
-      if (v.plus.visible) v.plus.position.set(cx - 3, bottom - 12)
+      if (v.plus.visible) v.plus.position.set(cx - 3, bottom - 6)
       if (crop) {
         const p = plotProgress(s, i)
         const stage = plantStage(p)
@@ -475,7 +481,7 @@ export class FarmScene {
         const ripe = isRipe(s, i)
         v.crop.tint = isPlotStuck(s, i) ? STUCK_TINT : 0xffffff
         v.crop.position.set(cx - Math.floor(sprite.w / 2), bottom - sprite.h - 1 - (ripe ? this.bob(3) : 0))
-        this.drawBar(v, ripe ? -1 : p, cx, bottom + 1, Math.min(cell.w - 6, 18))
+        this.drawBar(v, ripe ? -1 : p, cx, bed.y + bed.h - 6, Math.min(bed.w - 8, 20))
       } else {
         v.crop.visible = false
         v.cropKey = ''
@@ -499,20 +505,6 @@ export class FarmScene {
     const x = cx - Math.floor(w / 2)
     v.bar.clear().rect(x, y, w, 3).fill(INK)
     if (fill > 0) v.bar.rect(x + 1, y + 1, fill, 1).fill(BAR_FILL)
-  }
-
-  /** A round plot hole drawn in whole pixels: rim, dark lip on top, soil below. */
-  private drawHole(g: Graphics, cx: number, bottom: number, w: number, faded: boolean): void {
-    g.clear()
-    const h = 7
-    for (let row = 0; row < h; row++) {
-      const t = (row + 0.5 - h / 2) / (h / 2)
-      const half = Math.round((w / 2) * Math.sqrt(Math.max(0, 1 - t * t)))
-      const y = bottom - h + row
-      g.rect(cx - half - 1, y, 2 * half + 2, 1).fill(HOLE_RIM)
-      if (half > 0) g.rect(cx - half, y, 2 * half, 1).fill(row < 2 ? HOLE_SHADE : HOLE)
-    }
-    g.alpha = faded ? 0.4 : 1
   }
 
   private updatePens(s: GameState): void {
@@ -607,13 +599,12 @@ export class FarmScene {
   }
 }
 
-const tileCanvases: HTMLCanvasElement[] = []
+const spriteCanvases = new Map<Sprite, HTMLCanvasElement>()
 
-/** A grass tile rasterised once to its own canvas. */
-function tileCanvas(i: number): HTMLCanvasElement {
-  let c = tileCanvases[i]
+/** Any sprite rasterised once to its own canvas. */
+function spriteCanvas(s: Sprite): HTMLCanvasElement {
+  let c = spriteCanvases.get(s)
   if (c) return c
-  const s = GRASS_TILES[i]
   c = document.createElement('canvas')
   c.width = s.w
   c.height = s.h
@@ -622,6 +613,11 @@ function tileCanvas(i: number): HTMLCanvasElement {
     ctx.fillStyle = hex(r.color)
     ctx.fillRect(r.x, r.y, r.len, 1)
   }
-  tileCanvases[i] = c
+  spriteCanvases.set(s, c)
   return c
+}
+
+/** A grass tile rasterised once to its own canvas. */
+function tileCanvas(i: number): HTMLCanvasElement {
+  return spriteCanvas(GRASS_TILES[i])
 }

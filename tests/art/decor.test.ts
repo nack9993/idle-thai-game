@@ -7,7 +7,7 @@ describe('decor sprites', () => {
     expect(s.rows).toHaveLength(s.h)
     for (const row of s.rows) {
       expect(row.length).toBe(s.w)
-      for (const ch of row) expect(ch === '.' || ch in PAL, `char ${ch}`).toBe(true)
+      for (const ch of row) expect(ch === '.' || ch in PAL || (s.pal !== undefined && ch in s.pal), `char ${ch}`).toBe(true)
     }
   })
 })

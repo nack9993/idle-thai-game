@@ -244,7 +244,7 @@ const PREVIEW_SIZES = [
 
 async function preview(out: string): Promise<void> {
   const { PEN_KIT } = await import('../src/art/penKit')
-  const { penKitRuns } = await import('../src/render/penKitPaint')
+  const { penKitRuns, penLookOfKit } = await import('../src/render/penKitPaint')
   const S = 6
   const pad = 6
   const kits = Object.entries(PEN_KIT)
@@ -255,7 +255,7 @@ async function preview(out: string): Promise<void> {
     let x0 = pad
     const y0 = pad + k * (Math.max(...PREVIEW_SIZES.map(([, h]) => h)) + pad)
     for (const [w, h] of PREVIEW_SIZES) {
-      for (const r of penKitRuns(kit!, w, h, 7)) for (let i = 0; i < r.len; i++) art[y0 + r.y][x0 + r.x + i] = r.color
+      for (const r of penKitRuns(penLookOfKit(kit!), w, h, 7)) for (let i = 0; i < r.len; i++) art[y0 + r.y][x0 + r.x + i] = r.color
       x0 += w + pad
     }
   })

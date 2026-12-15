@@ -1,4 +1,4 @@
-import { DECOR, type DecorSpriteId } from '../art/decor'
+import { DECOR, LIGHT_BULBS, type DecorSpriteId } from '../art/decor'
 import type { UpgradeId } from '../core/types'
 import { CART_H, CART_W, FRONT_STRIP, type Frame } from './layout'
 import type { Light } from './lightmap'
@@ -28,11 +28,11 @@ const SPOT = {
   leftTable: -44,
   rightTable: 44,
   /** Stools stand in front of the table, either side of its middle. */
-  stoolOut: 8,
+  stoolOut: 7,
   parasolL: -38,
   parasolR: 38,
-  plantL: -25,
-  plantR: 25,
+  plantL: -20,
+  plantR: 20,
   shrine: -9,
   sign: 10,
 } as const
@@ -109,7 +109,7 @@ export function decorLights(tiers: DecorTiers, f: Frame): Light[] {
     if (p.sprite === 'neon') lights.push({ x: cx, y: oy + p.y + 8, rx: 32, ry: 26, strength: 0.9 })
     if (p.sprite === 'spiritHouse') lights.push({ x: cx, y: oy + p.y + 12, rx: 16, ry: 16, strength: 0.5 })
     if (p.sprite === 'stringLights') {
-      for (let x = 8; x < s.w; x += 16) lights.push({ x: ox + p.x + x, y: oy + p.y + 4, rx: 14, ry: 12, strength: 0.45 })
+      for (const x of LIGHT_BULBS) lights.push({ x: ox + p.x + x, y: oy + p.y + s.h - 2, rx: 12, ry: 10, strength: 0.4 })
     }
   }
   return lights

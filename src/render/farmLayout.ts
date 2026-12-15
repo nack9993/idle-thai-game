@@ -61,8 +61,8 @@ const COL_GAP = 10
 export const OBJECT_LABEL_ROOM = 14
 const PEN_GAP = 26
 const OBJECT_GAP = 8
-const FIELD_PAD = 10
-const PLOT_GAP = 8
+const FIELD_PAD = 14
+const PLOT_GAP = 14
 /** Smallest plot cell, CSS px: the codebase's tap minimum. */
 const MIN_CELL = 44
 /** Smallest pen / building row: room for its label, its bar and a tap. */
