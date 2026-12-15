@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
+import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import type { Sprite } from '../art/pixels'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
@@ -10,7 +10,8 @@ import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
 import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
-import { NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
+import { type Bulb, farmLamps, wireY } from './farmLights'
+import { bakeLightmap } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
 import { spriteContext } from './scene'
 
@@ -31,6 +32,10 @@ const WOOD = 0x9a5a2c
 const WOOD_LO = 0x6b3a1a
 const BAR_FILL = 0xa6e88a
 const FLOWER = [0xfff6d8, 0xffcf3f, 0xf29a8a] as const
+/** Unlit bulb glass by day; lit core and its glow by night. */
+const GLASS = 0xf3e6c4
+const BULB_LIT = 0xfff6cf
+const BULB_GLOW = 0xffb347
 /** Pen floor and fence colours; `speckW` is the width of a floor speckle (ripples are wider than mud). */
 const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; speckW: number; rail: number; post: number }> = {
   pork: { floor: 0xb07a4a, speck: 0x96643a, speckW: 1, rail: WOOD, post: WOOD_LO },
@@ -107,7 +112,12 @@ export class FarmScene {
   private readonly pensLayer = new Container()
   private readonly objectsLayer = new Container()
   private readonly hits = new Container()
-  private readonly night = new Graphics()
+  /** Poles, festoon wires and unlit bulbs, under the night tint. */
+  private readonly lamps = new Graphics()
+  /** Baked night lightmap: dark everywhere but the pools under the lamps. */
+  private readonly night = new PixiSprite()
+  /** The bulbs burning, over the night tint. */
+  private readonly nightLit = new Graphics()
   private readonly labels = new Container()
   private readonly plots: PlotView[] = []
   private readonly pens = new Map<AnimalId, PenView>()
@@ -131,7 +141,7 @@ export class FarmScene {
     private readonly formatCash: (d: Decimal) => string,
     private readonly dpr = 1,
   ) {
-    this.world.addChild(this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.night, this.hits)
+    this.world.addChild(this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
     app.stage.addChild(this.world, this.labels)
     for (let i = 0; i < MAX_PLOTS; i++) this.plots.push(this.makePlot())
     for (const a of ANIMAL_IDS) this.pens.set(a, this.makePen(a))
@@ -192,7 +202,6 @@ export class FarmScene {
     this.world.scale.set(px)
     this.drawBackground()
     this.drawTrees()
-    this.night.clear().rect(0, 0, Math.ceil(this.f.artW), Math.ceil(this.f.artH)).fill({ color: (NIGHT_RGB[0] << 16) | (NIGHT_RGB[1] << 8) | NIGHT_RGB[2], alpha: NIGHT_ALPHA })
 
     for (const c of this.hits.removeChildren()) c.destroy()
     this.layout.plots.forEach((r, i) => {
@@ -225,6 +234,45 @@ export class FarmScene {
     })
     for (const id of OBJECTS) this.addHit(this.art(this.layout[id]), () => this.objectTap(id))
     this.drawPenFloors()
+    this.drawLamps()
+  }
+
+  /** Where the barn sprite stands, in art px (same placement as updateObjects). */
+  private barnBox(): Rect {
+    const r = this.art(this.layout.barn)
+    return { x: r.x + Math.floor((r.w - BARN.w) / 2), y: r.y + r.h - Math.round(OBJECT_LABEL_ROOM / this.f.px) - BARN.h, w: BARN.w, h: BARN.h }
+  }
+
+  /** Farm lamps by day, their lit bulbs and the night lightmap they carve. */
+  private drawLamps(): void {
+    const L = farmLamps({ field: this.art(this.layout.field), pens: this.penIds.map((a) => this.pens.get(a)!.rect), barn: this.barnBox() })
+    const g = this.lamps.clear()
+    for (const p of L.poles) g.rect(p.x, p.top, 2, p.foot - p.top).fill(WOOD).rect(p.x + 1, p.top, 1, p.foot - p.top).fill(WOOD_LO)
+    for (const w of L.wires) for (let x = w.x0 + 1; x <= w.x1; x++) g.rect(x, Math.round(wireY(w, x)), 1, 1).fill(INK)
+    const glass = (b: Bulb, color: number) => g.rect(b.x, b.y, 2, 2).fill(color)
+    for (const b of L.bulbs) {
+      if (b.kind === 'pen') g.rect(b.x, b.y - 2, 1, 2).fill(INK)
+      if (b.kind === 'lantern') g.rect(b.x - 1, b.y - 1, 4, 4).fill(INK)
+      glass(b, GLASS)
+    }
+
+    const lit = this.nightLit.clear()
+    for (const b of L.bulbs) {
+      lit.rect(b.x - 1, b.y, 4, 2).fill({ color: BULB_GLOW, alpha: 0.6 }).rect(b.x, b.y - 1, 2, 4).fill({ color: BULB_GLOW, alpha: 0.6 })
+      lit.rect(b.x, b.y, 2, 2).fill(BULB_LIT)
+    }
+
+    const w = Math.ceil(this.f.artW)
+    const h = Math.ceil(this.f.artH)
+    const canvas = document.createElement('canvas')
+    canvas.width = w
+    canvas.height = h
+    canvas.getContext('2d')!.putImageData(new ImageData(bakeLightmap(w, h, L.lights), w, h), 0, 0)
+    const old = this.night.texture
+    const tex = Texture.from(canvas)
+    tex.source.scaleMode = 'nearest'
+    this.night.texture = tex
+    if (old !== Texture.EMPTY) old.destroy(true)
   }
 
   private addHit(r: Rect, tap: () => void): void {
@@ -364,6 +412,8 @@ export class FarmScene {
     this.darkShown = this.darkShown === null ? this.darkGoal : easeDarkness(this.darkShown, this.darkGoal, dtSec)
     this.night.alpha = nightLook(this.darkShown).overlayAlpha
     this.night.visible = this.night.alpha > 0.001
+    this.nightLit.alpha = this.night.alpha
+    this.nightLit.visible = this.night.visible
   }
 
   /** Two-frame bob used by ripe crops and the pen product bubbles. */
