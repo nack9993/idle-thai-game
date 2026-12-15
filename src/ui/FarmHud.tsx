@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { FARMHAND, INGREDIENT, PLANT_RIPE } from '../art/farm'
-import { COIN, ICON, LOCK } from '../art/pixels'
+import { ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand, sellIngredient } from '../core/actions'
 import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, pensFor, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
@@ -73,14 +73,7 @@ export function FarmHud() {
     <div class="farm-hud">
       <header class="farm-top">
         <div class="bar cash" aria-live="off">
-          <span class="medal">
-            <span class="medal-face">
-              <PixelIcon sprite={COIN} scale={3} />
-            </span>
-          </span>
-          <span class="well">
-            <span class="cash-amount">{formatCash(s.cash)}</span>
-          </span>
+          <span class="cash-amount">{formatCash(s.cash)}</span>
         </div>
         <h2 class="farm-title">{t('farmTitle')}</h2>
       </header>

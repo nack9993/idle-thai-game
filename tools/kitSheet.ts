@@ -29,7 +29,7 @@ export interface Box {
 
 /** Gemini's grid: this many cells across the image. */
 const GRID = 256
-/** Grid cells per art pixel. */
+/** Grid cells per art pixel, by default. */
 const DOWN = 2
 /** Dark colours (outlines, furrows) count this much extra in the downscale vote, so thin lines survive. */
 const DARK_WEIGHT = 1.6
@@ -134,20 +134,20 @@ function sampleCells(img: PNG, b: Box, opaque: boolean): Pix {
   return { w, h, px }
 }
 
-/** Shrinks by DOWN: each block takes its most-voted colour (dark ones weigh more); transparent if most of it is. */
-function downscale(img: Pix): Pix {
-  const w = Math.ceil(img.w / DOWN)
-  const h = Math.ceil(img.h / DOWN)
+/** Shrinks by `down`: each block takes its most-voted colour (dark ones weigh more); transparent if most of it is. */
+function downscale(img: Pix, down: number): Pix {
+  const w = Math.ceil(img.w / down)
+  const h = Math.ceil(img.h / down)
   const px: (Rgb | null)[] = []
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const votes: { c: Rgb; n: number }[] = []
       let clear = 0
       let cells = 0
-      for (let dy = 0; dy < DOWN; dy++) {
-        for (let dx = 0; dx < DOWN; dx++) {
-          const sx = x * DOWN + dx
-          const sy = y * DOWN + dy
+      for (let dy = 0; dy < down; dy++) {
+        for (let dx = 0; dx < down; dx++) {
+          const sx = x * down + dx
+          const sy = y * down + dy
           if (sx >= img.w || sy >= img.h) continue
           cells++
           const c = img.px[sy * img.w + sx]
@@ -170,9 +170,12 @@ function downscale(img: Pix): Pix {
   return { w, h, px }
 }
 
-/** One piece at art-pixel size. `opaque` keeps every cell (ground tiles). */
-export function piece(img: PNG, b: Box, opaque: boolean): Pix {
-  return downscale(sampleCells(img, b, opaque))
+/**
+ * One piece at art-pixel size. `opaque` keeps every cell (ground tiles). `down` is grid cells per art
+ * pixel: 2 for most kits, 1 for sheets drawn at Gemini's full grid (the HUD kit).
+ */
+export function piece(img: PNG, b: Box, opaque: boolean, down = DOWN): Pix {
+  return downscale(sampleCells(img, b, opaque), down)
 }
 
 /** Palette keys; `.` is transparent. */

@@ -1,7 +1,7 @@
 import { feedback } from '../app/feedback'
-import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN, TAB_ICON } from '../art/pixels'
+import { ICON, type Sprite, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
-import { dayNumber, hourOfDay, isNight } from '../core/daytime'
+import { darkness, dayNumber, hourOfDay } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
@@ -35,17 +35,6 @@ const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
   upgrades: { icon: TAB_ICON.up, label: 'tabUpgrades', skin: 'card' },
   farm: { icon: TAB_ICON.farm, label: 'tabFarm', skin: '' },
   pantry: { icon: TAB_ICON.crate, label: 'tabPantry', skin: 'crate' },
-}
-
-/** Round pixel badge that holds the icon at the left end of a meter bar. */
-function Medal({ sprite, scale = 3 }: { sprite: Sprite; scale?: number }) {
-  return (
-    <span class="medal">
-      <span class="medal-face">
-        <PixelIcon sprite={sprite} scale={scale} />
-      </span>
-    </span>
-  )
 }
 
 function TabButton({ id }: { id: PanelTab }) {
@@ -95,38 +84,39 @@ function MoveButton() {
   )
 }
 
-/** Waiting customers against seats, one cell per seat. */
+/** Waiting customers against seats, one cell per seat; the count sits under the bar. */
 function SeatsBar() {
   const s = controller().state
   const cap = seatCapacity(s)
   const used = Math.min(cap, s.queue.length)
   return (
-    <div class="bar" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
-      <Medal sprite={ICON.stool} />
-      <span class="well cells">
-        {Array.from({ length: cap }, (_, i) => (
-          <i key={i} class={i < used ? 'on' : undefined} />
-        ))}
-        <span class="cells-count">
-          {used}/{cap}
+    <div class="seats" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
+      <div class="bar seat-bar">
+        <span class="cells">
+          {Array.from({ length: cap }, (_, i) => (
+            <i key={i} class={i < used ? 'on' : undefined} />
+          ))}
         </span>
+      </div>
+      <span class="cells-count">
+        {used}/{cap}
       </span>
     </div>
   )
 }
 
-/** In-game day count and clock, e.g. "วันที่ 12 · 18:30". */
+/** In-game day count and clock, e.g. "วันที่ 12 · 18:30", on a noon, dusk/dawn or night pill. */
 function DayBadge() {
   const s = controller().state
   const hour = hourOfDay(s.worldTimeSec)
-  const night = isNight(hour)
+  const dark = darkness(hour)
+  const phase = dark === 0 ? 'noon' : dark === 1 ? 'night' : 'dusk'
   const hh = Math.floor(hour)
   const mm = Math.floor((hour - hh) * 6) * 10
   const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
   const day = dayNumber(s.worldTimeSec)
   return (
-    <div class={`soi-day${night ? ' night' : ''}`} aria-label={`${t('day')} ${day} ${clock}`}>
-      <PixelIcon sprite={night ? MOON : SUN} scale={2} />
+    <div class={`soi-day ${phase}`} aria-label={`${t('day')} ${day} ${clock}`}>
       <span>
         {t('day')} {day}
       </span>
@@ -163,10 +153,7 @@ function HudBody() {
       {!farm && <header class="hud-top">
         <div class="meters">
           <div class="bar cash" aria-live="off">
-            <Medal sprite={COIN} />
-            <span class="well">
-              <span class="cash-amount">{formatCash(s.cash)}</span>
-            </span>
+            <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
           <SeatsBar />
           <BoostChips />
@@ -177,11 +164,8 @@ function HudBody() {
             <span class="soi-en">{loc.nameEn}</span>
           </div>
           <div class="soi-row">
-            <button class="home-btn" aria-label={t('home')} onClick={goHome}>
-              <PixelIcon sprite={HOME} scale={2} />
-            </button>
+            <button class="home-btn" aria-label={t('home')} onClick={goHome} />
             <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
-              <PixelIcon sprite={STAR} scale={2} />
               {s.stars}
             </div>
           </div>
