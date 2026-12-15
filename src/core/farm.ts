@@ -1,5 +1,5 @@
 import {
-  BASE_PANTRY_CAP, CROPS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  BASE_PANTRY_CAP, CROPS, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
 import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationId } from './types'
@@ -125,4 +125,45 @@ export function farmhandPass(s: GameState): GameEvent[] {
     s.farm.pens[a].startedAtSec = s.worldTimeSec
   }
   return events
+}
+
+/**
+ * Takes the pantry units `dishes` dishes need, split evenly across the recipes of the chef-run open
+ * stations. Returns the covered fraction (0..1) of the units needed; 1 when nothing is drawn.
+ */
+export function drawForDishes(s: GameState, dishes: number): number {
+  const chefs = STATIONS.filter(({ id }) => s.stations[id].level > 0 && s.stations[id].hasChef)
+  if (chefs.length === 0 || dishes <= 0) return 1
+  const perStation = dishes / chefs.length
+  let needed = 0
+  let drawn = 0
+  for (const def of chefs) {
+    for (const [id, per] of Object.entries(recipeFor(s, def.id)) as [IngredientId, number][]) {
+      const want = Math.floor(perStation * per)
+      const taken = Math.min(want, s.pantry[id])
+      s.pantry[id] -= taken
+      needed += want
+      drawn += taken
+    }
+  }
+  return needed === 0 ? 1 : drawn / needed
+}
+
+/** The farmhand's work over a closed-game gap: whole cycles of every planted plot and running pen. */
+export function farmhandOffline(s: GameState, elapsedSec: number): void {
+  if (!s.farm.hasFarmhand || elapsedSec <= 0) return
+  const end = s.worldTimeSec + elapsedSec
+  const run = (crop: IngredientId, startedAtSec: number): number => {
+    const cycles = Math.floor((end - startedAtSec) / CROPS[crop].growSec)
+    if (cycles < 1) return startedAtSec
+    addToPantry(s, crop, cycles * cropYield(s, crop))
+    return startedAtSec + cycles * CROPS[crop].growSec
+  }
+  for (const plot of s.farm.plots) {
+    if (plot.crop) plot.plantedAtSec = run(plot.crop, plot.plantedAtSec)
+  }
+  for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
+    const pen = s.farm.pens[a]
+    if (pen.startedAtSec !== null) pen.startedAtSec = run(a, pen.startedAtSec)
+  }
 }

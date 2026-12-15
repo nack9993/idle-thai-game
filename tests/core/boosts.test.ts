@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { BOOST_IDS, boostCashAmount, claimVisitor, dismissVisitor, engageVisitor, spawnVisitor } from '../../src/core/boosts'
 import { BOOST_SEC, FIRST_VISITOR_SEC, STATION_BY_ID, STEP_SEC, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from '../../src/core/data'
 import { globalMultiplier, profitPerDish } from '../../src/core/economy'
+import { steadyIncomePerSec } from '../../src/core/economy'
+import { CASH_BOOST_SEC, MARKET_SHARE } from '../../src/core/data'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
 import type { GameEvent, GameState } from '../../src/core/types'
@@ -124,6 +126,13 @@ describe('claiming', () => {
     const s = unlocked()
     const floor = profitPerDish(STATION_BY_ID['som-tam'], 1).mul(globalMultiplier(s)).mul(10)
     expect(boostCashAmount(s).gte(floor)).toBe(true)
+  })
+
+  it('cash boost pays 5 min of income at market prices', () => {
+    const s = unlocked()
+    s.stations['som-tam'].level = 20
+    const expected = steadyIncomePerSec(s, false).mul(CASH_BOOST_SEC).mul(1 - MARKET_SHARE)
+    expect(boostCashAmount(s).toNumber()).toBeCloseTo(expected.toNumber(), 6)
   })
 
   it('claim still works after an engaged visitor waited 60 s', () => {

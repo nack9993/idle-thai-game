@@ -1,4 +1,4 @@
-import { BOOST_SEC, CASH_BOOST_SEC, STATION_BY_ID, STATIONS, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from './data'
+import { BOOST_SEC, CASH_BOOST_SEC, MARKET_SHARE, STATION_BY_ID, STATIONS, VISITOR_MAX_SEC, VISITOR_MIN_SEC, VISITOR_STAY_SEC } from './data'
 import { D, Decimal } from './decimal'
 import { globalMultiplier, profitPerDish, steadyIncomePerSec } from './economy'
 import { nextRandom } from './rng'
@@ -66,9 +66,9 @@ export function tickBoosts(s: GameState, dt: number, events: GameEvent[]): void 
   if (s.visitorTimerSec <= 1e-9) events.push(...spawnVisitor(s))
 }
 
-/** Cash the rider brings: CASH_BOOST_SEC of steady income, never less than 10 of the best dish. */
+/** Cash the rider brings: CASH_BOOST_SEC of steady income at market prices (pantry untouched), never less than 10 of the best dish. */
 export function boostCashAmount(s: GameState): Decimal {
-  const steady = steadyIncomePerSec(s, false).mul(CASH_BOOST_SEC)
+  const steady = steadyIncomePerSec(s, false).mul(CASH_BOOST_SEC).mul(1 - MARKET_SHARE)
   const best = STATIONS.filter(({ id }) => s.stations[id].level > 0).reduce(
     (max, def) => Decimal.max(max, profitPerDish(STATION_BY_ID[def.id], s.stations[def.id].level)),
     D(0),
