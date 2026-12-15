@@ -28,6 +28,14 @@
 4. **Push fails mid-play:** the error is swallowed, `pending` stays true, and the next trigger retries. Test in Task 3.
 5. **Linking an account already used on another device (`credential-already-in-use`):** switch to that uid, then run resolve. It must not upload the local save over that account's cloud save before the player picks. Test in Task 5.
 
+## Merge note: farm (`feat/farm`)
+`feat/farm` adds `farm` (plots, pens, barn, compost, farmhand) and `pantry` to `GameState`. The farm survives prestige; the pantry resets to 0. `CURRENT_SAVE_VERSION` stays 1, and old saves migrate. When the two branches merge:
+- **Recommend:** `resolve()` compares only `lifetimeEarned`. Farm progress should count too, so a save with a much bigger farm is not offered as the loser. One option is a tie-break or weighted score from plot count and upgrade tiers, next to `lifetimeEarned`.
+- **`isFresh()`:** a save that has bought plots or farm upgrades is not fresh, even if `lifetimeEarned` is under 100.
+- **`SaveSummary` / picker:** consider showing the farm (e.g. plot count) so the player can tell the two saves apart.
+- **Tests:** add `resolve` cases where the farm decides the outcome, and check that a cloud blob from a pre-farm build migrates.
+- Spec: `docs/superpowers/specs/2026-12-15-farm-ingredients-design.md` ("Cloud-save note") on `feat/farm`.
+
 ---
 
 ### Task 1: `resolve()` decides which save wins
