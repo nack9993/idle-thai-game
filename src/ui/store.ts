@@ -60,6 +60,8 @@ export interface CloudActions {
   signOut(): Promise<void>
   /** Applies the player's pick for the open `savePick`, then closes it. */
   pick(which: 'local' | 'cloud'): Promise<void>
+  /** Erases progress; also erases the cloud save while the sync is armed. */
+  reset(): Promise<void>
 }
 export const cloudActions = signal<CloudActions | null>(null)
 

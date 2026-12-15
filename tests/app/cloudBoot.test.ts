@@ -177,3 +177,21 @@ describe('startCloud link', () => {
     expect(hooks.needsRetry()).toBe(true)
   })
 })
+
+describe('startCloud reset', () => {
+  it('erases the cloud save too while the sync is armed', async () => {
+    const net = { online: true }
+    const { hooks, backend, controller } = await setup(net, linked)
+    controller.dispatch((s) => {
+      s.stars = 3
+      s.lifetimeEarned = D(5000)
+    })
+    hooks.hidden()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(JSON.parse(backend.docs.get('u1')!.blob).data.lifetimeEarned).toBe('5000')
+    await cloudActions.value!.reset()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(controller.state.stars).toBe(0)
+    expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
+  })
+})

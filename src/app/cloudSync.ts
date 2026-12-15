@@ -31,7 +31,17 @@ export function toDoc(raw: string, device: string): CloudDoc {
 }
 
 export class CloudSync {
-  uid: string | null = null
+  private armedUid: string | null = null
+  /** Bumped on every arm or disarm, so a push can tell it still belongs to the session that started it. */
+  private epoch = 0
+  /** The account uploads go to; null while disarmed. Every assignment starts a new arm epoch. */
+  get uid(): string | null {
+    return this.armedUid
+  }
+  set uid(v: string | null) {
+    this.armedUid = v
+    this.epoch++
+  }
   lastSyncedAt: number | null = null
   pending = false
   /** While true, flush() pushes nothing (the save picker is open and must not lose the cloud save). */
@@ -81,6 +91,12 @@ export class CloudSync {
     return this.run()
   }
 
+  /** Settles once the push in flight or queued is done (never rejects); null when there is none. */
+  settled(): Promise<void> | null {
+    const p = this.followUp ?? this.inFlight
+    return p ? p.then(() => undefined, () => undefined) : null
+  }
+
   private run(): Promise<boolean> {
     const p = this.push().finally(() => {
       if (this.inFlight === p) this.inFlight = null
@@ -91,13 +107,14 @@ export class CloudSync {
 
   private async push(): Promise<boolean> {
     const uid = this.uid
+    const epoch = this.epoch
     if (uid === null || this.paused) return false
     try {
       const doc = toDoc(this.getRaw(), this.device)
       await this.backend.push(uid, doc)
-      // The account switched (or a reconcile disarmed the sync) during the upload: the push landed,
-      // but recording it would mark a base for an account this device no longer syncs with.
-      if (this.uid === uid) {
+      // The sync was re-armed (account switch, or a newer reconcile even for the same uid) or paused
+      // during the upload: the push landed, but recording it could mark a base that claims false descent.
+      if (this.epoch === epoch && !this.paused) {
         this.onPushed?.(uid, doc.blob)
         this.lastSyncedAt = this.now()
         this.pending = false

@@ -190,3 +190,62 @@ describe('CloudSync account switch during a push', () => {
     })
   }
 })
+
+describe('CloudSync arm epoch', () => {
+  function gated() {
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const b = createMemoryBackend()
+    const backend: CloudBackend = {
+      fetch: b.fetch,
+      push: async (u, d) => {
+        await gate
+        await b.push(u, d)
+      },
+    }
+    return { backend, release: () => release() }
+  }
+
+  it('records no base when the same uid was disarmed and re-armed during the push', async () => {
+    const g = gated()
+    const pushed: string[] = []
+    const s = new CloudSync(g.backend, raw, 'dev', () => 5, (u) => pushed.push(u))
+    s.uid = 'u1'
+    const p = s.flush()
+    s.uid = null
+    s.uid = 'u1'
+    g.release()
+    expect(await p).toBe(true)
+    expect(pushed).toEqual([])
+  })
+
+  it('records no base when paused during the push', async () => {
+    const g = gated()
+    const pushed: string[] = []
+    const s = new CloudSync(g.backend, raw, 'dev', () => 5, (u) => pushed.push(u))
+    s.uid = 'u1'
+    const p = s.flush()
+    s.paused = true
+    g.release()
+    await p
+    expect(pushed).toEqual([])
+  })
+
+  it('settled() is null when idle', () => {
+    expect(new CloudSync(createMemoryBackend(), raw, 'dev', () => 5).settled()).toBeNull()
+  })
+
+  it('settled() waits for the in-flight push', async () => {
+    const g = gated()
+    const s = new CloudSync(g.backend, raw, 'dev', () => 5)
+    s.uid = 'u1'
+    void s.flush()
+    let done = false
+    const w = s.settled()!.then(() => (done = true))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(done).toBe(false)
+    g.release()
+    await w
+    expect(done).toBe(true)
+  })
+})

@@ -50,14 +50,16 @@ export class GameController {
     return { offline: applyOffline(this.state, this.now()), isNew: false }
   }
 
-  /** Erases all progress: a brand-new game replaces the save immediately. */
+  /** Erases all progress: a brand-new game replaces the save immediately; the old one is kept under REPLACED_KEY. */
   async reset(): Promise<void> {
+    await this.backupReplaced(this.serialized())
     this.state = createInitialState(this.now(), randomSeed())
     this.accumulator = 0
     this.sinceSave = 0
-    await this.save()
     // The fresh game no longer descends from the cloud save, so it must not be pushed over it unasked.
+    // Cleared before saving, so the base is never left behind a saved fresh game.
     await this.clearCloudBase()
+    await this.save()
   }
 
   /** Advances the simulation by real elapsed time; long gaps are dropped (offline covers them). */

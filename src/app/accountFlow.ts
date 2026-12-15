@@ -15,18 +15,21 @@ const keep = (uid: string | null): SyncOutcome => ({ resolution: { kind: 'keep' 
 /** Bumped by every reconcile; a call whose fetch settles after a newer call started is stale. */
 let gen = 0
 
-/** Fetches the cloud doc; rejects on backend error or after CLOUD_FETCH_TIMEOUT_MS. */
-async function fetchWithTimeout(backend: CloudBackend, uid: string): Promise<CloudDoc | null> {
+/** Settles like `p`, or rejects after CLOUD_FETCH_TIMEOUT_MS. */
+async function withTimeout<T>(p: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('cloud fetch timeout')), CLOUD_FETCH_TIMEOUT_MS)
+    timer = setTimeout(() => reject(new Error('cloud timeout')), CLOUD_FETCH_TIMEOUT_MS)
   })
   try {
-    return await Promise.race([backend.fetch(uid), timeout])
+    return await Promise.race([p, timeout])
   } finally {
     clearTimeout(timer)
   }
 }
+
+/** Fetches the cloud doc; rejects on backend error or after CLOUD_FETCH_TIMEOUT_MS. */
+const fetchWithTimeout = (backend: CloudBackend, uid: string): Promise<CloudDoc | null> => withTimeout(backend.fetch(uid))
 
 /** Reconciles the local save with the signed-in account's cloud save. Booting awaits auth before calling this. */
 export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
@@ -39,6 +42,16 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   }
   // Disarmed until the cloud save has been read: a push before that could overwrite it unseen.
   sync.uid = null
+  // Let an upload already in flight land first, so the read below sees it. Bounded: an offline
+  // upload may never settle, and the epoch bump above keeps it from recording a base anyway.
+  const uploading = sync.settled()
+  if (uploading) {
+    try {
+      await withTimeout(uploading)
+    } catch {
+      // Timed out: read anyway.
+    }
+  }
 
   let doc: CloudDoc | null
   try {
@@ -112,6 +125,25 @@ export async function choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob
   // Not awaited: the picker must close even when the upload cannot settle offline.
   void sync.flush()
   return true
+}
+
+/**
+ * Erases progress account-wide: the old save is kept under REPLACED_KEY, and when the sync is armed
+ * for the signed-in account (cloud read this session, no picker open) the fresh game is pushed at once,
+ * recording its base. Otherwise the reset stays local, the base is cleared, and the next reconcile decides.
+ */
+export async function resetGame(deps: SyncDeps): Promise<void> {
+  const { auth, controller, sync } = deps
+  const uid = sync.uid
+  const armed = () => uid !== null && sync.uid === uid && !sync.paused && auth.current()?.uid === uid
+  const wasArmed = armed()
+  await controller.reset()
+  if (!wasArmed || !armed()) return
+  // Re-arm: a push of the erased save still in flight then records no base.
+  sync.uid = uid
+  sync.markDirty()
+  // Not awaited: an offline upload may never settle; CloudSync retries on its own.
+  void sync.flush()
 }
 
 /** Rejects only when linking itself fails; a failure after the link is treated as offline. */

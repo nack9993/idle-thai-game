@@ -179,7 +179,8 @@ function ResetConfirm({ open, onClose }: { open: boolean; onClose: () => void })
   if (!shown) return null
   const erase = async () => {
     setBusy(true)
-    await controller().reset()
+    const actions = cloudActions.value
+    await (actions ? actions.reset() : controller().reset())
     isNewGame.value = true
     restartTutorial()
     pendingOffline.value = null

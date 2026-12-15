@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_FETCH_TIMEOUT_MS, choose, linkAccount, reconcile, type SyncDeps } from '../../src/app/accountFlow'
+import { CLOUD_FETCH_TIMEOUT_MS, choose, linkAccount, reconcile, resetGame, type SyncDeps } from '../../src/app/accountFlow'
 import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBackend, type CloudDoc } from '../../src/app/cloudSync'
 import { CLOUD_BASE_KEY, GameController, REPLACED_KEY } from '../../src/app/controller'
 import { D } from '../../src/core/decimal'
@@ -452,10 +452,12 @@ describe('synced base invalidation', () => {
   })
 
   it('B2: adopting the cloud save clears the old base even if recording the new one fails', async () => {
+    const cloud = progressed(5000, 2)
     const backend = createMemoryBackend()
-    backend.docs.set('u1', toDoc(progressed(5000, 2), 'other'))
+    backend.docs.set('u1', toDoc(cloud, 'other'))
     const { deps, controller, store } = await setup({ backend })
-    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: 'previous' }))
+    // A stale base that matches the cloud: the dangerous case.
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: checksum(cloud) }))
     controller.writeCloudBase = async () => {}
     expect((await reconcile(deps)).resolution.kind).toBe('useCloud')
     expect(await base(store)).toBeNull()
@@ -583,5 +585,132 @@ describe('adopting the cloud save arms the sync only once it is in place', () =>
     release()
     expect(await p).toBe(true)
     expect(sync.paused).toBe(false)
+  })
+})
+
+describe('fresh local, fresh cloud, matching base', () => {
+  it('resolves useLocal without a picker (new player relaunching in the tutorial)', async () => {
+    const { deps, backend, controller, store } = await setup()
+    const cloud = serialize(createInitialState(NOW, 9))
+    backend.docs.set('u1', toDoc(cloud, 'other'))
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: checksum(cloud) }))
+    expect((await reconcile(deps)).resolution.kind).toBe('useLocal')
+    await deps.sync.flush()
+    expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
+  })
+})
+
+describe('resetGame is account-wide', () => {
+  const HOUR = 3_600_000
+  const base = async (store: KeyValueStore) => JSON.parse((await store.get(CLOUD_BASE_KEY)) ?? 'null')
+
+  it('while armed: backs up the old save, pushes the fresh game and records its base', async () => {
+    const { deps, backend, controller, store, sync } = await setup({ local: progressed(4000, 1) })
+    expect((await reconcile(deps)).resolution.kind).toBe('useLocal')
+    await sync.flush()
+    const old = controller.serialized()
+    expect(backend.docs.get('u1')?.blob).toBe(old)
+    await resetGame(deps)
+    await sync.flush()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(await store.get(REPLACED_KEY)).toBe(old)
+    expect(controller.state.lifetimeEarned.lt(100)).toBe(true)
+    expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
+    expect(await base(store)).toEqual({ uid: 'u1', sum: checksum(controller.serialized()) })
+
+    // A relaunch does not bring the old progress back.
+    const later = await setup({ store, backend, now: NOW + HOUR })
+    expect((await reconcile(later.deps)).resolution.kind).not.toBe('useCloud')
+    expect(later.controller.state.lifetimeEarned.lt(100)).toBe(true)
+    await later.sync.flush()
+    expect(JSON.parse(backend.docs.get('u1')!.blob).data.lifetimeEarned).not.toBe('4000')
+  })
+
+  it('while disarmed: stays local, pushes nothing and clears the base', async () => {
+    const { deps, backend, controller, store, sync } = await setup({ local: progressed(4000, 1) })
+    const doc = toDoc(progressed(9000, 2), 'other')
+    backend.docs.set('u1', doc)
+    await store.set(CLOUD_BASE_KEY, JSON.stringify({ uid: 'u1', sum: checksum(doc.blob) }))
+    const old = controller.serialized()
+    expect(sync.uid).toBeNull()
+    await resetGame(deps)
+    await sync.flush()
+    expect(backend.docs.get('u1')).toBe(doc)
+    expect(await base(store)).toBeNull()
+    expect(await store.get(REPLACED_KEY)).toBe(old)
+  })
+
+  it('while the picker is open: pushes nothing', async () => {
+    const { deps, backend, sync } = await setup({ local: progressed(4000, 1) })
+    const doc = toDoc(progressed(9000, 2), 'other')
+    backend.docs.set('u1', doc)
+    expect((await reconcile(deps)).resolution.kind).toBe('ask')
+    await resetGame(deps)
+    await sync.flush()
+    expect(backend.docs.get('u1')).toBe(doc)
+  })
+})
+
+describe('reconcile and an in-flight push for the same account', () => {
+  function gatedBackend() {
+    const mem = createMemoryBackend()
+    const log: string[] = []
+    let gate: Promise<void> | null = null
+    let release: () => void = () => {}
+    const backend: MemBackend = {
+      docs: mem.docs,
+      fetch: async (uid) => {
+        log.push('fetch')
+        return mem.fetch(uid)
+      },
+      push: async (uid, doc) => {
+        if (gate) await gate
+        await mem.push(uid, doc)
+        log.push('push')
+      },
+    }
+    const hold = () => {
+      gate = new Promise<void>((r) => (release = r))
+    }
+    return { backend, log, hold, release: () => release() }
+  }
+
+  it('waits for the in-flight push before reading the cloud', async () => {
+    const g = gatedBackend()
+    const { deps, controller, sync } = await setup({ local: progressed(4000, 1), backend: g.backend })
+    await reconcile(deps)
+    await sync.flush()
+    g.hold()
+    controller.dispatch((s) => (s.lifetimeEarned = D(4500)))
+    const pushing = sync.flush()
+    g.log.length = 0
+    const again = reconcile(deps)
+    await new Promise((r) => setTimeout(r, 0))
+    g.release()
+    await pushing
+    await again
+    expect(g.log.slice(0, 2)).toEqual(['push', 'fetch'])
+  })
+
+  it('a push that lands after a same-uid re-arm records no base', async () => {
+    vi.useFakeTimers()
+    const g = gatedBackend()
+    const { deps, controller, sync, store } = await setup({ local: progressed(4000, 1), backend: g.backend })
+    await reconcile(deps)
+    await sync.flush()
+    g.hold()
+    controller.dispatch((s) => (s.lifetimeEarned = D(4500)))
+    const pushing = sync.flush()
+    // Another device uploads meanwhile.
+    g.backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
+    const again = reconcile(deps)
+    await vi.advanceTimersByTimeAsync(CLOUD_FETCH_TIMEOUT_MS)
+    expect((await again).resolution.kind).toBe('ask')
+    expect(sync.uid).toBe('u1')
+    const before = await store.get(CLOUD_BASE_KEY)
+    g.release()
+    await pushing
+    expect(await store.get(CLOUD_BASE_KEY)).toBe(before)
+    expect(await store.get(CLOUD_BASE_KEY)).not.toBe(JSON.stringify({ uid: 'u1', sum: checksum(g.backend.docs.get('u1')!.blob) }))
   })
 })

@@ -149,6 +149,20 @@ describe('GameController.replaceState', () => {
   })
 })
 
+describe('GameController reset backup', () => {
+  it('keeps the erased save under REPLACED_KEY', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    c.dispatch((s) => {
+      s.stars = 40
+    })
+    const old = c.serialized()
+    await c.reset()
+    expect(await store.get(REPLACED_KEY)).toBe(old)
+  })
+})
+
 describe('GameController cloud base', () => {
   const BASE = JSON.stringify({ uid: 'u1', sum: 'abc' })
 
@@ -160,7 +174,7 @@ describe('GameController cloud base', () => {
     expect(await c.readCloudBase()).toEqual({ uid: 'u1', sum: checksum(c.serialized()) })
     await c.reset()
     expect(await c.readCloudBase()).toBeNull()
-    expect(await store.get(CLOUD_BASE_KEY)).not.toBe(BASE)
+    expect(await store.get(CLOUD_BASE_KEY)).toBe('null')
   })
 
   it('load of a corrupt save clears the base', async () => {
