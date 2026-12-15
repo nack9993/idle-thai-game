@@ -139,9 +139,52 @@ describe('reconcile', () => {
   })
 })
 
+describe('reconcile races', () => {
+  it('ignores a stale reconcile that settles after the account switched', async () => {
+    const base = createMemoryBackend()
+    let release!: (d: CloudDoc | null) => void
+    const staleDoc = toDoc(progressed(7000, 3), 'other')
+    const slowAnon: MemBackend = {
+      ...base,
+      fetch: (uid) => (uid === 'anon' ? new Promise((r) => (release = r)) : base.fetch(uid)),
+    }
+    const { deps, sync, controller } = await setup({ backend: slowAnon, auth: fakeAuth('anon', { uid: 'u2', switched: true }) })
+    await deps.auth.signInAnon()
+    const a = reconcile(deps)
+    await deps.auth.link('google')
+    base.docs.set('u2', toDoc(progressed(5000, 4), 'other'))
+    await reconcile(deps)
+    expect(sync.uid).toBe('u2')
+    release(staleDoc)
+    expect((await a).resolution.kind).toBe('keep')
+    expect(sync.uid).toBe('u2')
+    expect(controller.state.lifetimeEarned.eq(D(5000))).toBe(true)
+    sync.tick(CLOUD_PUSH_SEC)
+    await sync.flush()
+    expect(base.docs.has('anon')).toBe(false)
+  })
+
+  it('clears a stale pause when a later reconcile resolves without asking', async () => {
+    const { deps, backend, sync } = await setup({ local: progressed(4000, 1) })
+    sync.paused = true
+    backend.docs.set('u1', toDoc(progressed(4000, 1), 'other'))
+    await reconcile(deps)
+    expect(sync.paused).toBe(false)
+  })
+
+  it('disarms the sync when there is no account', async () => {
+    const { deps, sync } = await setup({ auth: fakeAuth(null) })
+    sync.uid = 'old'
+    await reconcile(deps)
+    expect(sync.uid).toBeNull()
+  })
+})
+
 describe('linkAccount', () => {
   it('flushes and keeps when the uid did not change', async () => {
     const { deps, backend, controller } = await setup({ local: progressed(4000), auth: fakeAuth('anon', { uid: 'anon', switched: false }) })
+    await reconcile(deps)
+    backend.docs.clear()
     const out = await linkAccount('google', deps)
     expect(out).toEqual({ resolution: { kind: 'keep' }, cloudBlob: null })
     expect(deps.sync.uid).toBe('anon')
@@ -157,17 +200,50 @@ describe('linkAccount', () => {
     expect(backend.docs.get('u2')).toBe(doc)
   })
 
-  it('disarms the sync when the switched account cannot be fetched', async () => {
+  it('disarms an armed uid when the switched account cannot be fetched', async () => {
     vi.useFakeTimers()
     const base = createMemoryBackend()
-    const hang: MemBackend = { ...base, fetch: () => new Promise(() => {}) }
-    const { deps, sync } = await setup({ local: progressed(4000), backend: hang, auth: fakeAuth('anon', { uid: 'u2', switched: true }) })
+    const slowU2: MemBackend = { ...base, fetch: (uid) => (uid === 'u2' ? new Promise(() => {}) : base.fetch(uid)) }
+    const { deps, sync } = await setup({ local: progressed(4000), backend: slowU2, auth: fakeAuth('anon', { uid: 'u2', switched: true }) })
+    await deps.auth.signInAnon()
+    await reconcile(deps)
+    expect(sync.uid).toBe('anon')
+    base.docs.clear()
     const p = linkAccount('google', deps)
     await vi.advanceTimersByTimeAsync(CLOUD_FETCH_TIMEOUT_MS)
     expect((await p).resolution.kind).toBe('keep')
+    expect(sync.uid).toBeNull()
     sync.tick(CLOUD_PUSH_SEC)
     await sync.flush()
     expect(base.docs.size).toBe(0)
+  })
+
+  it('an unswitched link after a timed-out reconcile reads the cloud before pushing', async () => {
+    vi.useFakeTimers()
+    const base = createMemoryBackend()
+    let hang = true
+    const flaky: MemBackend = { ...base, fetch: (uid) => (hang ? new Promise(() => {}) : base.fetch(uid)) }
+    const { deps, sync } = await setup({ local: progressed(4000, 1), backend: flaky, auth: fakeAuth('anon', { uid: 'anon', switched: false }) })
+    const first = reconcile(deps)
+    await vi.advanceTimersByTimeAsync(CLOUD_FETCH_TIMEOUT_MS)
+    await first
+    hang = false
+    const doc = toDoc(progressed(9000, 2), 'other')
+    base.docs.set('anon', doc)
+    const out = await linkAccount('google', deps)
+    expect(out.resolution.kind).toBe('ask')
+    expect(base.docs.get('anon')).toBe(doc)
+    expect(sync.paused).toBe(true)
+  })
+
+  it('an unswitched link after a cloudTooNew reconcile leaves the newer doc alone', async () => {
+    const { deps, backend } = await setup({ local: progressed(4000), auth: fakeAuth('anon', { uid: 'anon', switched: false }) })
+    const doc = { ...toDoc(progressed(9000, 2), 'other'), v: 999 }
+    backend.docs.set('anon', doc)
+    expect((await reconcile(deps)).cloudTooNew).toBe(true)
+    const out = await linkAccount('google', deps)
+    expect(out.cloudTooNew).toBe(true)
+    expect(backend.docs.get('anon')).toBe(doc)
   })
 })
 

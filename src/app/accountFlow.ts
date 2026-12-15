@@ -27,8 +27,11 @@ async function fetchWithTimeout(backend: CloudBackend, uid: string): Promise<Clo
 /** Reconciles the local save with the signed-in account's cloud save. Booting awaits auth before calling this. */
 export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   const uid = deps.auth.current()?.uid
-  if (!uid) return keep()
   const { backend, controller, sync } = deps
+  if (!uid) {
+    sync.uid = null
+    return keep()
+  }
   // Disarmed until the cloud save has been read: a push before that could overwrite it unseen.
   sync.uid = null
 
@@ -38,11 +41,14 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   } catch {
     return keep()
   }
+  // The account changed while we were fetching: a newer reconcile owns the sync now.
+  if (deps.auth.current()?.uid !== uid) return keep()
   if (doc && doc.v > CURRENT_SAVE_VERSION) {
     // Written by a newer app version; an older client must never overwrite it.
     return { ...keep(), cloudTooNew: true }
   }
   sync.uid = uid
+  sync.paused = false
   const cloudRaw = doc?.blob ?? null
   const resolution = resolve(controller.serialized(), cloudRaw)
   switch (resolution.kind) {
@@ -74,7 +80,8 @@ export async function choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob
 export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutcome> {
   const { account, switched } = await deps.auth.link(p)
   if (!switched) {
-    deps.sync.uid = account.uid
+    // Push only if an earlier reconcile already read this account's cloud save; otherwise read first.
+    if (deps.sync.uid !== account.uid) return reconcile(deps)
     await deps.sync.flush()
     return keep()
   }
