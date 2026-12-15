@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { CHECK, DISH, ICON, LANDMARK, LOCK, STAR } from '../art/pixels'
+import { GROUND_URL, LANDMARK_ART, TRUCK_ART } from '../art/mapArt'
+import { CHECK, DISH, ICON, LOCK, STAR } from '../art/pixels'
 import { prestige } from '../core/actions'
 import { LOCATIONS, MENUS } from '../core/data'
 import { D } from '../core/decimal'
 import { canPrestige, prestigeStarsFor } from '../core/offline'
 import { formatCash } from './format'
 import { t } from './i18n'
-import { BLOCK, legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, riverX } from './mapLayout'
+import { legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, signAt } from './mapLayout'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { actCue, controller, mapOpen, version } from './store'
@@ -25,34 +26,12 @@ function stateOf(i: number, cur: number): NodeState {
 const pathOf = (pts: readonly Pt[]) => pts.map((p, k) => `${k ? 'L' : 'M'}${p.x} ${p.y}`).join('')
 const pct = (p: Pt) => ({ left: `${(p.x / MAP_W) * 100}%`, top: `${(p.y / MAP_H) * 100}%` })
 
-let city: preact.JSX.Element[] | null = null
-
-/** The printed city under the route: blocks and the river. Never changes, so built once. */
-function cityLayer(): preact.JSX.Element[] {
-  if (city) return city
-  const out: preact.JSX.Element[] = []
-  // River first, so blocks that would sit in the water are simply skipped.
-  for (let y = 0; y < MAP_H; y += 2) {
-    const x = Math.round(riverX(y))
-    out.push(<rect key={`b${y}`} class="m-bank" x={x - 8} y={y} width={16} height={2} />)
-    out.push(<rect key={`r${y}`} class="m-water" x={x - 5} y={y} width={10} height={2} />)
-    if (y % 14 === 0) out.push(<rect key={`h${y}`} class="m-ripple" x={x - 2 + ((y / 14) % 3)} y={y} width={3} height={1} />)
-  }
-  for (let by = 0; by < MAP_H; by += BLOCK) {
-    for (let bx = 0; bx < MAP_W; bx += BLOCK) {
-      const nearRiver = Math.min(riverX(by), riverX(by + BLOCK / 2), riverX(by + BLOCK)) - 8
-      if (bx + BLOCK - 2 > nearRiver) continue
-      const tone = ((bx / BLOCK) * 3 + (by / BLOCK) * 2) % 7 === 0 ? 'm-park' : 'm-block'
-      out.push(<rect key={`k${bx},${by}`} class={tone} x={bx + 3} y={by + 3} width={BLOCK - 6} height={BLOCK - 6} />)
-    }
-  }
-  // Fold creases: the map has been folded into thirds and opened again.
-  out.push(<rect key="f1" class="m-fold" x={33} y={0} width={0.6} height={MAP_H} />)
-  out.push(<rect key="f2" class="m-fold" x={66} y={0} width={0.6} height={MAP_H} />)
-  out.push(<rect key="f3" class="m-fold" x={0} y={80} width={MAP_W} height={0.6} />)
-  city = out
-  return out
-}
+/** A sprite's box on the map as CSS, in percent of the map so it scales with it. */
+const boxOf = (b: { x: number; y: number; w: number; h: number }) => ({
+  left: `${(b.x / MAP_W) * 100}%`,
+  top: `${(b.y / MAP_H) * 100}%`,
+  width: `${(b.w / MAP_W) * 100}%`,
+})
 
 /** Cash saved toward a lease. */
 function Progress({ lease }: { lease: number }) {
@@ -129,8 +108,6 @@ export function LocationMap() {
   }
 
   const truck = drive ? pointAlong(legPoints(drive.leg), drive.t) : { ...nodeAt(cur), dir: 1 as const }
-  // Parked, the truck pulls over on the side of the landmark away from the river.
-  const park = drive ? '' : nodeAt(cur).x > MAP_W / 3 ? ' park-left' : ' park-right'
   const loc = LOCATIONS[sel]
   const st = stateOf(sel, cur)
 
@@ -147,12 +124,8 @@ export function LocationMap() {
 
         <div class="map-table">
           <div class="map-paper">
-            <svg class="map-city" viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true">
-              <rect class="m-paper" width={MAP_W} height={MAP_H} />
-              {cityLayer()}
-              {LOCATIONS.slice(0, -1).map((_, i) => (
-                <path key={`road${i}`} class="m-road" d={pathOf(legPoints(i))} />
-              ))}
+            <img class="map-ground" src={GROUND_URL} alt="" draggable={false} />
+            <svg class="map-route" viewBox={`0 0 ${MAP_W} ${MAP_H}`} preserveAspectRatio="none" aria-hidden="true">
               {LOCATIONS.slice(0, -1).map((_, i) => (
                 <path key={`leg${i}`} class={i < cur ? 'm-leg done' : 'm-leg'} d={pathOf(legPoints(i))} />
               ))}
@@ -160,33 +133,39 @@ export function LocationMap() {
 
             {LOCATIONS.map((l, i) => {
               const ns = stateOf(i, cur)
+              const art = LANDMARK_ART[l.id]
+              const cls = `${ns}${i === sel ? ' sel' : ''}${ns === 'next' && ready ? ' ready' : ''}`
+              return (
+                <span key={`art-${l.id}`} class={`lm-art ${cls}`} style={boxOf(art)} aria-hidden="true" onClick={() => !driving && setPicked(i)}>
+                  <img src={art.url} alt="" draggable={false} />
+                  {ns === 'locked' && (
+                    <span class="lm-badge">
+                      <PixelIcon sprite={LOCK} scale={2} />
+                    </span>
+                  )}
+                  {ns === 'past' && (
+                    <span class="lm-badge">
+                      <PixelIcon sprite={CHECK} scale={2} />
+                    </span>
+                  )}
+                </span>
+              )
+            })}
+
+            {LOCATIONS.map((l, i) => {
+              const ns = stateOf(i, cur)
               return (
                 <button
                   key={l.id}
-                  class={`lm ${ns}${i === sel ? ' sel' : ''}${ns === 'next' && ready ? ' ready' : ''}`}
-                  style={pct(nodeAt(i))}
+                  class={`lm-sign ${ns}${i === sel ? ' sel' : ''}${ns === 'next' && ready ? ' ready' : ''}`}
+                  style={pct(signAt(i))}
                   aria-pressed={i === sel}
                   aria-label={`${l.nameTh} ${l.nameEn}`}
                   disabled={driving}
                   onClick={() => setPicked(i)}
                 >
-                  <span class="lm-art">
-                    <PixelIcon sprite={LANDMARK[l.id]} scale={3} />
-                    {ns === 'locked' && (
-                      <span class="lm-badge">
-                        <PixelIcon sprite={LOCK} scale={2} />
-                      </span>
-                    )}
-                    {ns === 'past' && (
-                      <span class="lm-badge">
-                        <PixelIcon sprite={CHECK} scale={2} />
-                      </span>
-                    )}
-                  </span>
-                  <span class="lm-name">
-                    {l.nameTh}
-                    {(ns === 'next' || ns === 'locked') && <small class="lm-price">{formatCash(D(l.leaseCost))}</small>}
-                  </span>
+                  <b>{l.nameTh}</b>
+                  {(ns === 'next' || ns === 'locked') && <small>{formatCash(D(l.leaseCost))}</small>}
                 </button>
               )
             })}
@@ -197,8 +176,12 @@ export function LocationMap() {
               </span>
             )}
 
-            <span class={`map-truck${park}${truck.dir < 0 ? ' flip' : ''}${driving ? ' moving' : ''}`} style={pct(truck)} aria-hidden="true">
-              <PixelIcon sprite={ICON.truck} scale={3} />
+            <span
+              class={`map-truck${truck.dir < 0 ? ' flip' : ''}${driving ? ' moving' : ''}`}
+              style={{ ...pct(truck), width: `${(TRUCK_ART.w / MAP_W) * 100}%` }}
+              aria-hidden="true"
+            >
+              <img src={TRUCK_ART.url} alt="" draggable={false} />
             </span>
           </div>
         </div>
@@ -217,7 +200,7 @@ export function LocationMap() {
           <ul class="map-menu" aria-label={t('menu')}>
             {Object.values(MENUS[loc.id]).map((d) => (
               <li key={d.id} title={d.nameTh}>
-                <PixelIcon sprite={DISH[d.id]} scale={2} />
+                <PixelIcon sprite={DISH[d.id]} scale={1} />
               </li>
             ))}
           </ul>

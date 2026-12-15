@@ -19,7 +19,7 @@ describe('sprites', () => {
   it.each(all)('%s is rectangular and uses only palette keys', (_, s) => {
     for (const row of s.rows) {
       expect(row.length).toBe(s.w)
-      for (const ch of row) expect(ch === '.' || ch in PAL, `char ${ch}`).toBe(true)
+      for (const ch of row) expect(ch === '.' || ch in (s.pal ?? {}) || ch in PAL, `char ${ch}`).toBe(true)
     }
   })
 

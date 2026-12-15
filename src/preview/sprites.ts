@@ -388,8 +388,8 @@ for (const loc of LOCATIONS) {
   row.append(name)
   for (const d of Object.values(MENUS[loc.id])) {
     const fig = document.createElement('figure')
-    const c = canvas(12, 12, 5, d.nameEn)
-    draw(c.getContext('2d')!, DISH[d.id], 0, 0, 5)
+    const c = canvas(26, 24, 3, d.nameEn)
+    draw(c.getContext('2d')!, DISH[d.id], 0, 0, 3)
     const cap = document.createElement('figcaption')
     cap.textContent = d.nameTh
     fig.append(c, cap)

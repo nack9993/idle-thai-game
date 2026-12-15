@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { LANDMARK } from '../../src/art/pixels'
+import { LANDMARK_ART } from '../../src/art/mapArt'
 import { LOCATIONS } from '../../src/core/data'
-import { legPoints, MAP_H, MAP_W, nodeAt, pointAlong, riverX } from '../../src/ui/mapLayout'
+import { legPoints, MAP_H, MAP_W, nodeAt, pointAlong, signAt } from '../../src/ui/mapLayout'
 
 describe('map layout', () => {
   it('places every location on the map with a landmark sprite', () => {
@@ -11,7 +11,7 @@ describe('map layout', () => {
       expect(p.x).toBeLessThan(MAP_W)
       expect(p.y).toBeGreaterThan(0)
       expect(p.y).toBeLessThan(MAP_H)
-      expect(LANDMARK[loc.id], loc.id).toBeDefined()
+      expect(LANDMARK_ART[loc.id], loc.id).toBeDefined()
     })
   })
 
@@ -19,10 +19,13 @@ describe('map layout', () => {
     for (let i = 1; i < LOCATIONS.length; i++) expect(nodeAt(i).y).toBeLessThan(nodeAt(i - 1).y)
   })
 
-  it('keeps landmarks off the river', () => {
-    LOCATIONS.forEach((_, i) => {
-      const p = nodeAt(i)
-      expect(riverX(p.y) - p.x).toBeGreaterThan(12)
+  it('hangs each sign under its landmark', () => {
+    LOCATIONS.forEach((loc, i) => {
+      const art = LANDMARK_ART[loc.id]
+      const sign = signAt(i)
+      expect(sign.y, loc.id).toBeGreaterThan(art.y + art.h)
+      expect(sign.x, loc.id).toBeGreaterThan(art.x)
+      expect(sign.x, loc.id).toBeLessThan(art.x + art.w)
     })
   })
 
@@ -37,12 +40,12 @@ describe('map layout', () => {
     }
   })
 
-  it('walks a leg from start to end in whole map units', () => {
+  it('walks a leg from start to end in tenths of a map unit', () => {
     const pts = legPoints(0)
     expect(pointAlong(pts, 0)).toMatchObject(pts[0])
     expect(pointAlong(pts, 1)).toMatchObject(pts.at(-1)!)
     const mid = pointAlong(pts, 0.5)
-    expect(Number.isInteger(mid.x) && Number.isInteger(mid.y)).toBe(true)
+    expect(Number.isInteger(mid.x * 10) && Number.isInteger(mid.y * 10)).toBe(true)
   })
 
   it('faces the truck toward where the leg ends', () => {

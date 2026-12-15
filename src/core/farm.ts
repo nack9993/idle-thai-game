@@ -130,6 +130,29 @@ export function unlockingDish(s: GameState, id: IngredientId): StationId | null 
   return def ? def.id : null
 }
 
+const isFull = (s: GameState, id: IngredientId) => s.pantry[id] >= pantryCap(s)
+
+/** A ripe plot the farmhand leaves alone because its ingredient's shelf is full. */
+export function isPlotStuck(s: GameState, i: number): boolean {
+  const crop = s.farm.plots[i]?.crop
+  return s.farm.hasFarmhand && !!crop && isRipe(s, i) && isFull(s, crop)
+}
+
+/** A ready pen the farmhand leaves alone because its shelf is full. */
+export function isPenStuck(s: GameState, a: AnimalId): boolean {
+  return s.farm.hasFarmhand && penReady(s, a) && isFull(s, a)
+}
+
+/** The ingredients holding the farmhand up (plots first, then pens), each once. */
+export function stuckIngredients(s: GameState): IngredientId[] {
+  const ids = new Set<IngredientId>()
+  s.farm.plots.forEach((plot, i) => {
+    if (plot.crop && isPlotStuck(s, i)) ids.add(plot.crop)
+  })
+  for (const a of Object.keys(s.farm.pens) as AnimalId[]) if (isPenStuck(s, a)) ids.add(a)
+  return [...ids]
+}
+
 /**
  * The farmhand: collects every ripe plot and ready pen, unless the shelf is full. It replants (restarts)
  * only what an open dish uses; anything else is left empty for the player to choose.
@@ -137,17 +160,16 @@ export function unlockingDish(s: GameState, id: IngredientId): StationId | null 
 export function farmhandPass(s: GameState): GameEvent[] {
   if (!s.farm.hasFarmhand) return []
   const events: GameEvent[] = []
-  const hasRoom = (id: IngredientId) => s.pantry[id] < pantryCap(s)
   s.farm.plots.forEach((plot, i) => {
     const crop = plot.crop
-    if (!crop || !isRipe(s, i) || !hasRoom(crop)) return
+    if (!crop || !isRipe(s, i) || isPlotStuck(s, i)) return
     events.push(...harvest(s, i))
     if (!isInDemand(s, crop)) return
     plot.crop = crop
     plot.plantedAtSec = s.worldTimeSec
   })
   for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
-    if (!penReady(s, a) || !hasRoom(a)) continue
+    if (!penReady(s, a) || isPenStuck(s, a)) continue
     events.push(...collectPen(s, a))
     if (isInDemand(s, a)) s.farm.pens[a].startedAtSec = s.worldTimeSec
   }

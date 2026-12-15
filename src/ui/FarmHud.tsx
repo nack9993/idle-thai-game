@@ -1,15 +1,17 @@
 import { useEffect, useState } from 'preact/hooks'
-import { INGREDIENT, PLANT_RIPE } from '../art/farm'
+import { FARMHAND, INGREDIENT, PLANT_RIPE } from '../art/farm'
 import { COIN, ICON, LOCK } from '../art/pixels'
-import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
+import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand, sellIngredient } from '../core/actions'
 import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, pensFor, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, unlockingDish } from '../core/farm'
+import {
+  canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, isPenStuck, isPlotStuck, pantryCap, ripeCount, sellPrice, stuckIngredients, unlockingDish,
+} from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
-import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
-import { type Rect, uiZoom } from '../render/layout'
-import { formatCash } from './format'
+import { FARM_OVERLAY, farmLayout, farmPx, OBJECT_LABEL_ROOM } from '../render/farmLayout'
+import { frame, type Rect, uiZoom } from '../render/layout'
+import { formatCash, formatCashFine } from './format'
 import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
@@ -18,6 +20,8 @@ const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoul
 /** What starting an empty pen is called. */
 const PEN_VERB: Record<AnimalId, I18nKey> = { pork: 'feed', poultry: 'feed', shrimp: 'stockShrimp', oyster: 'stockShrimp', duck: 'feed', crab: 'stockShrimp' }
 const OBJECTS: readonly FarmObject[] = ['barn', 'compost', 'sign']
+/** How long each full ingredient shows in the farmhand's bubble. */
+const BUBBLE_TURN_MS = 1500
 
 const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
 
@@ -59,6 +63,12 @@ export function FarmHud() {
   // Scene rects are CSS pixels; the HUD is laid out at 1/zoom and scaled down.
   const at = (r: Rect) => ({ left: `${r.x / z}px`, top: `${r.y / z}px`, width: `${r.w / z}px`, height: `${r.h / z}px` })
   const ripe = ripeCount(s)
+  const stuck = stuckIngredients(s)
+  // Where the farmhand's head is: the scene stands each building on its label room (see FarmScene.updateObjects).
+  const px = farmPx(frame(w, h, devicePixelRatio).px, devicePixelRatio, L)
+  const headY = L.sign.y + L.sign.h - OBJECT_LABEL_ROOM - FARMHAND.h * px
+  // Several full shelves take turns in the bubble.
+  const shown = stuck[Math.floor(Date.now() / BUBBLE_TURN_MS) % Math.max(1, stuck.length)]
   return (
     <div class="farm-hud">
       <header class="farm-top">
@@ -80,6 +90,11 @@ export function FarmHud() {
       {pens.map((a) => (
         <div key={a} class="farm-pen-label" style={at(L.pens[a]!)}>
           <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
+          {isPenStuck(s, a) && (
+            <span class="farm-full-tag pen" aria-hidden="true">
+              {t('shelfFull')}
+            </span>
+          )}
           {s.farm.pens[a].startedAtSec === null &&
             (canGrow(s, a) ? (
               <span class="farm-pen-verb">{t(PEN_VERB[a])}</span>
@@ -99,6 +114,26 @@ export function FarmHud() {
           </span>
         </div>
       ))}
+
+      {L.plots.map((r, i) =>
+        isPlotStuck(s, i) ? (
+          <span key={i} class="farm-full-tag" style={{ left: `${(r.x + r.w) / z}px`, top: `${r.y / z}px` }} aria-hidden="true">
+            {t('shelfFull')}
+          </span>
+        ) : null,
+      )}
+
+      {shown && (
+        <button
+          class="farm-stuck-bubble"
+          style={{ left: `${(L.sign.x + L.sign.w / 2) / z}px`, top: `${headY / z}px` }}
+          aria-label={t('farmhandWaiting')}
+          onClick={() => (farmPopover.value = 'sign')}
+        >
+          <PixelIcon sprite={INGREDIENT[shown]} scale={2} />
+          <span>{t('shelfFull')}!</span>
+        </button>
+      )}
 
       {ripe >= 2 && (
         <button
@@ -245,6 +280,7 @@ function UpgradePopover({ s }: { s: GameState }) {
           </button>
         </h2>
         <p>{desc}</p>
+        {id === 'sign' && <StuckShelves s={s} />}
         <div class="actions">
           <button
             class="btn buy"
@@ -264,6 +300,49 @@ function UpgradePopover({ s }: { s: GameState }) {
           </button>
         </div>
       </section>
+    </div>
+  )
+}
+
+/** In the farmhand's popover: the full shelves holding it up, each with a sell button, and the barn. */
+function StuckShelves({ s }: { s: GameState }) {
+  const stuck = stuckIngredients(s)
+  if (stuck.length === 0) return null
+  const cap = pantryCap(s)
+  const barnMaxed = s.farm.barn >= FARM_UPGRADES.barn.tiers.length
+  return (
+    <div class="farm-stuck">
+      <p class="farm-stuck-why">{t('farmhandStuck')}</p>
+      <ul>
+        {stuck.map((id) => {
+          // One harvest's worth, so the next one fits whole.
+          const k = cropYield(s, id)
+          return (
+            <li key={id}>
+              <PixelIcon sprite={INGREDIENT[id]} scale={2} />
+              <b>{ingName(id)}</b>
+              <span class="farm-stuck-n">
+                {s.pantry[id]}/{cap}
+              </span>
+              <button
+                class="btn buy"
+                aria-label={`${t('sell')} ${ingName(id)} ${k}`}
+                onClick={() => actCue('serve', (x) => sellIngredient(x, id, k) !== null)}
+              >
+                <span class="btn-verb">
+                  {t('sell')} {k}
+                </span>
+                <span class="btn-price">{formatCashFine(sellPrice(s, id, k))}</span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+      {!barnMaxed && (
+        <button class="btn farm-stuck-barn" onClick={() => (farmPopover.value = 'barn')}>
+          {t('growBarn')}
+        </button>
+      )}
     </div>
   )
 }

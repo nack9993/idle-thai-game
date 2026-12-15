@@ -57,6 +57,8 @@ export function overlayBands(w: number, h: number, insets: Insets = NO_INSETS): 
 const SIDE = 14
 const COL_GAP = 10
 /** Between the pens and the field: the harvest-all button sits here. */
+/** CSS room under each building for its overlay label. */
+export const OBJECT_LABEL_ROOM = 14
 const PEN_GAP = 26
 const OBJECT_GAP = 8
 const FIELD_PAD = 10

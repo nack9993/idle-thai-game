@@ -51,7 +51,7 @@ export function PantryPanel() {
                           const dish = dishFor(s.locationIndex, def.id)
                           return (
                             <span class="recipe-item" key={def.id} aria-label={`${dish.nameTh} ×${units}`}>
-                              <PixelIcon sprite={DISH[dish.id]} scale={1.5} />×{units}
+                              <PixelIcon sprite={DISH[dish.id]} scale={0.75} />×{units}
                             </span>
                           )
                         }),

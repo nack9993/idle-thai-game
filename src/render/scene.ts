@@ -64,6 +64,8 @@ import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFee
 import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
 import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX, visitorSpotArt } from './layout'
 
+/** Menu art is about 24px across; the cart's trays and order bubbles hold 12, so it is drawn at half size. */
+const DISH_DRAW = 0.5
 const INK = 0x3a2420
 const C = {
   sidewalk: 0xe9c9a6,
@@ -123,7 +125,7 @@ const CHEER_SEC = 1.4
 const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
-/** The roof sign board in cart art px (matches roofSign), and the width its text may fill. */
+/** The roof sign board in cart art px (the blank board in every shop's art), and the width its text may fill. */
 const SIGN_BOARD = { x: 20, w: 72, h: 11 } as const
 const SIGN_TEXT_W = 64
 /** Sparks: a burst from the tray when cooking starts, and a twinkle where a served dish lands. */
@@ -155,10 +157,27 @@ export function spriteContext(key: string, s: Sprite, swap: Palette = {}): Graph
   return ctx
 }
 
+/** A locked dish: its shape in one flat colour. */
 function silhouette(s: Sprite, color: number): GraphicsContext {
   const swap: Palette = {}
   for (const row of s.rows) for (const ch of row) if (ch !== '.') swap[ch] = color
-  return spriteContext(`sil:${s.rows.join('')}`, s, swap)
+  return dishContextOf(`sil:${s.rows.join('')}`, s, swap)
+}
+
+/**
+ * A menu icon fitted into the 12x12 box the cart's trays, order bubbles and thrown dishes were laid
+ * out for: the art is about 24px across, so it is drawn at DISH_DRAW, centred in the box.
+ */
+function dishContextOf(key: string, s: Sprite, swap: Palette = {}): GraphicsContext {
+  let ctx = contexts.get(key)
+  if (!ctx) {
+    ctx = new GraphicsContext()
+    const ox = (12 - s.w * DISH_DRAW) / 2
+    const oy = (12 - s.h * DISH_DRAW) / 2
+    for (const r of spriteRuns(s, swap)) ctx.rect(ox + r.x * DISH_DRAW, oy + r.y * DISH_DRAW, r.len * DISH_DRAW, DISH_DRAW).fill(r.color)
+    contexts.set(key, ctx)
+  }
+  return ctx
 }
 
 /** Order bubble: a pixel ellipse with an ink edge, coloured ring and a tail. */
@@ -361,6 +380,8 @@ export class ShopScene {
   private readonly bg = new Graphics()
   private readonly cart = new Container()
   private readonly cartArt = new Graphics()
+  /** The shop's counter, over the vendor; empty for shops drawn in one layer. */
+  private readonly cartFront = new Graphics()
   /** The current location's look; the shop and backdrop are redrawn when it changes. */
   private theme: LocationTheme = themeFor(0)
   /** Darkens window patches that show the outside sky, on top of an indoor location's lighter night. */
@@ -457,7 +478,7 @@ export class ShopScene {
     this.auntieBody.scale.set(CHAR_SCALE)
     this.auntie.addChild(this.auntieBody)
     this.auntie.visible = false
-    this.cart.addChild(this.cartArt, this.decorCart, this.auntie, this.vendor)
+    this.cart.addChild(this.cartArt, this.decorCart, this.auntie, this.vendor, this.cartFront)
     this.glowLayer.addChild(this.glow, this.boostGlow)
     this.boostGlow.blendMode = 'add'
     // A soft gold halo around the cart, fading outward; its alpha pulses while boosted.
@@ -474,7 +495,7 @@ export class ShopScene {
     })
     this.sign.anchor.set(0.5)
     this.labels.addChild(this.sign)
-    // The roof sign board (see roofSign in themes/soi.ts) opens the rename dialog.
+    // The roof sign board (see SIGN_BOARD) opens the rename dialog.
     const signHit = new Container()
     signHit.eventMode = 'static'
     signHit.cursor = 'pointer'
@@ -601,6 +622,9 @@ export class ShopScene {
   /** Paints the current location's shop and its sign color. */
   private drawShop(): void {
     this.theme.drawShop(painter(this.cartArt.clear()))
+    const front = this.cartFront.clear()
+    if (this.theme.drawShopFront) this.theme.drawShopFront(painter(front))
+    for (const v of this.stations.values()) v.tray.visible = !this.theme.traysInArt
     this.sign.style.fill = this.theme.signInk
   }
 
@@ -622,7 +646,7 @@ export class ShopScene {
   /** The sprite a station slot shows at the current location. */
   private dishContext(slot: StationId): GraphicsContext {
     const { id } = dishFor(this.locationIndex, slot)
-    return spriteContext(`dish:${id}`, DISH[id])
+    return dishContextOf(`dish:${id}`, DISH[id])
   }
 
   private makeStation(id: StationId): StationView {
@@ -644,6 +668,7 @@ export class ShopScene {
     const tray = new Graphics()
     tray.rect(0, 0, SLOT.w, 14).fill(INK).rect(1, 1, SLOT.w - 2, 12).fill(C.trayIn)
     tray.rect(1, 1, SLOT.w - 2, 1).fill({ color: INK, alpha: 0.4 })
+    tray.visible = !this.theme.traysInArt
     const dish = new Graphics(this.dishContext(id))
     dish.position.set(3, 1)
     const lock = new Graphics(spriteContext('lock', LOCK))

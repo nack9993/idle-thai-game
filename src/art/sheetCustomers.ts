@@ -6,6 +6,9 @@
  */
 import type { Anim, View } from './characters'
 import type { Palette, Sprite } from './pixels'
+import { grandma } from './sheets/grandma'
+import { officeMan } from './sheets/officeMan'
+import { uniBoy } from './sheets/uniBoy'
 import { uniGirl } from './sheets/uniGirl'
 
 export interface SheetCharacter {
@@ -20,10 +23,10 @@ export interface SheetCharacter {
   walk: Record<View, readonly (readonly string[])[]>
 }
 
-export const SHEET_IDS = ['uniGirl'] as const
+export const SHEET_IDS = ['uniGirl', 'uniBoy', 'grandma', 'officeMan'] as const
 export type SheetId = (typeof SHEET_IDS)[number]
 
-export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = { uniGirl }
+export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = { uniGirl, uniBoy, grandma, officeMan }
 
 /** Frames per second of the walk cycle. */
 export const SHEET_WALK_FPS = 10

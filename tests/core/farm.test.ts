@@ -4,7 +4,7 @@ import {
 } from '../../src/core/actions'
 import { BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LOCATIONS, MAX_PLOTS, PLOT_COSTS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
-import { cropYield, isRipe, pantryCap, penReady, plotCost, plotProgress, ripeCount } from '../../src/core/farm'
+import { cropYield, isPenStuck, isPlotStuck, isRipe, pantryCap, penReady, plotCost, plotProgress, ripeCount, stuckIngredients } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 import { openMenu } from './stock'
 
@@ -170,5 +170,45 @@ describe('purchases', () => {
     expect(s.farm.hasFarmhand).toBe(true)
     expect(hireFarmhand(s)).toBe(false)
     expect(s.cash.toNumber()).toBe(FARMHAND_COST)
+  })
+})
+
+describe('farmhand blocked by a full pantry', () => {
+  const ripeFarm = () => {
+    const s = createInitialState(0)
+    s.farm.hasFarmhand = true
+    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: 0 }
+    s.farm.plots[1] = { crop: 'chili', plantedAtSec: 0 }
+    s.farm.pens.pork.startedAtSec = 0
+    s.worldTimeSec = 1000
+    return s
+  }
+
+  it('a ripe plot or ready pen is stuck only when its shelf is full', () => {
+    const s = ripeFarm()
+    s.pantry.papaya = pantryCap(s)
+    s.pantry.pork = pantryCap(s)
+    expect(isPlotStuck(s, 0)).toBe(true)
+    expect(isPlotStuck(s, 1)).toBe(false)
+    expect(isPenStuck(s, 'pork')).toBe(true)
+    expect(stuckIngredients(s)).toEqual(['papaya', 'pork'])
+  })
+
+  it('nothing is stuck without a farmhand, or while the crop still grows', () => {
+    const s = ripeFarm()
+    s.pantry.papaya = pantryCap(s)
+    s.farm.hasFarmhand = false
+    expect(isPlotStuck(s, 0)).toBe(false)
+    expect(stuckIngredients(s)).toEqual([])
+    s.farm.hasFarmhand = true
+    s.worldTimeSec = 1
+    expect(isPlotStuck(s, 0)).toBe(false)
+  })
+
+  it('lists each full ingredient once', () => {
+    const s = ripeFarm()
+    s.farm.plots[1] = { crop: 'papaya', plantedAtSec: 0 }
+    s.pantry.papaya = pantryCap(s)
+    expect(stuckIngredients(s)).toEqual(['papaya'])
   })
 })

@@ -126,7 +126,10 @@ export interface CustomerLook {
 
 /** Sheet characters an archetype can show up as, and how often (1 in `every` visits). */
 export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly SheetId[]; every: number }>> = {
-  student: { ids: ['uniGirl'], every: 3 },
+  // Every office worker is drawn from the sheet; the code-drawn office looks are no longer used.
+  office: { ids: ['officeMan'], every: 1 },
+  student: { ids: ['uniGirl', 'uniBoy'], every: 3 },
+  local: { ids: ['grandma'], every: 3 },
 }
 
 /** How a customer looks for this visit: picked from their archetype by their appearance seed. */

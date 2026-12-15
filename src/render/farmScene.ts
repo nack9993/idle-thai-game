@@ -1,14 +1,15 @@
 import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
-import type { Sprite } from '../art/pixels'
+import { GRASS_TILES } from '../art/grassTiles'
+import { hex, spriteRuns, type Sprite } from '../art/pixels'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
-import { isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
+import { isPlotStuck, isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
 import type { AnimalId, GameEvent, GameState } from '../core/types'
 import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
-import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS } from './farmLayout'
+import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS, OBJECT_LABEL_ROOM } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
 import { bakeLightmap } from './lightmap'
@@ -20,8 +21,6 @@ export type FarmObjectId = 'barn' | 'compost' | 'sign'
 const INK = 0x3a2420
 const PAPER = 0xfff0d8
 const GOLD = 0xffcf3f
-const GRASS = 0x6cc04a
-const GRASS_ALT = 0x62b443
 const DIRT = 0xc98d55
 const DIRT_LO = 0x9a6337
 const DIRT_HI = 0xdba36b
@@ -31,7 +30,8 @@ const HOLE_RIM = 0xb37a46
 const WOOD = 0x9a5a2c
 const WOOD_LO = 0x6b3a1a
 const BAR_FILL = 0xa6e88a
-const FLOWER = [0xfff6d8, 0xffcf3f, 0xf29a8a] as const
+/** Tint on a ripe crop the farmhand can't store (its shelf is full). */
+const STUCK_TINT = 0xb4b4a8
 /** Unlit bulb glass by day; lit core and its glow by night. */
 const GLASS = 0xf3e6c4
 const BULB_LIT = 0xfff6cf
@@ -47,15 +47,13 @@ const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; speckW: number;
 }
 const OBJECTS: readonly FarmObjectId[] = ['barn', 'compost', 'sign']
 
-/** Grass checker tile, in art pixels. */
-const TILE = 8
+/** Share of ground tiles that are plain grass; the rest carry clover, flowers or stones. */
+const PLAIN_GRASS = 0.6
 /** A baby is drawn at this fraction of the adult sprite and grows with the pen's progress. */
 const BABY_SCALE = 0.5
 /** CSS room in a pen kept clear for its name (top) and progress bar (bottom). */
 const PEN_TOP_ROOM = 22
 const PEN_BOTTOM_ROOM = 14
-/** CSS room under each building for its overlay label. */
-const OBJECT_LABEL_ROOM = 14
 const FLOAT_SEC = 0.9
 const PIXEL_FONT = '"Jersey 10", monospace'
 
@@ -106,6 +104,7 @@ function countdown(sec: number): string {
 /** Top-down backyard farm: pens with roaming animals, a 3×3 field and the farm buildings. */
 export class FarmScene {
   private readonly world = new Container()
+  private readonly ground = new PixiSprite()
   private readonly bg = new Graphics()
   private readonly trees = new Container()
   private readonly field = new Container()
@@ -141,7 +140,7 @@ export class FarmScene {
     private readonly formatCash: (d: Decimal) => string,
     private readonly dpr = 1,
   ) {
-    this.world.addChild(this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
+    this.world.addChild(this.ground, this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
     app.stage.addChild(this.world, this.labels)
     for (let i = 0; i < MAX_PLOTS; i++) this.plots.push(this.makePlot())
     for (const a of ANIMAL_IDS) this.pens.set(a, this.makePen(a))
@@ -290,8 +289,7 @@ export class FarmScene {
     const g = this.bg.clear()
     const W = Math.ceil(this.f.artW)
     const H = Math.ceil(this.f.artH)
-    g.rect(0, 0, W, H).fill(GRASS)
-    for (let y = 0; y < H; y += TILE) for (let x = ((y / TILE) % 2) * TILE; x < W; x += 2 * TILE) g.rect(x, y, TILE, TILE).fill(GRASS_ALT)
+    this.drawGround(W, H)
 
     // Dirt field with notched pixel corners, a lit top lip and a dark bottom lip.
     const fl = this.art(this.layout.field)
@@ -300,18 +298,27 @@ export class FarmScene {
     g.rect(fl.x, fl.y + n, fl.w, fl.h - 2 * n).fill(DIRT)
     g.rect(fl.x + n, fl.y, fl.w - 2 * n, 1).fill(DIRT_HI)
     g.rect(fl.x + n, fl.y + fl.h - 2, fl.w - 2 * n, 2).fill(DIRT_LO)
+  }
 
-    // Flowers in the grass either side of the field, and between the rows.
+  /** Grass ground: the plain tile, with a seeded scatter of detail tiles, baked into one texture. */
+  private drawGround(W: number, H: number): void {
+    const T = GRASS_TILES[0].w
+    const canvas = document.createElement('canvas')
+    canvas.width = W
+    canvas.height = H
+    const ctx = canvas.getContext('2d')!
     const rand = seededRandom(5)
-    const spots: [number, number][] = []
-    for (let k = 0; k < 4; k++) {
-      spots.push([2 + Math.floor(rand() * Math.max(1, fl.x - 6)), fl.y + Math.floor(rand() * fl.h)])
-      spots.push([fl.x + fl.w + 2 + Math.floor(rand() * Math.max(1, W - fl.x - fl.w - 6)), fl.y + Math.floor(rand() * fl.h)])
+    for (let y = 0; y < H; y += T) {
+      for (let x = 0; x < W; x += T) {
+        const pick = rand() < PLAIN_GRASS ? 0 : 1 + Math.floor(rand() * (GRASS_TILES.length - 1))
+        ctx.drawImage(tileCanvas(pick), x, y)
+      }
     }
-    spots.forEach(([x, y], i) => {
-      g.rect(x, y - 1, 1, 1).fill(FLOWER[i % 3]).rect(x - 1, y, 3, 1).fill(FLOWER[i % 3]).rect(x, y + 1, 1, 1).fill(FLOWER[i % 3])
-      g.rect(x, y, 1, 1).fill(GOLD)
-    })
+    const old = this.ground.texture
+    const tex = Texture.from(canvas)
+    tex.source.scaleMode = 'nearest'
+    this.ground.texture = tex
+    if (old !== Texture.EMPTY) old.destroy(true)
   }
 
   private drawTrees(): void {
@@ -459,6 +466,7 @@ export class FarmScene {
         }
         v.crop.visible = true
         const ripe = isRipe(s, i)
+        v.crop.tint = isPlotStuck(s, i) ? STUCK_TINT : 0xffffff
         v.crop.position.set(cx - Math.floor(sprite.w / 2), bottom - sprite.h - 1 - (ripe ? this.bob(3) : 0))
         this.drawBar(v, ripe ? -1 : p, cx, bottom + 1, Math.min(cell.w - 6, 18))
       } else {
@@ -590,4 +598,23 @@ export class FarmScene {
       this.floaters.push({ text, age: 0 })
     }
   }
+}
+
+const tileCanvases: HTMLCanvasElement[] = []
+
+/** A grass tile rasterised once to its own canvas. */
+function tileCanvas(i: number): HTMLCanvasElement {
+  let c = tileCanvases[i]
+  if (c) return c
+  const s = GRASS_TILES[i]
+  c = document.createElement('canvas')
+  c.width = s.w
+  c.height = s.h
+  const ctx = c.getContext('2d')!
+  for (const r of spriteRuns(s)) {
+    ctx.fillStyle = hex(r.color)
+    ctx.fillRect(r.x, r.y, r.len, 1)
+  }
+  tileCanvases[i] = c
+  return c
 }

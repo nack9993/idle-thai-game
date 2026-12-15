@@ -66,4 +66,11 @@ describe('sheet customers', () => {
       } else expect(sheets.every((s) => s === null)).toBe(true)
     }
   })
+
+  it('every sheet an archetype lists actually turns up', () => {
+    for (const [archetype, set] of Object.entries(ARCHETYPE_SHEETS)) {
+      const seen = new Set(Array.from({ length: 600 }, (_, i) => archetypeLook(archetype as never, i * 2654435761 >>> 0).sheet))
+      for (const id of set!.ids) expect(seen.has(id), `${archetype} never shows ${id}`).toBe(true)
+    }
+  })
 })

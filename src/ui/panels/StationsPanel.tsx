@@ -22,7 +22,7 @@ export function StationsPanel() {
         const dish = dishFor(s.locationIndex, def.id)
         return (
           <li class="row" key={def.id}>
-            <span class={`slot${locked ? ' locked' : ''}`}><PixelIcon sprite={DISH[dish.id]} scale={3} /></span>
+            <span class={`slot${locked ? ' locked' : ''}`}><PixelIcon sprite={DISH[dish.id]} scale={1.5} /></span>
             <div class="info">
               <b>{dish.nameTh}</b>
               <small>

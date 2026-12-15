@@ -1,44 +1,34 @@
 import type { Light } from '../lightmap'
 import { CART_H, CART_W } from '../layout'
-import { hash, INK, type LocationTheme, type Paint, type Stage, shopLights } from './paint'
-import { road, roofSign } from './soi'
+import { SHOP_YAOWARAT } from '../../art/farmSprites'
+import { hash, INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
+import { road } from './soi'
 
 /** Yaowarat: a red-lacquer shopfront under upturned eaves, old buildings hung with neon signs. */
 const C = {
-  lacquer: 0xb32a2a,
   lacquerDark: 0x7e1d1d,
   gold: 0xe8b33a,
-  goldDark: 0xb07f22,
   board: 0x231a1a,
   wall: 0x7d6b5e,
   wallDark: 0x5f5047,
   wallLight: 0x93806f,
-  eave: 0x2f4a3a,
-  eaveLight: 0x44664f,
-  lattice: 0x5a2a1e,
-  bamboo: 0xd9b36a,
-  bambooDark: 0xa98443,
-  duck: 0xc8642a,
-  duckDark: 0x8e3f1a,
-  stone: 0xd8d2c8,
   stoneDark: 0xaaa39a,
   road: 0x6f6a6e,
   roadDark: 0x615c60,
   roadLight: 0x7d787c,
   lane: 0xf0ebe0,
-  lantern: 0xe23b2e,
   glow: 0xff7a45,
   bulb: 0xffc04a,
 } as const
 
 const NEON = [0xff4f7a, 0xffd23f, 0x4fe0ff, 0xff8a3d] as const
 
-/** Red lanterns hanging from the eaves. */
+/** The shop art's four red lanterns under the eaves. */
 const LANTERNS = [
-  { x: 12, y: 30 },
-  { x: 38, y: 29 },
-  { x: 74, y: 29 },
-  { x: 100, y: 30 },
+  { x: 11, y: 30 },
+  { x: 39, y: 30 },
+  { x: 74, y: 30 },
+  { x: 102, y: 30 },
 ]
 
 interface Sign {
@@ -126,83 +116,15 @@ function drawBackdrop(p: Paint, s: Stage): void {
   p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.25)
 }
 
+/** The Chinatown art's body sits 7px in from its eave tips and one row below its trimmed sign top. */
+const ART = { dx: -7, dy: -2, overhang: 6 }
+
 function drawShop(p: Paint): void {
-  // Dark wood lattice behind the counter.
-  p(6, 20, 100, 31, C.lattice)
-  for (let x = 8; x < 106; x += 5) p(x, 24, 1, 27, C.board, 0.6)
-  for (let y = 28; y < 51; y += 5) p(6, y, 100, 1, C.board, 0.6)
-  // Steamer baskets stacked on the left.
-  for (let k = 0; k < 3; k++) {
-    const y = 38 + k * 4
-    p(10, y, 20, 4, INK)
-    p(11, y + 1, 18, 3, C.bamboo)
-    p(11, y + 3, 18, 1, C.bambooDark)
-  }
-  p(12, 36, 16, 2, INK)
-  // Roast ducks hanging on a rail on the right.
-  p(66, 31, 38, 1, C.gold)
-  for (const x of [70, 79, 88, 97]) {
-    p(x, 32, 1, 2, INK)
-    p(x - 2, 34, 5, 9, INK)
-    p(x - 1, 35, 3, 7, C.duck)
-    p(x + 1, 36, 1, 5, C.duckDark)
-  }
+  paintArt(p, SHOP_YAOWARAT, 0, SHOP_COUNTER_TOP, ART)
+}
 
-  // Lacquered pillars with gold bands.
-  for (const x of [1, 105]) {
-    p(x, 10, 6, 80, INK)
-    p(x + 1, 10, 4, 80, C.lacquer)
-    p(x + 1, 10, 1, 80, 0xd0453e)
-    for (const y of [30, 60]) p(x + 1, y, 4, 2, C.gold)
-  }
-
-  // Tiled eaves, the ends curling up.
-  p(0, 11, 112, 14, INK)
-  p(1, 12, 110, 9, C.eave)
-  for (let x = 2; x < 110; x += 4) p(x, 12, 2, 9, C.eaveLight)
-  p(1, 21, 110, 3, C.gold)
-  p(1, 23, 110, 1, C.goldDark)
-  for (const [x, dir] of [[0, 1], [111, -1]] as const) {
-    for (let k = 0; k < 4; k++) p(x + dir * k, 11 - k, 1, 2, INK)
-    p(x + dir, 10, 1, 1, C.gold)
-  }
-
-  // Black board, gold letters.
-  roofSign(p, C.board, C.gold, C.lacquerDark)
-  p(21, 1, 70, 1, C.gold)
-
-  // Red lanterns.
-  for (const l of LANTERNS) {
-    p(l.x, 24, 1, l.y - 27, INK)
-    p(l.x - 2, l.y - 3, 5, 1, C.gold)
-    p(l.x - 3, l.y - 2, 7, 5, INK)
-    p(l.x - 2, l.y - 2, 5, 5, C.lantern)
-    p(l.x, l.y - 1, 1, 2, C.bulb)
-    p(l.x - 2, l.y + 3, 5, 1, C.gold)
-    p(l.x, l.y + 4, 1, 2, C.lantern)
-  }
-
-  // Lacquer counter with gold trim.
-  p(1, 49, 110, 5, INK)
-  p(2, 50, 108, 2, C.gold)
-  p(2, 52, 108, 1, C.goldDark)
-  p(1, 53, 110, 24, INK)
-  p(2, 54, 108, 22, C.lacquerDark)
-  p(2, 54, 108, 1, C.lacquer)
-  for (let x = 2; x < 110; x += 27) p(x, 54, 1, 22, C.gold, 0.5)
-
-  // Carved panel and a stone step.
-  p(1, 76, 110, 14, INK)
-  p(2, 77, 108, 12, C.board)
-  for (let x = 4; x < 108; x += 10) {
-    p(x, 80, 6, 1, C.gold)
-    p(x + 2, 81, 2, 4, C.gold)
-    p(x, 85, 6, 1, C.gold)
-  }
-  p(1, 89, 110, 11, C.stone)
-  p(1, 89, 110, 1, 0xeee9e0)
-  p(1, 95, 110, 1, C.stoneDark)
-  p(1, 100, 110, 2, INK)
+function drawShopFront(p: Paint): void {
+  paintArt(p, SHOP_YAOWARAT, SHOP_COUNTER_TOP, CART_H, ART)
 }
 
 function lights(s: Stage): Light[] {
@@ -215,6 +137,9 @@ function lights(s: Stage): Light[] {
 export const yaowarat: LocationTheme = {
   id: 'yaowarat',
   drawShop,
+  drawShopFront,
+  traysInArt: true,
+  eaves: ART.overhang,
   drawBackdrop,
   lights,
   drawNight: (p, s) => {

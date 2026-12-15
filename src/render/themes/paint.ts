@@ -1,3 +1,5 @@
+import { type Sprite, spriteRuns } from '../../art/pixels'
+import { CART_W } from '../layout'
 import type { Light } from '../lightmap'
 
 /**
@@ -33,6 +35,12 @@ export interface LocationTheme {
   id: string
   /** The shop, cart-relative, inside CART_W × CART_H. */
   drawShop(p: Paint): void
+  /** The shop's counter, painted over the vendor (whose sprite stops at the counter line). */
+  drawShopFront?(p: Paint): void
+  /** The counter art has its own tray slots, so the scene draws no trays over them. */
+  traysInArt?: boolean
+  /** How far the shop's roof reaches past either side of CART_W. */
+  eaves?: number
   /** Everything around the shop, world art pixels, edge to edge. */
   drawBackdrop(p: Paint, s: Stage): void
   /** Where light falls at night, world art pixels. */
@@ -90,4 +98,26 @@ export function shopLights(
     { x: mid, y: s.cartY + 4, rx: 58, ry: 18, strength: 0.7 },
     { x: mid, y: s.cartY + o.cartH - 6, rx: o.cartW * 1.05, ry: queueY - (s.cartY + o.cartH) + 60, strength: 0.6 },
   ]
+}
+
+/** Where a shop's art sits: shop art has a 1px outline added around a CART_W x CART_H body, so by default it is drawn one pixel up and left. */
+export interface ArtPlacement {
+  dx?: number
+  dy?: number
+  /** How far the art may reach past either side of the footprint, as roof eaves do. */
+  overhang?: number
+}
+
+/** First row of the counter top in shop art: rows above it stand behind the vendor, rows from it in front. */
+export const SHOP_COUNTER_TOP = 50
+
+/** Paints cart rows [from, to) of imported shop art, clipped to the cart's footprint widened by its overhang. */
+export function paintArt(p: Paint, s: Sprite, from: number, to: number, at: ArtPlacement = {}): void {
+  const { dx = -1, dy = -1, overhang = 0 } = at
+  for (const r of spriteRuns(s)) {
+    const y = r.y + dy
+    const x0 = Math.max(-overhang, r.x + dx)
+    const x1 = Math.min(CART_W + overhang, r.x + dx + r.len)
+    if (y >= from && y < to && x1 > x0) p(x0, y, x1 - x0, 1, r.color)
+  }
 }

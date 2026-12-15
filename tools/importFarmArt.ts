@@ -20,7 +20,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
-import type { IngredientId, PlantId } from '../src/core/types'
+import type { DishId, IngredientId, PlantId } from '../src/core/types'
 
 type Rgb = [number, number, number]
 /** A pixel image; null is transparent. */
@@ -54,6 +54,8 @@ interface Job {
   shadow?: boolean
   /** Drop purplish cells on the edge (magenta blended into dark green edges). */
   fringe?: boolean
+  /** Drop pinkish cells touching the background, repeatedly: light art (cream boards, spoked wheels) blended with the magenta. */
+  pink?: boolean
   /** Weight of art against background in the downscale; above 1 keeps thin lines (antennae, legs). */
   thin?: number
   /** Connected bits smaller than this many cells are noise. */
@@ -70,6 +72,8 @@ const ROOT = resolve(import.meta.dirname, '..')
 const SRC_DIR = resolve(ROOT, 'art-src/farm')
 const OUT = resolve(ROOT, 'src/art/farmSprites.ts')
 
+/** Game pixels per source cell for menu icons: about 24px across, twice the old hand-drawn 12px. */
+const DISH_SCALE = 0.5
 /** Default RGB distance under which two colours are merged into one palette entry. */
 const MERGE_DIST = 22
 /** Palette keys after `k` (ink). */
@@ -107,6 +111,14 @@ const ICON_CELL: Record<IngredientId, SheetCell> = {
   mango: 'mango', coconut: 'coconut', tea: 'tea', coffee: 'coffee',
 }
 const INGREDIENTS = Object.keys(ICON_CELL) as IngredientId[]
+/** The menu sheet art-src/dishes/dishes.jpeg: one location per row (bottom of the map first), station slots left to right. */
+const DISH_SHEET: readonly (readonly DishId[])[] = [
+  ['moo-ping', 'som-tam', 'pad-thai', 'kuay-tiew', 'cha-thai'],
+  ['luk-chin-ping', 'kai-tod', 'hoi-tod', 'roti', 'taengmo-pun'],
+  ['khao-man-kai', 'khao-kha-moo', 'kaprao', 'tom-yum-kung', 'oliang'],
+  ['khanom-jeeb', 'ped-yang', 'kuay-jap', 'khao-moo-daeng', 'bua-loy'],
+  ['khao-soi', 'massaman', 'poo-pad-pong-karee', 'khao-niao-mamuang', 'cha-thai-pun'],
+]
 
 const JOBS = {
   ...Object.fromEntries(
@@ -129,6 +141,18 @@ const JOBS = {
           : { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true },
     ]),
   ),
+  ...Object.fromEntries(
+    DISH_SHEET.map((row, index) => [
+      `dishes-${index + 1}`,
+      { src: '../dishes/dishes.jpeg', rows: { of: DISH_SHEET.length, index }, frames: row.length, bg: 'magenta', scale: DISH_SCALE, outline: true, merge: 40 },
+    ]),
+  ),
+  // The home alley cart, front view, on the same 112-wide grid as the scene's CART_W.
+  'shop-soi': { src: '../shops/soi.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true },
+  'shop-talad-nat': { src: '../shops/talad-nat.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.2 },
+  'shop-tuek-thaew': { src: '../shops/tuek-thaew.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.5 },
+  'shop-yaowarat': { src: '../shops/yaowarat.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.21 },
+  'shop-hang': { src: '../shops/hang.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.21 },
   'animal-pig': { src: 'animal-pig.jpeg', frames: 2, bg: 'grey', scale: 0.55, align: 'centroid' },
   'animal-chicken': { src: 'animal-chicken.jpeg', frames: 2, bg: 'grey', scale: 0.3, align: 'centroid' },
   'animal-shrimp': { src: 'animal-shrimp.jpeg', frames: 2, bg: 'grey', scale: 0.28, align: 'centroid', outline: true, thin: 2.5 },
@@ -239,13 +263,31 @@ function sample(png: PNG, cell: number, ox: number, oy: number): Img {
 
 const isMagentaTinted = (c: Rgb) => c[0] - c[1] > 50 && c[2] - c[1] > 50 && Math.abs(c[0] - c[2]) < 70
 
-function keyBackground(img: Img, bg: Bg, shadow: boolean, fringe: boolean): void {
+function keyBackground(img: Img, bg: Bg, shadow: boolean, fringe: boolean, pink = false): void {
   if (bg === 'magenta') {
     img.px = img.px.map((c) => {
       if (!c || !isMagentaTinted(c)) return c
       const bright = c[0] > 200 && c[2] > 200
       return shadow && !bright ? SHADOW : null
     })
+    if (pink) {
+      // Blue as far above green as red is never in this art's palette (wood, cream, red, teal); it is magenta bleed.
+      const isPink = (c: Rgb) => c[0] > c[1] + 20 && c[2] > c[1] + 20
+      const clear = (x: number, y: number) => x < 0 || y < 0 || x >= img.w || y >= img.h || !img.px[y * img.w + x]
+      for (let changed = true; changed; ) {
+        changed = false
+        const drop = img.px.map((c, i) => {
+          const x = i % img.w
+          const y = Math.floor(i / img.w)
+          return !!c && isPink(c) && (clear(x - 1, y) || clear(x + 1, y) || clear(x, y - 1) || clear(x, y + 1))
+        })
+        img.px = img.px.map((c, i) => {
+          if (!drop[i]) return c
+          changed = true
+          return null
+        })
+      }
+    }
     if (!fringe) return
     // Dark green edge cells blended with the magenta come out purplish (blue above green). Off by
     // default: several sources use a plum-brown outline that this test would also catch.
@@ -524,7 +566,7 @@ function run(job: Job, tmp: string): Result {
   const png = job.rows ? band(src, job.rows.of, job.rows.index) : src
   const { cell, ox, oy } = detectGrid(png, job.cell)
   const img = sample(png, cell, ox, oy)
-  keyBackground(img, job.bg, job.shadow ?? false, job.fringe ?? false)
+  keyBackground(img, job.bg, job.shadow ?? false, job.fringe ?? false, job.pink)
   despeckle(img, job.minSpeck ?? 4)
   const q = quantize(splitFrames(img, job.frames), job.merge ?? MERGE_DIST)
   let pal = q.pal
@@ -595,7 +637,7 @@ function main(): void {
     ' * Generated by tools/importFarmArt.ts from art-src/farm/. Do not edit by hand; re-run the tool.',
     ' * Each palette belongs to one source image; `k` is its ink.',
     ' */',
-    `import type { AnimalId, IngredientId, PlantId } from '../core/types'`,
+    `import type { AnimalId, DishId, IngredientId, PlantId } from '../core/types'`,
     `import type { Palette, Sprite } from './pixels'`,
     '',
   ]
@@ -646,6 +688,10 @@ function main(): void {
   }
   out.push('}', '')
 
+  out.push('/** Menu icons, about 24px across: draw them at half the scale of other icons. */', 'export const DISH_ART: Record<DishId, Sprite> = {')
+  DISH_SHEET.forEach((row, r) => row.forEach((id, col) => entry(id.includes('-') ? `'${id}'` : id, `dishes-${r + 1}`, results.get(`dishes-${r + 1}`)!.frames[col])))
+  out.push('}', '')
+
   out.push('/** Seed, sprout, growing, ripe. All stages of a crop share w×h and the soil line. */', 'export const PLANT_STAGES: Record<PlantId, readonly Sprite[]> = {')
   for (const p of PLANTS) {
     out.push(`  ${p}: [`)
@@ -666,6 +712,11 @@ function main(): void {
     out.push('}', '')
   }
 
+  one('SHOP_SOI', 'shop-soi', 0, 'Home alley push cart, front view: a CART_W x CART_H body with a 1px outline around it.')
+  one('SHOP_TALAD_NAT', 'shop-talad-nat', 0, 'Night market stall, front view: a CART_W x CART_H body with a 1px outline around it.')
+  one('SHOP_TUEK_THAEW', 'shop-tuek-thaew', 0, 'Shophouse ground floor, front view: a CART_W x CART_H body with a 1px outline around it.')
+  one('SHOP_YAOWARAT', 'shop-yaowarat', 0, 'Chinatown shopfront, front view: a CART_W wide body whose roof eaves overhang 6px each side, with a 1px outline around it.')
+  one('SHOP_HANG', 'shop-hang', 0, 'Mall kiosk, front view: a CART_W wide body only 90px tall (the scene stretches its counter to CART_H), with a 1px outline around it.')
   one('TREE', 'tree', 0, 'Shade tree.')
   one('TREE_FRUIT', 'tree', 1, 'The same tree with ripe fruit; same size as TREE.')
   one('BARN', 'barn', 0, 'Barn on stilts (ยุ้งฉาง).')
