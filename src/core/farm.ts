@@ -2,7 +2,7 @@ import {
   BASE_PANTRY_CAP, CROPS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
-import type { AnimalId, FarmUpgradeId, GameState, IngredientId, Recipe, StationId } from './types'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationId } from './types'
 
 export function recipeFor(s: GameState, id: StationId): Recipe {
   return RECIPES[dishFor(s.locationIndex, id).id]
@@ -78,4 +78,51 @@ export function plotCost(s: GameState): Decimal {
 
 export function farmhandCost(s: GameState): Decimal {
   return s.farm.hasFarmhand ? D(Infinity) : D(FARMHAND_COST).mul(locationMultiplier(s))
+}
+
+/** Takes what the pantry has of a recipe and returns the units missing (bought at market). */
+export function drawIngredients(s: GameState, r: Recipe): number {
+  let missing = 0
+  for (const [id, need] of Object.entries(r) as [IngredientId, number][]) {
+    const taken = Math.min(need, s.pantry[id])
+    s.pantry[id] -= taken
+    missing += need - taken
+  }
+  return missing
+}
+
+export function harvest(s: GameState, i: number): GameEvent[] {
+  const plot = s.farm.plots[i]
+  if (!plot?.crop || !isRipe(s, i)) return []
+  const crop = plot.crop
+  const amount = addToPantry(s, crop, cropYield(s, crop))
+  plot.crop = null
+  return [{ type: 'harvested', from: { plot: i }, crop, amount }]
+}
+
+export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
+  if (!penReady(s, a)) return []
+  const amount = addToPantry(s, a, cropYield(s, a))
+  s.farm.pens[a].startedAtSec = null
+  return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
+}
+
+/** The farmhand: collects every ripe plot (replanting it) and ready pen (restarting it), unless the shelf is full. */
+export function farmhandPass(s: GameState): GameEvent[] {
+  if (!s.farm.hasFarmhand) return []
+  const events: GameEvent[] = []
+  const hasRoom = (id: IngredientId) => s.pantry[id] < pantryCap(s)
+  s.farm.plots.forEach((plot, i) => {
+    const crop = plot.crop
+    if (!crop || !isRipe(s, i) || !hasRoom(crop)) return
+    events.push(...harvest(s, i))
+    plot.crop = crop
+    plot.plantedAtSec = s.worldTimeSec
+  })
+  for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
+    if (!penReady(s, a) || !hasRoom(a)) continue
+    events.push(...collectPen(s, a))
+    s.farm.pens[a].startedAtSec = s.worldTimeSec
+  }
+  return events
 }

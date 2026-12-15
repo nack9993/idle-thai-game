@@ -1,7 +1,9 @@
 import { CROPS, MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
-import { addToPantry, cropYield, farmUpgradeCost, farmhandCost, isRipe, penReady, plotCost } from './farm'
+import { collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost } from './farm'
+
+export { collectPen, harvest }
 import { canPrestige, prestigeStarsFor } from './offline'
 import { cleanShopName } from './shopName'
 import { createInitialState } from './state'
@@ -63,27 +65,11 @@ export function plant(s: GameState, i: number, crop: PlantId): boolean {
   return true
 }
 
-export function harvest(s: GameState, i: number): GameEvent[] {
-  const plot = s.farm.plots[i]
-  if (!plot?.crop || !isRipe(s, i)) return []
-  const crop = plot.crop
-  const amount = addToPantry(s, crop, cropYield(s, crop))
-  plot.crop = null
-  return [{ type: 'harvested', from: { plot: i }, crop, amount }]
-}
-
 export function startPen(s: GameState, a: AnimalId): boolean {
   const pen = s.farm.pens[a]
   if (!pen || pen.startedAtSec !== null) return false
   pen.startedAtSec = s.worldTimeSec
   return true
-}
-
-export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
-  if (!penReady(s, a)) return []
-  const amount = addToPantry(s, a, cropYield(s, a))
-  s.farm.pens[a].startedAtSec = null
-  return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
 }
 
 /** Collects every ripe plot, then every ready pen. */

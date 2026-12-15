@@ -1,4 +1,4 @@
-import { BASE_PATIENCE_SEC, BASE_SEATS, BASE_SPAWN_SEC, BOOST_FACTOR, LOCATIONS, MILESTONES, STATION_BY_ID, STATIONS, UPGRADES } from './data'
+import { BASE_PATIENCE_SEC, MARKET_SHARE, BASE_SEATS, BASE_SPAWN_SEC, BOOST_FACTOR, LOCATIONS, MILESTONES, STATION_BY_ID, STATIONS, UPGRADES } from './data'
 import { D, Decimal } from './decimal'
 import type { GameState, StationDef, StationId, TimedBoostId, UpgradeId } from './types'
 
@@ -86,4 +86,9 @@ export function steadyIncomePerSec(s: GameState, chefsOnly: boolean): Decimal {
   const meanProfit = unlocked.reduce((sum, def) => sum.add(profit(def.id)), D(0)).div(unlocked.length)
   const demand = meanProfit.div(spawnIntervalSec(s)).mul(cooks.length / unlocked.length)
   return Decimal.min(capacity, demand).mul(globalMultiplier(s))
+}
+
+/** Share of the payout kept when `marketUnits` of a recipe's units were bought at market. */
+export function marketFactor(marketUnits: number, recipeUnits: number): number {
+  return 1 - (MARKET_SHARE * marketUnits) / recipeUnits
 }

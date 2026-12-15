@@ -6,7 +6,7 @@ import { createInitialState } from '../../src/core/state'
 describe('cuesFromTap', () => {
   it('maps a started cook and a serve', () => {
     expect(cuesFromTap([{ type: 'cookStarted', stationId: 'moo-ping', customerId: 1 }])).toEqual(['cookStart'])
-    expect(cuesFromTap([{ type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(5) }])).toEqual(['serve'])
+    expect(cuesFromTap([{ type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(5), marketCost: D(0) }])).toEqual(['serve'])
   })
 
   it('acknowledges a tap that did nothing', () => {
@@ -38,7 +38,7 @@ describe('cuesFromTick', () => {
     expect(
       cuesFromTick(
         [
-          { type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(1) },
+          { type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(1), marketCost: D(0) },
           { type: 'cookStarted', stationId: 'moo-ping', customerId: 2 },
           { type: 'customerLeft', customerId: 3 },
         ],

@@ -1,7 +1,9 @@
 import { tickBoosts } from './boosts'
 import { STATION_BY_ID, STATIONS, WALK_IN_SEC } from './data'
-import { cookSecFor, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { cookSecFor, globalMultiplier, marketFactor, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
 import { customerIdentity } from './customers'
+import { D } from './decimal'
+import { drawIngredients, farmhandPass, recipeFor, recipeUnits } from './farm'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
 
@@ -22,7 +24,10 @@ export function startCooking(s: GameState, id: StationId): GameEvent[] {
   if (st.level === 0 || st.cooking || st.readyFor !== null) return []
   const customer = nextWaitingCustomer(s, id)
   if (!customer) return []
-  st.cooking = { customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level), marketUnits: 0 }
+  st.cooking = {
+    customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level),
+    marketUnits: drawIngredients(s, recipeFor(s, id)),
+  }
   return [{ type: 'cookStarted', stationId: id, customerId: customer.id }]
 }
 
@@ -33,11 +38,15 @@ export function serve(s: GameState, id: StationId): GameEvent[] {
   if (customerId === null) return []
   s.queue = s.queue.filter((c) => c.id !== customerId)
   st.readyFor = null
-  const amount = profitPerDish(STATION_BY_ID[id], st.level).mul(globalMultiplier(s))
+  const gross = profitPerDish(STATION_BY_ID[id], st.level).mul(globalMultiplier(s))
+  const marketUnits = st.readyMarketUnits
+  st.readyMarketUnits = 0
+  const amount = marketUnits > 0 ? gross.mul(marketFactor(marketUnits, recipeUnits(recipeFor(s, id)))) : gross
+  const marketCost = marketUnits > 0 ? gross.sub(amount) : D(0)
   s.cash = s.cash.add(amount)
   s.lifetimeEarned = s.lifetimeEarned.add(amount)
   s.runEarned = s.runEarned.add(amount)
-  return [{ type: 'served', stationId: id, customerId, amount }]
+  return [{ type: 'served', stationId: id, customerId, amount, marketCost }]
 }
 
 function spawn(s: GameState, dt: number, events: GameEvent[]): void {
@@ -67,6 +76,7 @@ export function tick(s: GameState, dtSec: number): GameEvent[] {
   const events: GameEvent[] = []
   s.worldTimeSec += dtSec
   tickBoosts(s, dtSec, events)
+  events.push(...farmhandPass(s))
   // Customers still walking up at the start of the tick don't lose patience this tick.
   const walking = new Set<number>()
   for (const c of s.queue) {
@@ -83,6 +93,7 @@ export function tick(s: GameState, dtSec: number): GameEvent[] {
     st.cooking.remainingSec -= dtSec
     if (st.cooking.remainingSec <= 1e-9) {
       st.readyFor = st.cooking.customerId
+      st.readyMarketUnits = st.cooking.marketUnits
       st.cooking = null
       events.push({ type: 'dishReady', stationId: id, customerId: st.readyFor })
     }
