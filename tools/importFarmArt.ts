@@ -20,7 +20,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
-import type { IngredientId } from '../src/core/types'
+import type { IngredientId, PlantId } from '../src/core/types'
 
 type Rgb = [number, number, number]
 /** A pixel image; null is transparent. */
@@ -78,13 +78,14 @@ const KEYS = 'ABCDEFGHIJLMNOPQRSTUVWXYZabcdefghijlmnopqrstuvwxyz0123456789'
 const INK: Rgb = [0x3a, 0x24, 0x20]
 const SHADOW: Rgb = [0x3d, 0x33, 0x2b]
 
-/** Growth strip per plant. Plants without their own art yet borrow another crop's strip (swap in crop-<id>.png when it exists). */
+/** crops-v2.png: one plant per row, 4 growth stages left to right, transparent background. */
+const CROP_SHEET = ['chili', 'garlic', 'shallot', 'lime', 'lemongrass', 'cucumber', 'watermelon', 'banana', 'mango', 'coconut', 'coffee'] as const
+/** Growth strip per plant: a crop-<name>.png of its own, a row of crops-v2.png, or (basil) the herb strip. */
 const CROP_ART = {
-  rice: 'rice', flour: 'flour', papaya: 'papaya', tea: 'tea',
-  basil: 'herb', chili: 'herb', garlic: 'herb', shallot: 'herb', lemongrass: 'herb', cucumber: 'herb',
-  lime: 'fruit', watermelon: 'fruit', banana: 'fruit', mango: 'fruit', coconut: 'fruit', coffee: 'fruit',
-} as const
-const PLANTS = Object.keys(CROP_ART) as (keyof typeof CROP_ART)[]
+  rice: 'rice', flour: 'flour', papaya: 'papaya', tea: 'tea', basil: 'herb',
+  ...Object.fromEntries(CROP_SHEET.map((p) => [p, p])),
+} as Record<PlantId, string>
+const PLANTS = Object.keys(CROP_ART) as PlantId[]
 const CROP_SOURCES = [...new Set(Object.values(CROP_ART))]
 /** Walk frames per animal. Oyster, crab and duck borrow shrimp and chicken until their own art exists. */
 const ANIMALS = { pork: 'pig', poultry: 'chicken', shrimp: 'shrimp', oyster: 'shrimp', crab: 'shrimp', duck: 'chicken' } as const
@@ -94,14 +95,16 @@ const ICON_SHEET = [
   ['thai-tea', 'tea', 'chili', 'garlic', 'shallot', 'lime', 'coconut'],
   ['mango', 'banana', 'pineapple', 'papaya', 'tomato', 'cucumber', 'mushroom'],
   ['fish-sauce', 'paste', 'oil', 'salt', 'crab', 'fish', 'lemongrass'],
+  // ingredients-extra.jpeg: one row of its own.
+  ['oyster', 'duck', 'coffee'],
 ] as const
 type SheetCell = (typeof ICON_SHEET)[number][number]
 /** Ingredients the sheet has no icon for yet use a stand-in cell. */
 const ICON_CELL: Record<IngredientId, SheetCell> = {
-  pork: 'pork', poultry: 'poultry', shrimp: 'shrimp', oyster: 'fish', duck: 'poultry', crab: 'crab',
+  pork: 'pork', poultry: 'poultry', shrimp: 'shrimp', oyster: 'oyster', duck: 'duck', crab: 'crab',
   rice: 'rice', flour: 'flour', basil: 'basil', chili: 'chili', garlic: 'garlic', shallot: 'shallot', lime: 'lime',
   lemongrass: 'lemongrass', cucumber: 'cucumber', papaya: 'papaya', watermelon: 'watermelon', banana: 'banana',
-  mango: 'mango', coconut: 'coconut', tea: 'tea', coffee: 'thai-tea',
+  mango: 'mango', coconut: 'coconut', tea: 'tea', coffee: 'coffee',
 }
 const INGREDIENTS = Object.keys(ICON_CELL) as IngredientId[]
 
@@ -109,7 +112,9 @@ const JOBS = {
   ...Object.fromEntries(
     ICON_SHEET.map((row, index) => [
       `icons-${index + 1}`,
-      { src: 'ingredients-v2.jpeg', rows: { of: ICON_SHEET.length, index }, frames: row.length, bg: 'magenta', scale: index === 3 ? 0.54 : 0.58, outline: true, merge: 34 },
+      index === 4
+        ? { src: 'ingredients-extra.jpeg', frames: row.length, bg: 'magenta', scale: 0.5, outline: true, merge: 34 }
+        : { src: 'ingredients-v2.jpeg', rows: { of: 4, index }, frames: row.length, bg: 'magenta', scale: index === 3 ? 0.54 : 0.58, outline: true, merge: 34 },
     ]),
   ),
   // crop-flour is drawn on a finer grid (12px cells, the others 21.3px), so it scales down further.
@@ -119,7 +124,9 @@ const JOBS = {
       `crop-${p}`,
       p === 'papaya'
         ? { src: 'crop-papaya.jpeg', frames: 4, bg: 'grey', scale: 0.37, align: 'soil', outline: true, thin: 2.5 }
-        : { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true },
+        : (CROP_SHEET as readonly string[]).includes(p)
+          ? { src: 'crops-v2.png', rows: { of: CROP_SHEET.length, index: CROP_SHEET.indexOf(p as (typeof CROP_SHEET)[number]) }, frames: 4, bg: 'alpha', scale: p === 'cucumber' || p === 'watermelon' ? 0.4 : 0.45, align: 'soil', outline: true, cell: 4.25 }
+          : { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true },
     ]),
   ),
   'animal-pig': { src: 'animal-pig.jpeg', frames: 2, bg: 'grey', scale: 0.55, align: 'centroid' },
