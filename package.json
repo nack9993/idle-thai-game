@@ -10,9 +10,11 @@
     "sim": "tsx tools/sim.ts",
     "ios": "npm run build && cap sync ios && cap open ios",
     "cap:sync": "npm run build && cap sync",
-    "slice": "tsx tools/sliceSheet.ts"
+    "slice": "tsx tools/sliceSheet.ts",
+    "test:rules": "firebase emulators:exec --only firestore 'vitest run -c vitest.rules.config.ts'"
   },
   "dependencies": {
+    "@capacitor-firebase/authentication": "^9.0.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/haptics": "^9.0.0",
     "@capacitor/ios": "^9.2.0",
@@ -20,14 +22,17 @@
     "@fontsource/jersey-10": "^5.3.1",
     "@preact/signals": "^2.12.0",
     "break_infinity.js": "^2.2.0",
+    "firebase": "^13.5.1",
     "pixi.js": "^8.23.0",
     "preact": "^11.3.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^9.2.0",
+    "@firebase/rules-unit-testing": "^6.0.0",
     "@preact/preset-vite": "^2.10.6",
     "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
+    "firebase-tools": "^15.40.0",
     "pngjs": "^7.0.0",
     "tsx": "^4.23.16",
     "typescript": "^7.0.2",
