@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import type { Resolution } from '../app/saveSync'
+import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import type { GameState, PlantId, StationId } from '../core/types'
@@ -46,6 +48,30 @@ export const storyOpen = signal<'new' | 'replay' | null>(null)
 
 /** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
 export const nameDialog = signal<'start' | 'rename' | null>(null)
+
+/** Signed-in cloud account (anonymous until linked); null while signed out or offline. */
+export const account = signal<Account | null>(null)
+/** Local and cloud saves both have progress: the player must pick one for account `uid`. */
+export type SavePick = Extract<Resolution, { kind: 'ask' }> & { cloudBlob: string; uid: string }
+export const savePick = signal<SavePick | null>(null)
+/** When the save last reached the cloud (epoch ms). */
+export const lastSync = signal<number | null>(null)
+/** The cloud save was written by a newer app version; this one will not touch it. */
+export const cloudTooNew = signal(false)
+/** Runs after a successful prestige; main points it at an immediate cloud upload. */
+export const onPrestige = signal<(() => void) | null>(null)
+
+/** Account actions; set by main only when Firebase is configured, so null hides the Account row. */
+export interface CloudActions {
+  /** Resolves 'failed' on a real error; a cancelled sign-in counts as 'done'. */
+  link(p: Provider): Promise<'done' | 'failed'>
+  signOut(): Promise<void>
+  /** Applies the player's pick for the open `savePick`, then closes it. */
+  pick(which: 'local' | 'cloud'): Promise<void>
+  /** Erases progress; also erases the cloud save while the sync is armed. */
+  reset(): Promise<void>
+}
+export const cloudActions = signal<CloudActions | null>(null)
 
 /** Offline earnings held back until the player leaves Home. */
 export const pendingOffline = signal<Decimal | null>(null)

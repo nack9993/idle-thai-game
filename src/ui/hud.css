@@ -562,6 +562,26 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .slot-btn, .btn { transition: none; }
 }
 
+/* ---------- Cloud account ---------- */
+/* Label left; who, last sync and the buttons stacked on the right. */
+.settings-row.account-row { align-items: flex-start; }
+.account-side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; min-width: 0; text-align: right; }
+.account-who { overflow-wrap: anywhere; }
+.account-note { font: 600 12px/1.3 var(--thai); color: rgb(42 23 18 / .6); }
+.account-note.warn { color: var(--brick-lo); }
+.account-btns { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.btn.account-btn { min-width: 0; min-height: 40px; padding: 2px 10px 6px; }
+
+/* Save picker: above Home, the story, the name dialog and the tutorial hand, because the player must choose first. */
+.pick-backdrop { z-index: 21; }
+.pick-list { display: flex; flex-direction: column; align-items: center; gap: 16px; padding-bottom: 6px; }
+.pick-receipt { display: block; text-align: left; transition: translate .12s var(--ease-out); }
+.pick-receipt:active:not(:disabled) { translate: 0 3px; }
+.pick-receipt:disabled { cursor: default; opacity: .7; }
+.pick-badge { background: var(--ink); color: var(--paper); font: 700 11px/1 var(--thai); padding: 3px 6px 4px; box-shadow: var(--edge); }
+.pick-receipt .home-receipt-head { flex-wrap: wrap; row-gap: 6px; }
+.pick-date { flex-basis: 100%; font-weight: 400; }
+
 /* ---------- Shop name dialog ---------- */
 /* Above Home, so a new game can be named before the first sale. */
 .name-backdrop { z-index: 11; }

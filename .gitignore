@@ -6,3 +6,8 @@ sim-out.csv
 
 # AI pixel-art workspace (raw NB3 images, local only)
 pixel_chars/
+
+# Firebase iOS config (per-developer, not committed)
+ios/App/App/GoogleService-Info.plist
+.env
+.env.local

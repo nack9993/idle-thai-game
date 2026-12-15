@@ -21,6 +21,7 @@ import { PantryPanel } from './panels/PantryPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { FarmHud } from './FarmHud'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { SavePickModal } from './SavePickModal'
 import { ShopNameModal } from './ShopNameModal'
 import { VNPlayer } from './vn/VNPlayer'
 
@@ -134,6 +135,7 @@ export function Hud() {
       <Home />
       <VNPlayer />
       <ShopNameModal />
+      <SavePickModal />
     </>
   )
 }
