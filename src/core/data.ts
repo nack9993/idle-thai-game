@@ -155,13 +155,13 @@ export const RECIPES: Record<DishId, Recipe> = {
 
 /** Sized for a hand farmer harvesting every ~150 s (tools/sim.ts --farm-every); fast crops pay off with a farmhand. */
 export const CROPS: Record<IngredientId, CropDef> = {
-  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 24 },
-  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 24 },
-  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 20 },
+  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 60 },
+  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 60 },
+  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 60 },
   rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 24 },
-  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 30 },
-  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 90, yield: 24 },
-  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 90, yield: 40 },
+  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 60 },
+  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 90, yield: 60 },
+  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 90, yield: 60 },
   seafood: { id: 'seafood', nameTh: 'ทะเล', nameEn: 'Seafood', growSec: 120, yield: 24 },
 }
 
@@ -170,12 +170,12 @@ export const MARKET_SHARE = 0.3
 export const START_PLOTS = 2
 export const MAX_PLOTS = 9
 /** Price of the next plot; index = plots owned - START_PLOTS. */
-export const PLOT_COSTS: readonly number[] = [25, 150, 1500, 15000, 60000, 250000, 1e6]
+export const PLOT_COSTS: readonly number[] = [10, 75, 1000, 15000, 60000, 250000, 1e6]
 
 /** Fertilizer tier value = yield multiplier; barn tier value = pantry cap per ingredient. */
 export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
   fertilizer: { tiers: tiers([300, 1.5], [20000, 2.5], [1e6, 4]) },
-  barn: { tiers: tiers([300, 50], [10000, 150], [3e5, 500]) },
+  barn: { tiers: tiers([300, 100], [10000, 150], [3e5, 500]) },
 }
-export const BASE_PANTRY_CAP = 40
+export const BASE_PANTRY_CAP = 60
 export const FARMHAND_COST = 25000
