@@ -179,7 +179,8 @@ const JOBS = {
   'shop-hang': { src: '../shops/hang.jpeg', frames: 1, bg: 'magenta', scale: 1, merge: 30, pink: true, outline: true, cell: 16.21 },
   // animal-pig-v2.jpeg: a row of 4 walk frames on magenta, in the duck/crab style; the first two are used.
   'animal-pig': { src: 'animal-pig-v2.jpeg', frames: 4, use: 2, bg: 'magenta', scale: 0.6, align: 'centroid', darkWeight: 2.6, merge: 34 },
-  'animal-chicken': { src: 'animal-chicken.jpeg', frames: 2, bg: 'grey', scale: 0.3, align: 'centroid' },
+  // animal-chicken-v2.jpeg: a row of 4 walk frames on magenta, same style and settings as the pig.
+  'animal-chicken': { src: 'animal-chicken-v2.jpeg', frames: 4, use: 2, bg: 'magenta', scale: 0.4, align: 'centroid', darkWeight: 1.8 },
   // animals-duck-crab.jpeg: a row of 4 walk frames each, on magenta; the first two are used.
   'animal-duck': { src: 'animals-duck-crab.jpeg', rows: { of: 2, index: 0 }, frames: 4, use: 2, bg: 'magenta', scale: 0.36, align: 'centroid' },
   'animal-crab': { src: 'animals-duck-crab.jpeg', rows: { of: 2, index: 1 }, frames: 4, use: 2, bg: 'magenta', scale: 0.4, align: 'centroid' },
