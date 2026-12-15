@@ -63,13 +63,13 @@ describe('tutorial steps', () => {
     expect(STEPS[idx('farm')].done(s)).toBe(true)
   })
 
-  it('farm step is also done by feeding a pen or holding stock', () => {
+  it('farm step is also done by feeding a pen, but not by holding stock (a new game starts with some)', () => {
     const a = fresh()
     a.farm.pens.pork.startedAtSec = 1
     expect(STEPS[idx('farm')].done(a)).toBe(true)
     const b = fresh()
-    b.pantry.pork = 1
-    expect(STEPS[idx('farm')].done(b)).toBe(true)
+    b.pantry.pork = 40
+    expect(STEPS[idx('farm')].done(b)).toBe(false)
   })
 
   it('a save at the old finished value still shows the farm step', () => {

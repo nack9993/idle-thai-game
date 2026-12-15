@@ -187,7 +187,8 @@ describe('save', () => {
     const s = deserialize(JSON.stringify(obj))!
     expect(s).not.toBeNull()
     expect(s.farm).toEqual(createInitialState(0).farm)
-    expect(s.pantry).toEqual(createInitialState(0).pantry)
+    // An old save is past the start: its pantry migrates empty, without starter stock.
+    expect(Object.values(s.pantry).every((n) => n === 0)).toBe(true)
     expect(s.stations['moo-ping'].cooking).toEqual({ customerId: 4, remainingSec: 2.5, marketUnits: 0 })
     expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
   })

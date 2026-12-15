@@ -84,8 +84,7 @@ export const STEPS: readonly Step[] = [
     waiting: () => false,
     done: (s) =>
       s.farm.plots.some((p) => p.crop !== null) ||
-      Object.values(s.farm.pens).some((p) => p.startedAtSec !== null) ||
-      Object.values(s.pantry).some((n) => n > 0),
+      Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
     targets: [{ dom: 'tab-farm' }],
   },
 ]

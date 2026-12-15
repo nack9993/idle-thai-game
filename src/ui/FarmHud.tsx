@@ -1,16 +1,16 @@
 import { useEffect, useState } from 'preact/hooks'
 import { INGREDIENT, PLANT_RIPE } from '../art/farm'
-import { COIN, ICON } from '../art/pixels'
+import { COIN, ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
-import { BASE_PANTRY_CAP, CROPS, FARM_UPGRADES } from '../core/data'
+import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount } from '../core/farm'
+import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, unlockingDish } from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
 import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
 import { type Rect, uiZoom } from '../render/layout'
 import { formatCash } from './format'
-import { type I18nKey, t } from './i18n'
+import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
 
@@ -26,6 +26,14 @@ const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
 function growText(sec: number): string {
   if (sec < 60) return `${sec} ${t('sec')}`
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
+/** Why a seed or pen is locked: the dish here that opens it, or that no dish here uses it. */
+function lockHint(s: GameState, id: IngredientId): string {
+  const slot = unlockingDish(s, id)
+  if (!slot) return t('farmLockedHere')
+  const dish = dishFor(s.locationIndex, slot)
+  return t('farmLockedOpen').replace('{dish}', getLang() === 'th' ? dish.nameTh : dish.nameEn)
 }
 
 const pips = (tier: number, max: number) => '●'.repeat(tier) + '○'.repeat(Math.max(0, max - tier))
@@ -72,7 +80,15 @@ export function FarmHud() {
       {PENS.map((a) => (
         <div key={a} class="farm-pen-label" style={at(L.pens[a])}>
           <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
-          {s.farm.pens[a].startedAtSec === null && <span class="farm-pen-verb">{t(a === 'seafood' ? 'stockShrimp' : 'feed')}</span>}
+          {s.farm.pens[a].startedAtSec === null &&
+            (canGrow(s, a) ? (
+              <span class="farm-pen-verb">{t(a === 'seafood' ? 'stockShrimp' : 'feed')}</span>
+            ) : (
+              <span class="farm-pen-verb locked">
+                <PixelIcon sprite={LOCK} scale={2} />
+                {lockHint(s, a)}
+              </span>
+            ))}
         </div>
       ))}
 
@@ -124,28 +140,44 @@ function PantryBoard({ s }: { s: GameState }) {
 }
 
 function SeedBar({ s }: { s: GameState }) {
+  // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
+  void version.value
   const seed = selectedSeed.value
+  const open = canGrow(s, seed)
   return (
     <div class="seed-bar" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.seedBarBottom}px)`, height: `${FARM_OVERLAY.seedBarH}px` }}>
       <div class="seeds">
-        {SEEDS.map((id) => (
-          <button
-            key={id}
-            class="seed-btn"
-            aria-pressed={seed === id}
-            aria-label={`${t('plantLabel')} ${ingName(id)}`}
-            onClick={() => (selectedSeed.value = id)}
-          >
-            <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
-          </button>
-        ))}
+        {SEEDS.map((id) => {
+          const locked = !canGrow(s, id)
+          return (
+            <button
+              key={id}
+              class={`seed-btn${locked ? ' locked' : ''}`}
+              aria-pressed={seed === id}
+              aria-label={locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)}`}
+              onClick={() => (selectedSeed.value = id)}
+            >
+              <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
+              {locked && <PixelIcon sprite={LOCK} scale={2} class="seed-lock" />}
+            </button>
+          )
+        })}
       </div>
-      <div class="seed-info" aria-live="polite">
-        <span class="seed-verb">{t('plantLabel')}</span>
-        <b>{ingName(seed)}</b>
-        <span class="seed-stats">
-          {growText(CROPS[seed].growSec)} · +{cropYield(s, seed)}
-        </span>
+      <div class={`seed-info${open ? '' : ' locked'}`} aria-live="polite">
+        {open ? (
+          <>
+            <span class="seed-verb">{t('plantLabel')}</span>
+            <b>{ingName(seed)}</b>
+            <span class="seed-stats">
+              {growText(CROPS[seed].growSec)} · +{cropYield(s, seed)}
+            </span>
+          </>
+        ) : (
+          <>
+            <b>{ingName(seed)}</b>
+            <span class="seed-hint">{lockHint(s, seed)}</span>
+          </>
+        )}
       </div>
     </div>
   )

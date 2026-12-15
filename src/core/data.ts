@@ -183,4 +183,6 @@ export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] 
   barn: { tiers: tiers([300, 100], [10000, 150], [3e5, 500]) },
 }
 export const BASE_PANTRY_CAP = 60
+/** Each location opens with enough stock for this many of its first dish, so early sales pay in full. */
+export const STARTER_DISHES = 15
 export const FARMHAND_COST = 25000

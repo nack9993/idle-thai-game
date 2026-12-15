@@ -836,6 +836,14 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .seed-btn[aria-pressed='true'] { background: var(--gold); box-shadow: inset 0 0 0 3px var(--ink), inset 0 -7px 0 0 var(--gold-lo); }
 .seed-btn[aria-pressed='true'] > .px-icon { animation: rock .6s steps(2) infinite; }
+/* Locked seed: greyed, with a padlock over its corner; still selectable so the info box says why. */
+.seed-btn { position: relative; }
+.seed-btn.locked > .px-icon:first-child { filter: grayscale(1) opacity(.55); }
+.seed-btn.locked[aria-pressed='true'] > .px-icon { animation: none; }
+.seed-btn .seed-lock { position: absolute; right: 9px; bottom: 9px; }
+.seed-info.locked { gap: 2px; justify-content: center; }
+.seed-hint { font: 700 11px/1.2 var(--thai); color: var(--peach-hi); }
+.farm-pen-verb.locked { display: flex; align-items: center; gap: 4px; background: #d9c3a5; color: rgb(42 23 18 / .8); font-size: 12px; }
 .seed-info {
   flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; padding: 4px 6px 6px;
   background: var(--wood); color: var(--paper); box-shadow: var(--edge), inset 0 -4px 0 0 var(--wood-lo);

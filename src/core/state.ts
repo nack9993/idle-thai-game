@@ -1,7 +1,13 @@
 import { initialEventSeed } from './boosts'
-import { FIRST_VISITOR_SEC, INGREDIENT_IDS, START_PLOTS, STATIONS } from './data'
+import { dishFor, FIRST_VISITOR_SEC, INGREDIENT_IDS, RECIPES, START_PLOTS, STARTER_DISHES, STATIONS } from './data'
 import { D } from './decimal'
 import type { GameState, IngredientId, StationId, StationState } from './types'
+
+/** Stock a location opens with: STARTER_DISHES of its first station's dish. */
+export function starterPantry(locationIndex: number): Record<IngredientId, number> {
+  const recipe = RECIPES[dishFor(locationIndex, STATIONS[0].id).id]
+  return Object.fromEntries(INGREDIENT_IDS.map((id) => [id, (recipe[id] ?? 0) * STARTER_DISHES])) as Record<IngredientId, number>
+}
 
 export function createInitialState(nowMs: number, seed = 1): GameState {
   const stations = Object.fromEntries(
@@ -39,6 +45,6 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
       barn: 0,
       hasFarmhand: false,
     },
-    pantry: Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Record<IngredientId, number>,
+    pantry: starterPantry(0),
   }
 }

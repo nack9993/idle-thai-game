@@ -162,6 +162,8 @@ export const th = {
   usedIn: 'ใช้ใน',
   noDishUses: 'ไม่มีเมนูใช้ตอนนี้',
   sell: 'ขาย',
+  farmLockedOpen: 'เปิด{dish}ก่อน',
+  farmLockedHere: 'ทำเลนี้ไม่มีเมนูใช้',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -330,6 +332,8 @@ export const en: Record<I18nKey, string> = {
   usedIn: 'Used in',
   noDishUses: 'No open dish uses it',
   sell: 'Sell',
+  farmLockedOpen: 'Open {dish} first',
+  farmLockedHere: 'No dish here uses it',
 }
 
 export type Lang = 'th' | 'en'

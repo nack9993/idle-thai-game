@@ -3,7 +3,7 @@ import { prestige } from '../../src/core/actions'
 import { FIRST_VISITOR_SEC, LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { canPrestige, prestigeStarsFor } from '../../src/core/offline'
-import { createInitialState } from '../../src/core/state'
+import { createInitialState, starterPantry } from '../../src/core/state'
 
 describe('prestige', () => {
   const req = LOCATIONS[1].leaseCost
@@ -73,7 +73,7 @@ describe('prestige', () => {
     expect(s.eventSeed).toBe(12345)
   })
 
-  it('prestige keeps farm and plots, clears pantry and stations', () => {
+  it('prestige keeps farm and plots, resets pantry to the new location\'s starter stock and clears stations', () => {
     const s = createInitialState(0)
     s.cash = D(req)
     s.farm.plots.push({ crop: null, plantedAtSec: 0 })
@@ -86,7 +86,7 @@ describe('prestige', () => {
     expect(farm.plots).toHaveLength(3)
     expect(prestige(s, 0)).toBe(true)
     expect(s.farm).toEqual(farm)
-    expect(Object.values(s.pantry).every((n) => n === 0)).toBe(true)
+    expect(s.pantry).toEqual(starterPantry(1))
     expect(s.stations['moo-ping'].cooking).toBeNull()
   })
 })

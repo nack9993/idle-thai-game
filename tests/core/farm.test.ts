@@ -6,10 +6,11 @@ import { BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LOCATIONS, MAX_PL
 import { D } from '../../src/core/decimal'
 import { cropYield, isRipe, pantryCap, penReady, plotCost, plotProgress, ripeCount } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
+import { openMenu } from './stock'
 
 describe('plots', () => {
   it('plant sets crop and plantedAtSec = worldTimeSec; fails on a planted or out-of-range plot', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     s.worldTimeSec = 12
     expect(plant(s, 0, 'rice')).toBe(true)
     expect(s.farm.plots[0]).toEqual({ crop: 'rice', plantedAtSec: 12 })
@@ -20,7 +21,7 @@ describe('plots', () => {
   })
 
   it('ripens after growSec', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     plant(s, 0, 'rice')
     s.worldTimeSec = 89.9
     expect(isRipe(s, 0)).toBe(false)
@@ -32,7 +33,7 @@ describe('plots', () => {
   })
 
   it('harvest on an unripe plot is a no-op', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     plant(s, 0, 'rice')
     s.worldTimeSec = 10
     expect(harvest(s, 0)).toEqual([])
@@ -41,7 +42,7 @@ describe('plots', () => {
   })
 
   it('harvest adds yield, empties the plot, emits harvested', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     plant(s, 0, 'rice')
     s.worldTimeSec = 90
     expect(harvest(s, 0)).toEqual([{ type: 'harvested', from: { plot: 0 }, crop: 'rice', amount: CROPS.rice.yield }])
@@ -58,7 +59,7 @@ describe('plots', () => {
 
 describe('pens', () => {
   it('work like plots', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     expect(startPen(s, 'pork')).toBe(true)
     expect(startPen(s, 'pork')).toBe(false)
     s.worldTimeSec = CROPS.pork.growSec - 1
@@ -74,7 +75,7 @@ describe('pens', () => {
 
 describe('harvestAll', () => {
   it('collects every ripe plot and ready pen, leaving growing ones alone', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     plant(s, 0, 'herb')
     plant(s, 1, 'rice')
     startPen(s, 'pork')
@@ -95,7 +96,7 @@ describe('harvestAll', () => {
 
 describe('pantry cap and fertilizer', () => {
   it('harvest clips at the pantry cap', () => {
-    const s = createInitialState(0)
+    const s = openMenu(createInitialState(0))
     s.pantry.rice = BASE_PANTRY_CAP - 5
     plant(s, 0, 'rice')
     s.worldTimeSec = CROPS.rice.growSec

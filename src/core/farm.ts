@@ -113,6 +113,17 @@ export function isInDemand(s: GameState, id: IngredientId): boolean {
   return STATIONS.some((def) => s.stations[def.id].level > 0 && (recipeFor(s, def.id)[id] ?? 0) > 0)
 }
 
+/** Whether the player may sow or feed this: only what an open dish at this location uses. */
+export function canGrow(s: GameState, id: IngredientId): boolean {
+  return isInDemand(s, id)
+}
+
+/** The first still-locked station here whose dish uses this ingredient; null when no dish here uses it. */
+export function unlockingDish(s: GameState, id: IngredientId): StationId | null {
+  const def = STATIONS.find((d) => s.stations[d.id].level === 0 && (recipeFor(s, d.id)[id] ?? 0) > 0)
+  return def ? def.id : null
+}
+
 /**
  * The farmhand: collects every ripe plot and ready pen, unless the shelf is full. It replants (restarts)
  * only what an open dish uses; anything else is left empty for the player to choose.

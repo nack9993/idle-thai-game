@@ -1,12 +1,12 @@
 import { CROPS, MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
-import { collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost, sellPrice } from './farm'
+import { canGrow, collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost, sellPrice } from './farm'
 
 export { collectPen, harvest }
 import { canPrestige, prestigeStarsFor } from './offline'
 import { cleanShopName } from './shopName'
-import { createInitialState } from './state'
+import { createInitialState, starterPantry } from './state'
 import { serve, startCooking } from './tick'
 import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, PlantId, StationId, UpgradeId } from './types'
 
@@ -56,10 +56,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   return true
 }
 
-/** Sowing: only plants, never animals; the plot must exist and be empty. */
+/** Sowing: only plants, never animals, and only what an open dish uses; the plot must exist and be empty. */
 export function plant(s: GameState, i: number, crop: PlantId): boolean {
   const plot = s.farm.plots[i]
-  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens) return false
+  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop)) return false
   plot.crop = crop
   plot.plantedAtSec = s.worldTimeSec
   return true
@@ -67,7 +67,7 @@ export function plant(s: GameState, i: number, crop: PlantId): boolean {
 
 export function startPen(s: GameState, a: AnimalId): boolean {
   const pen = s.farm.pens[a]
-  if (!pen || pen.startedAtSec !== null) return false
+  if (!pen || pen.startedAtSec !== null || !canGrow(s, a)) return false
   pen.startedAtSec = s.worldTimeSec
   return true
 }
@@ -138,5 +138,6 @@ export function prestige(s: GameState, nowMs: number): boolean {
     farm: s.farm,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
+  s.pantry = starterPantry(s.locationIndex)
   return true
 }

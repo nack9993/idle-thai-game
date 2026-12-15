@@ -5,7 +5,7 @@ import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
-import { stock } from './stock'
+import { emptyPantry, stock } from './stock'
 import type { GameState } from '../../src/core/types'
 
 function run(s: GameState, seconds: number) {
@@ -224,7 +224,7 @@ describe('ingredients and the market', () => {
   }
 
   it('pays 70% at zero cash with an empty pantry', () => {
-    const s = createInitialState(0)
+    const s = emptyPantry(createInitialState(0))
     const e = cookAndServe(s)
     expect(e.type === 'served' && e.amount.toNumber()).toBeCloseTo(0.7)
     expect(e.type === 'served' && e.marketCost.toNumber()).toBeCloseTo(0.3)
@@ -292,8 +292,9 @@ describe('ingredients and the market', () => {
   it('farmhand leaves a plot empty when no open dish uses its crop', () => {
     const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and seafood are not
     s.farm.hasFarmhand = true
-    plant(s, 0, 'rice')
-    startPen(s, 'seafood')
+    // Sown before they locked (e.g. at the last location): the player can't start them here.
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    s.farm.pens.seafood.startedAtSec = 0
     run(s, Math.max(CROPS.rice.growSec, CROPS.seafood.growSec) + 1)
     expect(s.pantry.rice).toBe(CROPS.rice.yield)
     expect(s.farm.plots[0].crop).toBeNull()
@@ -305,7 +306,7 @@ describe('ingredients and the market', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
     s.pantry.rice = BASE_PANTRY_CAP
-    plant(s, 0, 'rice')
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
     run(s, CROPS.rice.growSec + 1)
     expect(s.pantry.rice).toBe(BASE_PANTRY_CAP)
     expect(s.farm.plots[0].plantedAtSec).toBe(0)
