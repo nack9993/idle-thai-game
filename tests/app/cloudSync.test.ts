@@ -3,6 +3,26 @@ import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBacken
 import { serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 
+function countingBackend(opts: { fail?: () => boolean; delayMs?: number } = {}) {
+  const stats = { pushes: 0, active: 0, maxActive: 0, blobs: [] as string[] }
+  const backend: CloudBackend = {
+    fetch: async () => null,
+    push: async (_u, d) => {
+      stats.pushes++
+      stats.active++
+      stats.maxActive = Math.max(stats.maxActive, stats.active)
+      try {
+        if (opts.delayMs) await new Promise((r) => setTimeout(r, opts.delayMs))
+        if (opts.fail?.()) throw new Error('offline')
+        stats.blobs.push(d.blob)
+      } finally {
+        stats.active--
+      }
+    },
+  }
+  return { backend, stats }
+}
+
 const raw = () => serialize(createInitialState(1_000, 7))
 
 describe('toDoc', () => {
@@ -23,15 +43,16 @@ describe('CloudSync', () => {
   })
 
   it('pushes after CLOUD_PUSH_SEC of ticks', async () => {
-    const b = createMemoryBackend()
-    const s = new CloudSync(b, raw, 'dev', () => 5)
+    const { backend, stats } = countingBackend()
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
     s.uid = 'u1'
     s.tick(CLOUD_PUSH_SEC - 1)
-    await Promise.resolve()
-    expect(b.docs.size).toBe(0)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stats.pushes).toBe(0)
     s.tick(1)
     await new Promise((r) => setTimeout(r, 0))
-    expect(b.docs.get('u1')?.blob).toBe(raw())
+    expect(stats.pushes).toBe(1)
+    expect(stats.blobs[0]).toBe(raw())
     expect(s.lastSyncedAt).toBe(5)
   })
 
@@ -46,15 +67,50 @@ describe('CloudSync', () => {
   })
 
   it('keeps pending on failure and clears it on a later success', async () => {
-    const bad: CloudBackend = { fetch: async () => null, push: async () => { throw new Error('offline') } }
-    const s = new CloudSync(bad, raw, 'dev', () => 5)
+    let failing = true
+    const { backend } = countingBackend({ fail: () => failing })
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
     s.uid = 'u1'
     expect(await s.flush()).toBe(false)
     expect(s.pending).toBe(true)
-    const good = createMemoryBackend()
-    ;(s as unknown as { backend: CloudBackend }).backend = good
+    failing = false
     expect(await s.flush()).toBe(true)
     expect(s.pending).toBe(false)
+  })
+
+  it('never pushes from tick while uid is null', async () => {
+    const { backend, stats } = countingBackend()
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
+    for (let i = 0; i < 5; i++) s.tick(CLOUD_PUSH_SEC)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stats.pushes).toBe(0)
+  })
+
+  it('resets the accumulator after a failed triggered push', async () => {
+    const { backend, stats } = countingBackend({ fail: () => true })
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
+    s.uid = 'u1'
+    s.tick(CLOUD_PUSH_SEC)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stats.pushes).toBe(1)
+    s.tick(CLOUD_PUSH_SEC - 1)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stats.pushes).toBe(1)
+    s.tick(1)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(stats.pushes).toBe(2)
+  })
+
+  it('never overlaps pushes when flush is called right after a settled push', async () => {
+    const { backend, stats } = countingBackend({ delayMs: 5 })
+    const s = new CloudSync(backend, raw, 'dev', () => 5)
+    s.uid = 'u1'
+    const p1 = s.flush()
+    const p2 = s.flush()
+    await p1
+    const p3 = s.flush()
+    await Promise.all([p2, p3])
+    expect(stats.maxActive).toBe(1)
   })
 
   it('markDirty sets pending', () => {

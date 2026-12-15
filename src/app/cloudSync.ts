@@ -63,9 +63,12 @@ export class CloudSync {
 
   flush(): Promise<boolean> {
     if (this.uid === null) return Promise.resolve(false)
+    // A pending follow-up must win over inFlight: between a push settling and the
+    // follow-up starting there is a microtask gap in which inFlight is already null.
+    if (this.followUp) return this.followUp
     if (this.inFlight) {
       // Merge every flush made during a push into one follow-up push of the newest save.
-      this.followUp ??= this.inFlight.then(() => {
+      this.followUp = this.inFlight.then(() => {
         this.followUp = null
         return this.run()
       })
