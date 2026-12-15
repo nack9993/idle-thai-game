@@ -101,6 +101,6 @@ describe('shownIngredients', () => {
     s.locationIndex = 4
     s.pantry.pork = 0
     s.pantry.chili = 3
-    expect(shownIngredients(s)).toEqual(['poultry', 'crab', 'rice', 'flour', 'chili', 'shallot', 'mango', 'coconut', 'tea'])
+    expect(shownIngredients(s)).toEqual(['poultry', 'crab', 'rice', 'flour', 'shallot', 'mango', 'coconut', 'tea', 'chili'])
   })
 })

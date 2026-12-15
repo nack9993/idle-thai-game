@@ -108,10 +108,10 @@ export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
   return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
 }
 
-/** Ingredients the farm and pantry list: what this location's menu uses, plus anything still in stock. */
+/** What the pantry lists: this location's ingredients first, then leftovers still in stock from earlier menus. */
 export function shownIngredients(s: GameState): IngredientId[] {
-  const here = new Set(locationIngredients(s.locationIndex))
-  return INGREDIENT_IDS.filter((id) => here.has(id) || s.pantry[id] > 0)
+  const here = locationIngredients(s.locationIndex)
+  return [...here, ...INGREDIENT_IDS.filter((id) => !here.includes(id) && s.pantry[id] > 0)]
 }
 
 /** Whether a recipe of an open station at the current location uses this ingredient. */

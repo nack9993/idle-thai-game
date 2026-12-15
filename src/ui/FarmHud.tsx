@@ -4,7 +4,7 @@ import { COIN, ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
 import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, pensFor, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, shownIngredients, unlockingDish } from '../core/farm'
+import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, unlockingDish } from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
 import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
@@ -124,7 +124,8 @@ function PantryBoard({ s }: { s: GameState }) {
       aria-label={t('farmTitle')}
       style={{ top: `calc(var(--safe-top) + ${FARM_OVERLAY.pantryTop}px)`, height: `${FARM_OVERLAY.pantryH}px` }}
     >
-      {shownIngredients(s).map((id) => {
+      {/* Only this location's ingredients: they fit one row; leftovers are in the pantry tab. */}
+      {locationIngredients(s.locationIndex).map((id) => {
         const n = s.pantry[id]
         const short = n === 0 && isInDemand(s, id)
         const full = n >= cap

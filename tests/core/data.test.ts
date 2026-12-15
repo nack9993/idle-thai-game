@@ -81,6 +81,10 @@ describe('farm ids', () => {
     ])
   })
 
+  it('keeps every location to at most 9 ingredients, so the pantry board fits', () => {
+    for (let i = 0; i < LOCATIONS.length; i++) expect(locationIngredients(i).length, LOCATIONS[i].id).toBeLessThanOrEqual(9)
+  })
+
   it('lists the ingredients a location uses', () => {
     expect(locationIngredients(0)).toEqual(['pork', 'poultry', 'shrimp', 'flour', 'chili', 'garlic', 'papaya', 'tea'])
   })
