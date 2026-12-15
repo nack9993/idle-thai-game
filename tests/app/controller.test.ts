@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { AUTOSAVE_SEC, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, SAVE_KEY } from '../../src/app/controller'
-import { deserialize } from '../../src/core/save'
+import { AUTOSAVE_SEC, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, REPLACED_KEY, SAVE_KEY } from '../../src/app/controller'
+import { deserialize, serialize } from '../../src/core/save'
+import { createInitialState } from '../../src/core/state'
 import { createMemoryStore } from '../../src/platform/storage'
 
 function setup(start = 1_000_000) {
@@ -107,5 +108,43 @@ describe('GameController new game flag and reset', () => {
     const saved = deserialize((await store.get(SAVE_KEY))!)
     expect(saved?.stars).toBe(0)
     expect(saved?.locationIndex).toBe(0)
+  })
+})
+
+describe('GameController.replaceState', () => {
+  it('swaps in the other save and keeps the old one', async () => {
+    const { make, store, clock } = setup()
+    const c = make()
+    await c.load()
+    c.dispatch((s) => {
+      s.stars = 3
+    })
+    const other = createInitialState(clock.now(), 7)
+    other.stars = 9
+    expect(await c.replaceState(serialize(other))).toBe(true)
+    expect(c.state.stars).toBe(9)
+    expect(deserialize((await store.get(REPLACED_KEY))!)?.stars).toBe(3)
+    expect(deserialize((await store.get(SAVE_KEY))!)?.stars).toBe(9)
+  })
+
+  it('rejects an invalid save and changes nothing', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    c.dispatch((s) => {
+      s.stars = 3
+    })
+    expect(await c.replaceState('bad')).toBe(false)
+    expect(c.state.stars).toBe(3)
+    expect(await store.get(REPLACED_KEY)).toBeNull()
+  })
+
+  it('serialized and backupReplaced', async () => {
+    const { make, store } = setup()
+    const c = make()
+    await c.load()
+    expect(deserialize(c.serialized())?.stars).toBe(c.state.stars)
+    await c.backupReplaced('raw')
+    expect(await store.get(REPLACED_KEY)).toBe('raw')
   })
 })

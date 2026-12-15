@@ -9,6 +9,7 @@ import type { KeyValueStore } from '../platform/storage'
 
 export const SAVE_KEY = 'sfi.save'
 export const CORRUPT_KEY = 'sfi.save.corrupt'
+export const REPLACED_KEY = 'sfi.save.replaced'
 export const MAX_STEPS_PER_FRAME = 50
 export const AUTOSAVE_SEC = 10
 
@@ -76,6 +77,33 @@ export class GameController {
   async save(): Promise<void> {
     this.state.lastSavedAt = this.now()
     await this.store.set(SAVE_KEY, serialize(this.state))
+  }
+
+  /** The current state as a save string, without touching `lastSavedAt` (for uploads). */
+  serialized(): string {
+    return serialize(this.state)
+  }
+
+  /** Keeps `raw` as the replaced save (used when the player keeps local over cloud). */
+  async backupReplaced(raw: string): Promise<void> {
+    await this.store.set(REPLACED_KEY, raw)
+  }
+
+  /**
+   * Swaps in another save (e.g. from the cloud), keeping the current one under REPLACED_KEY.
+   * Returns false and changes nothing when `raw` is invalid. Time away since the other save
+   * is credited silently into the new state.
+   */
+  async replaceState(raw: string): Promise<boolean> {
+    const next = deserialize(raw)
+    if (!next) return false
+    await this.backupReplaced(this.serialized())
+    this.state = next
+    this.accumulator = 0
+    this.sinceSave = 0
+    applyOffline(this.state, this.now())
+    await this.save()
+    return true
   }
 
   dispatch<T>(fn: (s: GameState) => T): T {
