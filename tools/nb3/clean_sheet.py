@@ -12,12 +12,13 @@ from collections import Counter
 
 from PIL import Image
 
-FRAMES, VIEWS = 8, 4
+FRAMES = 8
 
 path = sys.argv[1]
 im = Image.open(path).convert("RGBA")
 px = im.load()
 cell = im.width // FRAMES
+rows = im.height // cell  # 4 walk rows, plus an optional row of standing poses
 
 
 def luma(c):
@@ -36,14 +37,17 @@ for x, y in opaque:
 
 
 def lowest(c):
-    return c.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()[3] - 1
+    box = c.getchannel("A").point(lambda a: 255 if a >= 128 else 0).getbbox()
+    return None if box is None else box[3] - 1
 
 
-cells = {(c, r): im.crop((c * cell, r * cell, (c + 1) * cell, (r + 1) * cell)) for r in range(VIEWS) for c in range(FRAMES)}
-foot = max(lowest(c) for c in cells.values())
+cells = {(c, r): im.crop((c * cell, r * cell, (c + 1) * cell, (r + 1) * cell)) for r in range(rows) for c in range(FRAMES)}
+foot = max(lowest(c) for c in cells.values() if lowest(c) is not None)
 out = Image.new("RGBA", im.size, (0, 0, 0, 0))
-shifts = []
+shifts = [0]
 for (c, r), img in cells.items():
+    if lowest(img) is None:
+        continue
     d = foot - lowest(img)
     out.paste(img, (c * cell, r * cell + d))
     shifts.append(d)

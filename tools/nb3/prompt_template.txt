@@ -1,21 +1,24 @@
-Create a pixel-art walk-cycle sprite sheet of ONE brand-new original character by dressing ALL 24
+Create a pixel-art walk-cycle sprite sheet of ONE brand-new original character by dressing ALL 32
 greyscale mannequin poses in Image 2, drawn in the EXACT pixel craftsmanship of Image 1: same
 virtual pixel block size, same head-to-body ratio, same 1px closed dark colored outline, same
 4-tone shading style and same eye rendering style.
 
-CHARACTER (identical in all 24 frames):
+CHARACTER (identical in all 32 frames):
 {{CHARACTER}}
 - Face: clean 1x2 vertical dark pixel eyes + 1 tiny warm coral blush pixel per cheek.
   NO white sclera, NO eyebrows, NO mouth.
 
 IMAGE 2 LAYOUT (keep it exactly):
-- Image 2 is split into 4 equal quarters. Each filled quarter is a 2 rows x 4 columns block of
-  8 frames (top row = frames 1-4, bottom row = frames 5-8 opposite stride).
+- Image 2 is split into 4 equal quarters, each a 2 rows x 4 columns block of 8 frames. In the three
+  walking quarters, top row = frames 1-4, bottom row = frames 5-8 opposite stride.
 - TOP-LEFT quarter = facing South (towards camera): front view, both eyes.
 - TOP-RIGHT quarter = facing East (side profile walking to the right): ONE eye. {{SIDE_NOTE}}
 - BOTTOM-LEFT quarter = facing North (walking away): BACK VIEW ONLY — back of the hair and
   clothing, same in every frame. {{BACK_NOTE}} ZERO eyes, ZERO face.
-- BOTTOM-RIGHT quarter = leave it EMPTY, 100% flat magenta. Draw nothing there.
+- BOTTOM-RIGHT quarter = the same character STANDING STILL, relaxed, feet together, arms at the
+  sides, dressed onto the standing mannequins there. Top row: facing South, facing South, facing
+  East, facing East. Bottom row: facing North (BACK VIEW ONLY, ZERO face), facing North, facing
+  West, facing West. Exactly the same height and size as the walking frames.
 
 STRICT GRID & STYLE LOCK:
 - Output a 4:3 image on a 100% flat solid #FF00FF magenta background, same layout as Image 2.
@@ -25,7 +28,7 @@ STRICT GRID & STYLE LOCK:
   between top and bottom rows of each quarter pixel-for-pixel.
 - Each quarter uses a 140x105 virtual pixel grid: ~2.2-head cozy indie RPG, ~33-35 blocks tall,
   head ~13 blocks wide. Keep the character at the SHORT end of that range, the same height in all
-  24 frames.
+  32 frames.
 - Each virtual pixel is a crisp solid square block. ZERO sub-pixel lines, ZERO blur,
   ZERO anti-aliasing, ZERO magenta halo, ZERO ground shadow, ZERO text, ZERO grid lines,
   ZERO borders between quarters.
@@ -33,5 +36,5 @@ STRICT GRID & STYLE LOCK:
   neighbouring frame or crossing into another quarter).
 - Keep legs readable: clear brightness contrast between lower clothing, skin, socks and shoes.
 - NATURAL LIVING MOTION: head, hair and shoulders move together following each pose's gentle
-  1-2px walk bob; identity, colors and outfit stay 100% consistent across all 24 frames.
+  1-2px walk bob; identity, colors and outfit stay 100% consistent across all 32 frames.
 - NO pink or magenta anywhere on the character (blush is warm coral/orange, not pink).

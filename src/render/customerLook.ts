@@ -3,7 +3,7 @@
  * Pure functions, no Pixi, so the rules can be tested.
  */
 import { CHILD_HAIRS, CHILD_OUTFITS, type ChildHair, type Emote, type Fidget, type Gear, type Hair, type Mood, type View } from '../art/characters'
-import type { SheetId } from '../art/sheetCustomers'
+import { SHEETS_WITH_CHILD, type SheetId } from '../art/sheetCustomers'
 import type { ArchetypeId } from '../core/customers'
 import { BASE_PATIENCE_SEC } from '../core/data'
 
@@ -128,8 +128,11 @@ export interface CustomerLook {
 export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly SheetId[]; every: number }>> = {
   // Every office worker is drawn from the sheet; the code-drawn office looks are no longer used.
   office: { ids: ['officeMan'], every: 1 },
-  student: { ids: ['uniGirl', 'uniBoy'], every: 3 },
+  // Every student comes from a sheet too: a schoolboy, a schoolgirl or one of the two university students.
+  student: { ids: ['schoolBoy', 'schoolGirl', 'uniGirl', 'uniBoy'], every: 1 },
   local: { ids: ['grandma'], every: 3 },
+  // Half the families are the mother-and-child sheet; the other half stay code-drawn.
+  family: { ids: ['momKid'], every: 2 },
 }
 
 /** How a customer looks for this visit: picked from their archetype by their appearance seed. */
@@ -137,12 +140,14 @@ export function archetypeLook(archetype: ArchetypeId, appearanceSeed: number): C
   const set = ARCHETYPE_LOOKS[archetype]
   const h = mixHash(appearanceSeed)
   const pick = <T,>(xs: readonly T[], shift: number): T => xs[(h >>> shift) % xs.length]
+  const sheet = sheetFor(archetype, appearanceSeed)
+  const withKid = archetype === 'family' && !(sheet && SHEETS_WITH_CHILD.has(sheet))
   return {
     outfit: set.outfits[appearanceSeed % set.outfits.length],
     hair: pick(set.hairs, 0),
     gear: pick(set.gears, 11),
-    child: archetype === 'family' ? { outfit: (h >>> 7) % CHILD_OUTFITS.length, hair: pick(CHILD_HAIRS, 19) } : null,
-    sheet: sheetFor(archetype, appearanceSeed),
+    child: withKid ? { outfit: (h >>> 7) % CHILD_OUTFITS.length, hair: pick(CHILD_HAIRS, 19) } : null,
+    sheet,
   }
 }
 

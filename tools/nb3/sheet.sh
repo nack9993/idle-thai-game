@@ -7,7 +7,8 @@
 #                                                        # split, extract, assemble, clean, import
 #
 # char_id is snake_case (the workspace folder), camelId the game id (src/art/sheets/<camelId>.ts).
-# Generate in Nano Banana 3 with Image 1 = inputs/image1_starter.png, Image 2 = inputs/image2_walk_all_2x2.png,
+# Generate in Nano Banana 3 with Image 1 = inputs/image1_starter.png, Image 2 = inputs/image2_walk_all_2x2.png
+# (walk S, E, N plus standing poses bottom-right),
 # 4:3, 4K (2K works too). After build, register camelId in src/art/sheetCustomers.ts and
 # ARCHETYPE_SHEETS in src/render/customerLook.ts.
 set -euo pipefail
@@ -35,12 +36,19 @@ new)
   cp "$SKILL/starters/$ARCH/jp_urban_nb3_card.png" "$D/inputs/image1_starter.png"
   py - "$SKILL/mannequins/$ARCH/topdown4/cards" "$D/inputs/image2_walk_all_2x2.png" <<'EOF'
 import sys
-from PIL import Image
+from PIL import Image, ImageOps
 cards, out = sys.argv[1], sys.argv[2]
 c = {d: Image.open(f"{cards}/ref2_walk_{d}_2x4.png").convert("RGB") for d in "SEN"}
 w, h = c["S"].size
 im = Image.new("RGB", (w * 2, h * 2), (255, 0, 255))
 im.paste(c["S"], (0, 0)); im.paste(c["E"], (w, 0)); im.paste(c["N"], (0, h))
+# Bottom-right: standing mannequins (first frame of each idle card), top row S S E E, bottom N N W W,
+# so NB3 draws the standing poses at the same size as the walk.
+sw, sh = w // 4, h // 2
+stand = {d: Image.open(f"{cards}/ref2_idle_{d}_2x4.png").convert("RGB").crop((0, 0, sw, sh)) for d in "SEN"}
+stand["W"] = ImageOps.mirror(stand["E"])
+for i, d in enumerate("SSEENNWW"):
+    im.paste(stand[d], (w + (i % 4) * sw, h + (i // 4) * sh))
 im.save(out)
 EOF
   [ -f "$D/character.txt" ] || cat > "$D/character.txt" <<'EOF'
@@ -82,14 +90,23 @@ build)
   src="${3:?nb3 image path}"; camel="${4:?camelCase game id}"
   ext="${src##*.}"; dest="$D/raw/${id}_all.$ext"
   [ "$(cd "$(dirname "$src")" && pwd)/$(basename "$src")" = "$dest" ] || cp "$src" "$dest"
+  rm -f "$D/strips/${id}_idle.png"
   py "$HERE/split_2x2.py" "$D/raw/${id}_all.$ext" "$id" >/dev/null
   for d in S E N; do
     py "$SKILL/tools/extract_nb3_strip.py" --input "$D/raw/${id}_${d}_2x4.png" --archetype $ARCH \
       --output "$D/strips/${id}_${d}_2x4.png" >/dev/null
   done
   py "$SKILL/tools/assemble_sheet.py" --perspective topdown4 --archetype $ARCH --input-dir "$D/strips" \
-    --prefix "$id" --output "$D/out/${id}_walk.png" --lock-head > "$D/out/qc.json"
-  grep -q '"floatingFootAlert": true' "$D/out/qc.json" && echo "warning: QC flagged a floating foot (see out/qc.json)"
+    --prefix "$id" --output "$D/out/${id}_walk.png" --lock-head > "$D/out/qc.json" || true  # exits non-zero on QC alerts
+  [ -f "$D/out/${id}_walk.png" ] || { echo "assemble failed, see $D/out/qc.json"; exit 1; }
+  if grep -q '"floatingFootAlert": true' "$D/out/qc.json"; then
+    echo "warning: QC flagged a floating foot (clean_sheet grounds every frame; check the preview)"
+  fi
+  if [ -f "$D/raw/${id}_idle_2x4.png" ]; then
+    py "$SKILL/tools/extract_nb3_strip.py" --input "$D/raw/${id}_idle_2x4.png" --archetype $ARCH \
+      --output "$D/strips/${id}_idle.png" >/dev/null
+    py "$HERE/add_idle_row.py" "$D/out/${id}_walk.png" "$D/strips/${id}_idle.png"
+  fi
   py "$HERE/clean_sheet.py" "$D/out/${id}_walk.png"
   # Merge JPEG noise as little as possible: the smallest colour distance that fits the palette.
   for m in 20 22 24 26 28 30; do

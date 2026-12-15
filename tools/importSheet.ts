@@ -5,7 +5,8 @@
  *   npx tsx tools/importSheet.ts <sheet.png> <id> [mergeDist]
  *   npx tsx tools/importSheet.ts pixel_chars/uni_girl/out/uni_girl_walk_lockhead.png uniGirl
  *
- * The sheet is 8 columns of square cells, rows S, E, N, W, on a transparent background. The cell size
+ * The sheet is 8 columns of square cells, rows S, E, N, W, on a transparent background. An optional 5th
+ * row holds a standing pose per view in its first 4 cells (front, right, back, left). The cell size
  * comes from the sheet itself (width / 8), so 32px (chibi_32) and 48px (cozy_48) sheets both work.
  * AI sheets carry JPEG noise (hundreds of near-identical colours), so colours are merged greedily,
  * most common first, into one palette entry when within MERGE_DIST. The darkest common entry becomes the
@@ -35,8 +36,9 @@ function main(): void {
   }
   const png = PNG.sync.read(readFileSync(resolve(ROOT, src)))
   const CELL = png.width / FRAMES
-  if (!Number.isInteger(CELL) || png.height !== CELL * VIEWS.length) {
-    throw new Error(`expected ${FRAMES} square cells across and ${VIEWS.length} down, got ${png.width}×${png.height}`)
+  const rowsDown = png.height / CELL
+  if (!Number.isInteger(CELL) || (rowsDown !== VIEWS.length && rowsDown !== VIEWS.length + 1)) {
+    throw new Error(`expected ${FRAMES} square cells across and ${VIEWS.length} (or ${VIEWS.length + 1} with standing poses) down, got ${png.width}×${png.height}`)
   }
   const at = (x: number, y: number): Rgb | null => {
     const i = (y * png.width + x) * 4
@@ -128,7 +130,13 @@ function main(): void {
     for (const f of frames) walk.push(`      [`, ...f.map((r) => `        '${r}',`), `      ],`)
     walk.push(`    ],`)
   })
-  out.push(`  },`, `  walk: {`, ...walk, `  },`, `}`, ``)
+  out.push(`  },`, `  walk: {`, ...walk, `  },`)
+  if (rowsDown > VIEWS.length) {
+    out.push(`  idle: {`)
+    VIEWS.forEach((view, col) => out.push(`    ${view}: [`, ...cellRows(col, VIEWS.length).map((r) => `      '${r}',`), `    ],`))
+    out.push(`  },`)
+  }
+  out.push(`}`, ``)
 
   mkdirSync(resolve(ROOT, 'src/art/sheets'), { recursive: true })
   const dest = resolve(ROOT, `src/art/sheets/${id}.ts`)
