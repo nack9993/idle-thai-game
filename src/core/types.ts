@@ -156,6 +156,7 @@ export type GameEvent =
   | { type: 'dishReady'; stationId: StationId; customerId: number }
   | { type: 'served'; stationId: StationId; customerId: number; amount: Decimal }
   | { type: 'customerLeft'; customerId: number }
+  | { type: 'harvested'; from: { plot: number } | { pen: AnimalId }; crop: IngredientId; amount: number }
   | { type: 'visitorArrived'; boost: BoostId }
   | { type: 'visitorLeft' }
   | { type: 'boostClaimed'; boost: BoostId; cash: Decimal | null }

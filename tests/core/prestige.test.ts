@@ -72,4 +72,21 @@ describe('prestige', () => {
     expect(s.visitorTimerSec).toBe(FIRST_VISITOR_SEC)
     expect(s.eventSeed).toBe(12345)
   })
+
+  it('prestige keeps farm and plots, clears pantry and stations', () => {
+    const s = createInitialState(0)
+    s.cash = D(req)
+    s.farm.plots.push({ crop: null, plantedAtSec: 0 })
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 5 }
+    s.farm.pens.pork.startedAtSec = 7
+    s.farm.fertilizer = 1
+    s.pantry.pork = 10
+    s.stations['moo-ping'].cooking = { customerId: 1, remainingSec: 2, marketUnits: 1 }
+    const farm = structuredClone(s.farm)
+    expect(farm.plots).toHaveLength(3)
+    expect(prestige(s, 0)).toBe(true)
+    expect(s.farm).toEqual(farm)
+    expect(Object.values(s.pantry).every((n) => n === 0)).toBe(true)
+    expect(s.stations['moo-ping'].cooking).toBeNull()
+  })
 })
