@@ -33,8 +33,8 @@ describe.each([
     expect(pensBottom).toBeLessThanOrEqual(plotsTop)
     for (const r of [L.barn, L.compost, L.sign]) expect(r.y).toBeGreaterThanOrEqual(plotsBottom)
     // Pig pen left, shrimp pond in the middle, chicken coop right.
-    expect(L.pens.pork.x).toBeLessThan(L.pens.seafood.x)
-    expect(L.pens.seafood.x).toBeLessThan(L.pens.poultry.x)
+    expect(L.pens.pork.x).toBeLessThan(L.pens.shrimp.x)
+    expect(L.pens.shrimp.x).toBeLessThan(L.pens.poultry.x)
   })
 })
 

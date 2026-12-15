@@ -20,6 +20,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { PNG } from 'pngjs'
+import type { IngredientId } from '../src/core/types'
 
 type Rgb = [number, number, number]
 /** A pixel image; null is transparent. */
@@ -61,6 +62,8 @@ interface Job {
   cell?: number
   /** Colour merge distance, when the default leaves too many colours. */
   merge?: number
+  /** Use only one of `of` equal horizontal bands of the source (a sheet with several rows of frames). */
+  rows?: { of: number; index: number }
 }
 
 const ROOT = resolve(import.meta.dirname, '..')
@@ -75,24 +78,50 @@ const KEYS = 'ABCDEFGHIJLMNOPQRSTUVWXYZabcdefghijlmnopqrstuvwxyz0123456789'
 const INK: Rgb = [0x3a, 0x24, 0x20]
 const SHADOW: Rgb = [0x3d, 0x33, 0x2b]
 
-const PLANTS = ['rice', 'flour', 'herb', 'fruit', 'papaya', 'tea'] as const
-const ANIMALS = { pork: 'pig', poultry: 'chicken', seafood: 'shrimp' } as const
-const INGREDIENTS = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea'] as const
+/** Growth strip per plant. Plants without their own art yet borrow another crop's strip (swap in crop-<id>.png when it exists). */
+const CROP_ART = {
+  rice: 'rice', flour: 'flour', papaya: 'papaya', tea: 'tea',
+  basil: 'herb', chili: 'herb', garlic: 'herb', shallot: 'herb', lemongrass: 'herb', cucumber: 'herb',
+  lime: 'fruit', watermelon: 'fruit', banana: 'fruit', mango: 'fruit', coconut: 'fruit', coffee: 'fruit',
+} as const
+const PLANTS = Object.keys(CROP_ART) as (keyof typeof CROP_ART)[]
+const CROP_SOURCES = [...new Set(Object.values(CROP_ART))]
+/** Walk frames per animal. Oyster, crab and duck borrow shrimp and chicken until their own art exists. */
+const ANIMALS = { pork: 'pig', poultry: 'chicken', shrimp: 'shrimp', oyster: 'shrimp', crab: 'shrimp', duck: 'chicken' } as const
+/** The icon sheet ingredients-v2.jpeg: 4 rows of 7, reading order. */
+const ICON_SHEET = [
+  ['pork', 'poultry', 'shrimp', 'rice', 'flour', 'basil', 'watermelon'],
+  ['thai-tea', 'tea', 'chili', 'garlic', 'shallot', 'lime', 'coconut'],
+  ['mango', 'banana', 'pineapple', 'papaya', 'tomato', 'cucumber', 'mushroom'],
+  ['fish-sauce', 'paste', 'oil', 'salt', 'crab', 'fish', 'lemongrass'],
+] as const
+type SheetCell = (typeof ICON_SHEET)[number][number]
+/** Ingredients the sheet has no icon for yet use a stand-in cell. */
+const ICON_CELL: Record<IngredientId, SheetCell> = {
+  pork: 'pork', poultry: 'poultry', shrimp: 'shrimp', oyster: 'fish', duck: 'poultry', crab: 'crab',
+  rice: 'rice', flour: 'flour', basil: 'basil', chili: 'chili', garlic: 'garlic', shallot: 'shallot', lime: 'lime',
+  lemongrass: 'lemongrass', cucumber: 'cucumber', papaya: 'papaya', watermelon: 'watermelon', banana: 'banana',
+  mango: 'mango', coconut: 'coconut', tea: 'tea', coffee: 'thai-tea',
+}
+const INGREDIENTS = Object.keys(ICON_CELL) as IngredientId[]
 
 const JOBS = {
-  ingredients: { src: 'ingredients.jpeg', frames: 8, bg: 'magenta', scale: 0.58, outline: true, merge: 34 },
+  ...Object.fromEntries(
+    ICON_SHEET.map((row, index) => [
+      `icons-${index + 1}`,
+      { src: 'ingredients-v2.jpeg', rows: { of: ICON_SHEET.length, index }, frames: row.length, bg: 'magenta', scale: index === 3 ? 0.54 : 0.58, outline: true, merge: 34 },
+    ]),
+  ),
   // crop-flour is drawn on a finer grid (12px cells, the others 21.3px), so it scales down further.
   // crop-papaya is a JPEG on black, on a fine grid like flour; scaled so it is no taller than flour.
   ...Object.fromEntries(
-    PLANTS.map((p) => [
+    CROP_SOURCES.map((p) => [
       `crop-${p}`,
       p === 'papaya'
         ? { src: 'crop-papaya.jpeg', frames: 4, bg: 'grey', scale: 0.37, align: 'soil', outline: true, thin: 2.5 }
         : { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true },
     ]),
   ),
-  // Hand-drawn at one game pixel per 20px cell, already outlined.
-  'ingredient-papaya': { src: 'ingredient-papaya.png', frames: 1, bg: 'alpha', scale: 1, cell: 20 },
   'animal-pig': { src: 'animal-pig.jpeg', frames: 2, bg: 'grey', scale: 0.55, align: 'centroid' },
   'animal-chicken': { src: 'animal-chicken.jpeg', frames: 2, bg: 'grey', scale: 0.3, align: 'centroid' },
   'animal-shrimp': { src: 'animal-shrimp.jpeg', frames: 2, bg: 'grey', scale: 0.28, align: 'centroid', outline: true, thin: 2.5 },
@@ -475,8 +504,17 @@ interface Result {
   grid: number
 }
 
+/** The `index`-th of `of` equal horizontal bands of `png`. */
+function band(png: PNG, of: number, index: number): PNG {
+  const h = Math.floor(png.height / of)
+  const out = new PNG({ width: png.width, height: h })
+  png.data.copy(out.data, 0, index * h * png.width * 4, (index + 1) * h * png.width * 4)
+  return out
+}
+
 function run(job: Job, tmp: string): Result {
-  const png = loadPng(job.src, tmp)
+  const src = loadPng(job.src, tmp)
+  const png = job.rows ? band(src, job.rows.of, job.rows.index) : src
   const { cell, ox, oy } = detectGrid(png, job.cell)
   const img = sample(png, cell, ox, oy)
   keyBackground(img, job.bg, job.shadow ?? false, job.fringe ?? false)
@@ -594,15 +632,18 @@ function main(): void {
   }
 
   out.push('/** Pantry, recipe and product-bubble icons, in INGREDIENT_IDS order. */', 'export const INGREDIENT: Record<IngredientId, Sprite> = {')
-  INGREDIENTS.forEach((id, i) => entry(id, 'ingredients', results.get('ingredients')!.frames[i]))
-  entry('papaya', 'ingredient-papaya', results.get('ingredient-papaya')!.frames[0])
+  for (const id of INGREDIENTS) {
+    const row = ICON_SHEET.findIndex((r) => (r as readonly string[]).includes(ICON_CELL[id]))
+    const col = (ICON_SHEET[row] as readonly string[]).indexOf(ICON_CELL[id])
+    entry(id, `icons-${row + 1}`, results.get(`icons-${row + 1}`)!.frames[col])
+  }
   out.push('}', '')
 
   out.push('/** Seed, sprout, growing, ripe. All stages of a crop share w×h and the soil line. */', 'export const PLANT_STAGES: Record<PlantId, readonly Sprite[]> = {')
   for (const p of PLANTS) {
     out.push(`  ${p}: [`)
-    for (const f of results.get(`crop-${p}`)!.frames) {
-      const lines = sprite(`crop-${p}`, f, '    ')
+    for (const f of results.get(`crop-${CROP_ART[p]}`)!.frames) {
+      const lines = sprite(`crop-${CROP_ART[p]}`, f, '    ')
       out.push(`    ${lines[0]}`, ...lines.slice(1, -1), `${lines[lines.length - 1]},`)
     }
     out.push('  ],')

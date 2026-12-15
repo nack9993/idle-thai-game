@@ -276,12 +276,12 @@ describe('ingredients and the market', () => {
   it('farmhand harvests and replants ripe plots and restarts ready pens', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
-    s.stations['som-tam'].level = 1 // som-tam uses herb; moo-ping uses pork
-    plant(s, 0, 'herb')
-    run(s, CROPS.herb.growSec + 1)
-    expect(s.pantry.herb).toBe(CROPS.herb.yield)
-    expect(s.farm.plots[0].crop).toBe('herb')
-    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.herb.growSec, 0)
+    s.stations['som-tam'].level = 1 // som-tam uses chili; moo-ping uses pork
+    plant(s, 0, 'chili')
+    run(s, CROPS.chili.growSec + 1)
+    expect(s.pantry.chili).toBe(CROPS.chili.yield)
+    expect(s.farm.plots[0].crop).toBe('chili')
+    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.chili.growSec, 0)
     const start = s.worldTimeSec
     startPen(s, 'pork')
     run(s, CROPS.pork.growSec + 1)
@@ -290,16 +290,16 @@ describe('ingredients and the market', () => {
   })
 
   it('farmhand leaves a plot empty when no open dish uses its crop', () => {
-    const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and seafood are not
+    const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and shrimp are not
     s.farm.hasFarmhand = true
     // Sown before they locked (e.g. at the last location): the player can't start them here.
     s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
-    s.farm.pens.seafood.startedAtSec = 0
-    run(s, Math.max(CROPS.rice.growSec, CROPS.seafood.growSec) + 1)
+    s.farm.pens.shrimp.startedAtSec = 0
+    run(s, Math.max(CROPS.rice.growSec, CROPS.shrimp.growSec) + 1)
     expect(s.pantry.rice).toBe(CROPS.rice.yield)
     expect(s.farm.plots[0].crop).toBeNull()
-    expect(s.pantry.seafood).toBe(CROPS.seafood.yield)
-    expect(s.farm.pens.seafood.startedAtSec).toBeNull()
+    expect(s.pantry.shrimp).toBe(CROPS.shrimp.yield)
+    expect(s.farm.pens.shrimp.startedAtSec).toBeNull()
   })
 
   it('farmhand skips a plot whose ingredient is at the pantry cap', () => {

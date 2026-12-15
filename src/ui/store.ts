@@ -14,7 +14,7 @@ export const bump = () => {
 export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | 'pantry' | null
 export const openTab = signal<Tab>(null)
 /** Seed the farm's empty plots are sown with. */
-export const selectedSeed = signal<PlantId>('herb')
+export const selectedSeed = signal<PlantId>('papaya')
 /** Farm object whose upgrade popover is open (tapped in the farm scene). */
 export type FarmObject = 'barn' | 'compost' | 'sign'
 export const farmPopover = signal<FarmObject | null>(null)

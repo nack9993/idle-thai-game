@@ -14,7 +14,7 @@ export function emptyPantry(s: GameState): GameState {
 }
 
 /**
- * Opens every station at ตึกแถว (rice, poultry, pork, herb, seafood, tea all in use) with an empty
+ * Opens every station at ตึกแถว (rice, poultry, pork, basil, shrimp, lemongrass, lime, cucumber, coffee all in use) with an empty
  * pantry, so farm tests can sow and feed those freely.
  */
 export function openMenu(s: GameState): GameState {

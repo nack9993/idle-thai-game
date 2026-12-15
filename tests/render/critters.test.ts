@@ -19,7 +19,7 @@ const inside = (p: { x: number; y: number }, b: Rect) =>
 
 describe('spawnHerd', () => {
   it('spawns the herd size inside the box', () => {
-    for (const a of ['pork', 'poultry', 'seafood'] as const) {
+    for (const a of ['pork', 'poultry', 'shrimp'] as const) {
       const herd = spawnHerd(a, BOX, 7)
       expect(herd).toHaveLength(herdSize[a])
       for (const c of herd) expect(inside(c, BOX)).toBe(true)
@@ -58,9 +58,9 @@ describe('stepCritter', () => {
 
   it('shrimp never peck', () => {
     const rand = seeded(9)
-    const c = spawnHerd('seafood', BOX, 3)[0]
+    const c = spawnHerd('shrimp', BOX, 3)[0]
     for (let i = 0; i < 5000; i++) {
-      stepCritter(c, BOX, i * 0.25, rand, false, critterSpeed('seafood'))
+      stepCritter(c, BOX, i * 0.25, rand, false, critterSpeed('shrimp'))
       expect(c.mode).not.toBe('peck')
     }
   })

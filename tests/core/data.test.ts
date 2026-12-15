@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DISH } from '../../src/art/pixels'
-import { ANIMAL_IDS, dishFor, INGREDIENT_IDS, LOCATIONS, MAX_PLOTS, MENUS, PEN_ORDER, PLANT_IDS, PLOT_COSTS, RECIPES, START_PLOTS, STATIONS } from '../../src/core/data'
+import { ANIMAL_IDS, dishFor, INGREDIENT_IDS, LOCATIONS, MAX_PLOTS, locationIngredients, MENUS, PEN_ORDER, pensFor, PLANT_IDS, PLOT_COSTS, RECIPES, START_PLOTS, STATIONS } from '../../src/core/data'
 import { createInitialState } from '../../src/core/state'
 
 describe('data tables', () => {
@@ -56,13 +56,14 @@ describe('farm data', () => {
   })
   it('matches the spec recipes', () => {
     expect(RECIPES['moo-ping']).toEqual({ pork: 1 })
-    expect(RECIPES['tom-yum-kung']).toEqual({ seafood: 1, herb: 2 })
+    expect(RECIPES['tom-yum-kung']).toEqual({ shrimp: 1, lemongrass: 1, lime: 1 })
+    expect(RECIPES['khao-niao-mamuang']).toEqual({ rice: 1, mango: 1, coconut: 1 })
     expect(RECIPES['cha-thai']).toEqual({ tea: 2 })
   })
   it('has one plot price per buyable plot', () => expect(PLOT_COSTS).toHaveLength(MAX_PLOTS - START_PLOTS))
   it('starts a new game with 2 empty plots and starter pork for 15 หมูปิ้ง', () => {
     const s = createInitialState(0)
-    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: { pork: { startedAtSec: null }, poultry: { startedAtSec: null }, seafood: { startedAtSec: null } }, fertilizer: 0, barn: 0, hasFarmhand: false })
+    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: Object.fromEntries(ANIMAL_IDS.map((a) => [a, { startedAtSec: null }])), fertilizer: 0, barn: 0, hasFarmhand: false })
     expect(s.pantry).toEqual(Object.fromEntries(INGREDIENT_IDS.map((id) => [id, id === 'pork' ? 15 : 0])))
     expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
   })
@@ -71,6 +72,17 @@ describe('farm data', () => {
 describe('farm ids', () => {
   it('shows every animal in exactly one pen', () => {
     expect([...PEN_ORDER].sort()).toEqual([...ANIMAL_IDS].sort())
+  })
+
+  it("derives each location's pens from its recipes", () => {
+    expect(LOCATIONS.map((_, i) => pensFor(i))).toEqual([
+      ['pork', 'shrimp', 'poultry'], ['pork', 'oyster', 'poultry'], ['pork', 'shrimp', 'poultry'],
+      ['pork', 'duck', 'poultry'], ['crab', 'poultry'],
+    ])
+  })
+
+  it('lists the ingredients a location uses', () => {
+    expect(locationIngredients(0)).toEqual(['pork', 'poultry', 'shrimp', 'flour', 'chili', 'garlic', 'papaya', 'tea'])
   })
 
   it('splits every ingredient into an animal or a plant', () => {

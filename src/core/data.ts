@@ -115,57 +115,88 @@ export const CASH_BOOST_SEC = 300
 export const BOOST_FACTOR = 2
 
 // Farm and ingredients.
-export const INGREDIENT_IDS: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'papaya', 'tea']
-export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'seafood']
-export const PLANT_IDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'papaya', 'tea']
-/** Left-to-right order of the pens on the farm screen. */
-export const PEN_ORDER: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
+export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'shrimp', 'oyster', 'duck', 'crab']
+export const PLANT_IDS: readonly PlantId[] = [
+  'rice', 'flour', 'basil', 'chili', 'garlic', 'shallot', 'lime', 'lemongrass',
+  'cucumber', 'papaya', 'watermelon', 'banana', 'mango', 'coconut', 'tea', 'coffee',
+]
+export const INGREDIENT_IDS: readonly IngredientId[] = [...ANIMAL_IDS, ...PLANT_IDS]
+/** Left-to-right order of the pens on the farm screen; a location shows only the ones its menu uses. */
+export const PEN_ORDER: readonly AnimalId[] = ['pork', 'shrimp', 'oyster', 'crab', 'duck', 'poultry']
 
 /** Ingredient units per dish. Content: edit freely, keep every dish at 1-3 units. */
 export const RECIPES: Record<DishId, Recipe> = {
   // soi
   'moo-ping': { pork: 1 },
-  'som-tam': { herb: 1, papaya: 1 },
-  'pad-thai': { flour: 1, poultry: 1, herb: 1 },
-  'kuay-tiew': { flour: 1, pork: 1, herb: 1 },
+  'som-tam': { papaya: 1, chili: 1 },
+  'pad-thai': { flour: 1, shrimp: 1, poultry: 1 },
+  'kuay-tiew': { flour: 1, pork: 1, garlic: 1 },
   'cha-thai': { tea: 2 },
   // talad-nat
   'luk-chin-ping': { pork: 1 },
   'kai-tod': { poultry: 1, flour: 1 },
-  'hoi-tod': { seafood: 1, poultry: 1 },
-  roti: { flour: 1, poultry: 1, fruit: 1 },
-  'taengmo-pun': { fruit: 2 },
+  'hoi-tod': { oyster: 1, flour: 1, poultry: 1 },
+  roti: { flour: 1, poultry: 1, banana: 1 },
+  'taengmo-pun': { watermelon: 2 },
   // tuek-thaew
-  'khao-man-kai': { rice: 1, poultry: 1 },
+  'khao-man-kai': { rice: 1, poultry: 1, cucumber: 1 },
   'khao-kha-moo': { rice: 1, pork: 1 },
-  kaprao: { rice: 1, pork: 1, herb: 1 },
-  'tom-yum-kung': { seafood: 1, herb: 2 },
-  oliang: { tea: 2 },
+  kaprao: { rice: 1, pork: 1, basil: 1 },
+  'tom-yum-kung': { shrimp: 1, lemongrass: 1, lime: 1 },
+  oliang: { coffee: 2 },
   // yaowarat
   'khanom-jeeb': { pork: 1, flour: 1 },
-  'ped-yang': { poultry: 1, rice: 1 },
+  'ped-yang': { duck: 1, rice: 1 },
   'kuay-jap': { flour: 1, pork: 1 },
-  'khao-moo-daeng': { rice: 1, pork: 1, herb: 1 },
-  'bua-loy': { flour: 1, fruit: 1 },
+  'khao-moo-daeng': { rice: 1, pork: 1, cucumber: 1 },
+  'bua-loy': { flour: 1, coconut: 1, poultry: 1 },
   // hang
-  'khao-soi': { flour: 1, poultry: 1, herb: 1 },
-  massaman: { poultry: 1, fruit: 1, herb: 1 },
-  'poo-pad-pong-karee': { seafood: 1, poultry: 1, rice: 1 },
-  'khao-niao-mamuang': { rice: 1, fruit: 2 },
+  'khao-soi': { flour: 1, poultry: 1, shallot: 1 },
+  massaman: { poultry: 1, coconut: 1 },
+  'poo-pad-pong-karee': { crab: 1, poultry: 1, shallot: 1 },
+  'khao-niao-mamuang': { rice: 1, mango: 1, coconut: 1 },
   'cha-thai-pun': { tea: 2 },
 }
 
+/** Every ingredient a location's five dishes use, in INGREDIENT_IDS order. */
+export function locationIngredients(locationIndex: number): IngredientId[] {
+  const used = new Set(STATIONS.flatMap(({ id }) => Object.keys(RECIPES[dishFor(locationIndex, id).id])))
+  return INGREDIENT_IDS.filter((id) => used.has(id))
+}
+
+/** The pens a location shows: the animals its menu uses, in PEN_ORDER. */
+export function pensFor(locationIndex: number): AnimalId[] {
+  const used = new Set(locationIngredients(locationIndex))
+  return PEN_ORDER.filter((a) => used.has(a))
+}
+
+const crop = (id: IngredientId, nameTh: string, nameEn: string, growSec: number, yieldN: number): CropDef =>
+  ({ id, nameTh, nameEn, growSec, yield: yieldN })
+
 /** Sized for a hand farmer harvesting every ~150 s (tools/sim.ts --farm-every); fast crops pay off with a farmhand. */
 export const CROPS: Record<IngredientId, CropDef> = {
-  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 60 },
-  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 60 },
-  papaya: { id: 'papaya', nameTh: 'มะละกอ', nameEn: 'Papaya', growSec: 45, yield: 60 },
-  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 60 },
-  rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 24 },
-  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 60 },
-  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 90, yield: 60 },
-  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 90, yield: 60 },
-  seafood: { id: 'seafood', nameTh: 'ทะเล', nameEn: 'Seafood', growSec: 120, yield: 24 },
+  pork: crop('pork', 'หมู', 'Pork', 90, 60),
+  poultry: crop('poultry', 'ไก่/ไข่', 'Chicken & Eggs', 90, 60),
+  shrimp: crop('shrimp', 'กุ้ง', 'Shrimp', 120, 24),
+  oyster: crop('oyster', 'หอย', 'Oysters', 120, 24),
+  duck: crop('duck', 'เป็ด', 'Duck', 90, 60),
+  crab: crop('crab', 'ปู', 'Crab', 120, 24),
+  rice: crop('rice', 'ข้าว', 'Rice', 90, 24),
+  flour: crop('flour', 'แป้ง/เส้น', 'Flour & Noodles', 90, 60),
+  basil: crop('basil', 'กะเพรา', 'Holy Basil', 30, 60),
+  chili: crop('chili', 'พริก', 'Chili', 30, 60),
+  garlic: crop('garlic', 'กระเทียม', 'Garlic', 45, 60),
+  shallot: crop('shallot', 'หอมแดง', 'Shallots', 45, 60),
+  lime: crop('lime', 'มะนาว', 'Lime', 45, 60),
+  lemongrass: crop('lemongrass', 'ตะไคร้', 'Lemongrass', 30, 60),
+  cucumber: crop('cucumber', 'แตงกวา', 'Cucumber', 30, 60),
+  papaya: crop('papaya', 'มะละกอ', 'Papaya', 45, 60),
+  watermelon: crop('watermelon', 'แตงโม', 'Watermelon', 45, 60),
+  banana: crop('banana', 'กล้วย', 'Banana', 60, 60),
+  mango: crop('mango', 'มะม่วง', 'Mango', 60, 60),
+  coconut: crop('coconut', 'มะพร้าว', 'Coconut', 60, 60),
+  tea: crop('tea', 'ชา/นม', 'Tea & Milk', 60, 60),
+  coffee: crop('coffee', 'กาแฟ', 'Coffee', 60, 60),
 }
 
 /** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */

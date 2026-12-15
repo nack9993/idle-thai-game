@@ -10,7 +10,7 @@ describe('cuesFromTap', () => {
   })
 
   it('maps harvested to the harvest cue', () => {
-    expect(cuesFromTap([{ type: 'harvested', from: { plot: 0 }, crop: 'herb', amount: 60 }])).toEqual(['harvest'])
+    expect(cuesFromTap([{ type: 'harvested', from: { plot: 0 }, crop: 'chili', amount: 60 }])).toEqual(['harvest'])
     expect(cuesFromTap([{ type: 'harvested', from: { pen: 'pork' }, crop: 'pork', amount: 60 }])).toEqual(['harvest'])
   })
 

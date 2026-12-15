@@ -197,20 +197,20 @@ describe('save', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     obj.data.pantry.pork = 9
     delete obj.data.pantry.tea
-    delete obj.data.farm.pens.seafood
+    delete obj.data.farm.pens.shrimp
     obj.sum = checksum(JSON.stringify(obj.data))
     const s = deserialize(JSON.stringify(obj))!
     expect(s).not.toBeNull()
     expect(s.pantry.pork).toBe(9)
     expect(s.pantry.tea).toBe(0)
-    expect(s.farm.pens.seafood).toEqual({ startedAtSec: null })
+    expect(s.farm.pens.shrimp).toEqual({ startedAtSec: null })
   })
 
   it('rejects a bad farm', () => {
     const farm = (d: Record<string, unknown>) => d.farm as ReturnType<typeof createInitialState>['farm']
     expect(tampered((d) => (farm(d).plots = Array.from({ length: 10 }, () => ({ crop: null, plantedAtSec: 0 }))))).toBeNull()
     expect(tampered((d) => (farm(d).plots[0].crop = 'pork' as never))).toBeNull()
-    expect(tampered((d) => ((farm(d).pens as Record<string, unknown>).seafood = 'x'))).toBeNull()
+    expect(tampered((d) => ((farm(d).pens as Record<string, unknown>).shrimp = 'x'))).toBeNull()
     expect(tampered((d) => ((d.pantry as Record<string, number>).pork = -1))).toBeNull()
     expect(tampered((d) => (farm(d).fertilizer = 99))).toBeNull()
     expect(tampered((d) => (farm(d).hasFarmhand = 1 as never))).toBeNull()

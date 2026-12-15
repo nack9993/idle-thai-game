@@ -78,11 +78,13 @@ export interface Customer {
   walkInSec: number
 }
 
-export type IngredientId = 'pork' | 'poultry' | 'seafood' | 'rice' | 'flour' | 'herb' | 'fruit' | 'papaya' | 'tea'
+export type AnimalId = 'pork' | 'poultry' | 'shrimp' | 'oyster' | 'duck' | 'crab'
+export type PlantId =
+  | 'rice' | 'flour' | 'basil' | 'chili' | 'garlic' | 'shallot' | 'lime' | 'lemongrass'
+  | 'cucumber' | 'papaya' | 'watermelon' | 'banana' | 'mango' | 'coconut' | 'tea' | 'coffee'
+export type IngredientId = AnimalId | PlantId
 /** Ingredient units a dish needs. */
 export type Recipe = Partial<Record<IngredientId, number>>
-export type AnimalId = 'pork' | 'poultry' | 'seafood'
-export type PlantId = 'rice' | 'flour' | 'herb' | 'fruit' | 'papaya' | 'tea'
 
 export interface CropDef {
   id: IngredientId

@@ -92,8 +92,8 @@ describe('farm sprites', () => {
 
   it('makes a chicken shorter than a pig and a shrimp the smallest', () => {
     expect(ANIMAL.poultry.h).toBeLessThan(ANIMAL.pork.h)
-    expect(ANIMAL.seafood.h).toBeLessThanOrEqual(ANIMAL.poultry.h)
-    expect(ANIMAL.seafood.w).toBeLessThan(ANIMAL.pork.w)
+    expect(ANIMAL.shrimp.h).toBeLessThanOrEqual(ANIMAL.poultry.h)
+    expect(ANIMAL.shrimp.w).toBeLessThan(ANIMAL.pork.w)
   })
 
   it('draws the fruiting tree the same size as the bare one', () => {

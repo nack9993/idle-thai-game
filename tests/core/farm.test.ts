@@ -14,7 +14,7 @@ describe('plots', () => {
     s.worldTimeSec = 12
     expect(plant(s, 0, 'rice')).toBe(true)
     expect(s.farm.plots[0]).toEqual({ crop: 'rice', plantedAtSec: 12 })
-    expect(plant(s, 0, 'herb')).toBe(false)
+    expect(plant(s, 0, 'basil')).toBe(false)
     expect(s.farm.plots[0].crop).toBe('rice')
     expect(plant(s, 2, 'rice')).toBe(false)
     expect(plant(s, -1, 'rice')).toBe(false)
@@ -76,17 +76,17 @@ describe('pens', () => {
 describe('harvestAll', () => {
   it('collects every ripe plot and ready pen, leaving growing ones alone', () => {
     const s = openMenu(createInitialState(0))
-    plant(s, 0, 'herb')
+    plant(s, 0, 'basil')
     plant(s, 1, 'rice')
     startPen(s, 'pork')
-    const allRipe = Math.max(CROPS.herb.growSec, CROPS.rice.growSec, CROPS.pork.growSec)
+    const allRipe = Math.max(CROPS.basil.growSec, CROPS.rice.growSec, CROPS.pork.growSec)
     s.worldTimeSec = allRipe - 1
     startPen(s, 'poultry')
     s.worldTimeSec = allRipe
     expect(ripeCount(s)).toBe(3)
     const events = harvestAll(s)
     expect(events.map((e) => e.type)).toEqual(['harvested', 'harvested', 'harvested'])
-    expect(s.pantry.herb).toBe(CROPS.herb.yield)
+    expect(s.pantry.basil).toBe(CROPS.basil.yield)
     expect(s.pantry.rice).toBe(CROPS.rice.yield)
     expect(s.pantry.pork).toBe(CROPS.pork.yield)
     expect(s.pantry.poultry).toBe(0)
