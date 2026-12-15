@@ -1,8 +1,8 @@
 import { INGREDIENT } from '../../art/farm'
 import { DISH } from '../../art/pixels'
 import { sellIngredient } from '../../core/actions'
-import { dishFor, INGREDIENT_IDS } from '../../core/data'
-import { dishesUsing, isInDemand, pantryCap, sellPrice } from '../../core/farm'
+import { dishFor } from '../../core/data'
+import { dishesUsing, isInDemand, pantryCap, sellPrice, shownIngredients } from '../../core/farm'
 import type { IngredientId } from '../../core/types'
 import { formatCashFine } from '../format'
 import { type I18nKey, t } from '../i18n'
@@ -23,7 +23,7 @@ export function PantryPanel() {
     <>
       <p class="pantry-note">{t('pantryCapNote').replace('{n}', String(cap))}</p>
       <ul class="list">
-        {INGREDIENT_IDS.map((id) => {
+        {shownIngredients(s).map((id) => {
           const n = s.pantry[id]
           const uses = dishesUsing(s, id)
           const state = n === 0 && isInDemand(s, id) ? ' short' : n >= cap ? ' full' : ''

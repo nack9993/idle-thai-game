@@ -2,10 +2,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { INGREDIENT, PLANT_RIPE } from '../art/farm'
 import { COIN, ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
-import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, INGREDIENT_IDS, PEN_ORDER, PLANT_IDS } from '../core/data'
+import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, pensFor, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, unlockingDish } from '../core/farm'
-import type { AnimalId, FarmUpgradeId, GameState, IngredientId } from '../core/types'
+import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, shownIngredients, unlockingDish } from '../core/farm'
+import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
 import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
 import { type Rect, uiZoom } from '../render/layout'
@@ -14,9 +14,9 @@ import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
 
-const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', seafood: 'penSeafood' }
+const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', shrimp: 'penShrimp', oyster: 'penOyster', duck: 'penDuck', crab: 'penCrab' }
 /** What starting an empty pen is called. */
-const PEN_VERB: Record<AnimalId, I18nKey> = { pork: 'feed', poultry: 'feed', seafood: 'stockShrimp' }
+const PEN_VERB: Record<AnimalId, I18nKey> = { pork: 'feed', poultry: 'feed', shrimp: 'stockShrimp', oyster: 'stockShrimp', duck: 'feed', crab: 'stockShrimp' }
 const OBJECTS: readonly FarmObject[] = ['barn', 'compost', 'sign']
 
 const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
@@ -53,7 +53,8 @@ export function FarmHud() {
   void version.value
   const s = controller().state
   const { w, h } = useViewport()
-  const L = farmLayout(w, h, safeInsets.value)
+  const pens = pensFor(s.locationIndex)
+  const L = farmLayout(w, h, safeInsets.value, pens)
   const z = uiZoom(w, h)
   // Scene rects are CSS pixels; the HUD is laid out at 1/zoom and scaled down.
   const at = (r: Rect) => ({ left: `${r.x / z}px`, top: `${r.y / z}px`, width: `${r.w / z}px`, height: `${r.h / z}px` })
@@ -76,8 +77,8 @@ export function FarmHud() {
 
       <PantryBoard s={s} />
 
-      {PEN_ORDER.map((a) => (
-        <div key={a} class="farm-pen-label" style={at(L.pens[a])}>
+      {pens.map((a) => (
+        <div key={a} class="farm-pen-label" style={at(L.pens[a]!)}>
           <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
           {s.farm.pens[a].startedAtSec === null &&
             (canGrow(s, a) ? (
@@ -123,7 +124,7 @@ function PantryBoard({ s }: { s: GameState }) {
       aria-label={t('farmTitle')}
       style={{ top: `calc(var(--safe-top) + ${FARM_OVERLAY.pantryTop}px)`, height: `${FARM_OVERLAY.pantryH}px` }}
     >
-      {INGREDIENT_IDS.map((id) => {
+      {shownIngredients(s).map((id) => {
         const n = s.pantry[id]
         const short = n === 0 && isInDemand(s, id)
         const full = n >= cap
@@ -141,12 +142,18 @@ function PantryBoard({ s }: { s: GameState }) {
 function SeedBar({ s }: { s: GameState }) {
   // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
   void version.value
-  const seed = selectedSeed.value
+  const here = new Set(locationIngredients(s.locationIndex))
+  const plants = PLANT_IDS.filter((id) => here.has(id))
+  // A seed from the last location falls back to the first plant here that can be sown.
+  const seed: PlantId = plants.includes(selectedSeed.value) ? selectedSeed.value : (plants.find((id) => canGrow(s, id)) ?? plants[0])
+  useEffect(() => {
+    if (selectedSeed.value !== seed) selectedSeed.value = seed
+  }, [seed])
   const open = canGrow(s, seed)
   return (
     <div class="seed-bar" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.seedBarBottom}px)`, height: `${FARM_OVERLAY.seedBarH}px` }}>
       <div class="seeds">
-        {PLANT_IDS.map((id) => {
+        {plants.map((id) => {
           const locked = !canGrow(s, id)
           return (
             <button

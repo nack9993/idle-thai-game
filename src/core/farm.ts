@@ -1,5 +1,5 @@
 import {
-  BASE_PANTRY_CAP, CROPS, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, locationIngredients, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, profitPerDish } from './economy'
@@ -106,6 +106,12 @@ export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
   const amount = addToPantry(s, a, cropYield(s, a))
   s.farm.pens[a].startedAtSec = null
   return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
+}
+
+/** Ingredients the farm and pantry list: what this location's menu uses, plus anything still in stock. */
+export function shownIngredients(s: GameState): IngredientId[] {
+  const here = new Set(locationIngredients(s.locationIndex))
+  return INGREDIENT_IDS.filter((id) => here.has(id) || s.pantry[id] > 0)
 }
 
 /** Whether a recipe of an open station at the current location uses this ingredient. */
