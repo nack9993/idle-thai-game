@@ -1,13 +1,13 @@
 import { initialEventSeed } from './boosts'
-import { FIRST_VISITOR_SEC, STATIONS } from './data'
+import { FIRST_VISITOR_SEC, INGREDIENT_IDS, START_PLOTS, STATIONS } from './data'
 import { D } from './decimal'
-import type { GameState, StationId, StationState } from './types'
+import type { GameState, IngredientId, StationId, StationState } from './types'
 
 export function createInitialState(nowMs: number, seed = 1): GameState {
   const stations = Object.fromEntries(
     STATIONS.map((def, i): [StationId, StationState] => [
       def.id,
-      { level: i === 0 ? 1 : 0, hasChef: false, cooking: null, readyFor: null },
+      { level: i === 0 ? 1 : 0, hasChef: false, cooking: null, readyFor: null, readyMarketUnits: 0 },
     ]),
   ) as Record<StationId, StationState>
   return {
@@ -32,5 +32,13 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     visitorTimerSec: FIRST_VISITOR_SEC,
     boosts: {},
     eventSeed: initialEventSeed(seed),
+    farm: {
+      plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, plantedAtSec: 0 })),
+      pens: { pork: { startedAtSec: null }, poultry: { startedAtSec: null }, seafood: { startedAtSec: null } },
+      fertilizer: 0,
+      barn: 0,
+      hasFarmhand: false,
+    },
+    pantry: Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Record<IngredientId, number>,
   }
 }

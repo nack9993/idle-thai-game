@@ -78,12 +78,41 @@ export interface Customer {
   walkInSec: number
 }
 
+export type IngredientId = 'pork' | 'poultry' | 'seafood' | 'rice' | 'flour' | 'herb' | 'fruit' | 'tea'
+/** Ingredient units a dish needs. */
+export type Recipe = Partial<Record<IngredientId, number>>
+export type AnimalId = 'pork' | 'poultry' | 'seafood'
+export type PlantId = 'rice' | 'flour' | 'herb' | 'fruit' | 'tea'
+
+export interface CropDef {
+  id: IngredientId
+  nameTh: string
+  nameEn: string
+  growSec: number
+  yield: number
+}
+
+export interface Plot { crop: PlantId | null; plantedAtSec: number }
+/** startedAtSec is null while the pen is empty. */
+export interface Pen { startedAtSec: number | null }
+export type FarmUpgradeId = 'fertilizer' | 'barn'
+
+export interface FarmState {
+  plots: Plot[]
+  pens: Record<AnimalId, Pen>
+  fertilizer: number
+  barn: number
+  hasFarmhand: boolean
+}
+
 export interface StationState {
   /** 0 = locked */
   level: number
   hasChef: boolean
-  cooking: { customerId: number; remainingSec: number } | null
+  cooking: { customerId: number; remainingSec: number; marketUnits: number } | null
   readyFor: number | null
+  /** Recipe units bought at market for the ready dish (0 when none is ready). */
+  readyMarketUnits: number
 }
 
 export interface GameState {
@@ -116,6 +145,9 @@ export interface GameState {
   boosts: Partial<Record<TimedBoostId, number>>
   /** Seed for visitor rolls, apart from rngSeed so customer orders never change. */
   eventSeed: number
+  farm: FarmState
+  /** Ingredient stock; reset on prestige. */
+  pantry: Record<IngredientId, number>
 }
 
 export type GameEvent =

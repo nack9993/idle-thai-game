@@ -22,7 +22,7 @@ export function startCooking(s: GameState, id: StationId): GameEvent[] {
   if (st.level === 0 || st.cooking || st.readyFor !== null) return []
   const customer = nextWaitingCustomer(s, id)
   if (!customer) return []
-  st.cooking = { customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level) }
+  st.cooking = { customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level), marketUnits: 0 }
   return [{ type: 'cookStarted', stationId: id, customerId: customer.id }]
 }
 

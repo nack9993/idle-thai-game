@@ -1,4 +1,7 @@
-import type { DishDef, LocationDef, StationDef, StationId, UpgradeDef, UpgradeId } from './types'
+import type {
+  AnimalId, CropDef, DecorTier, DishDef, DishId, FarmUpgradeId, IngredientId, LocationDef, PlantId, Recipe,
+  StationDef, StationId, UpgradeDef, UpgradeId,
+} from './types'
 
 // Balance knobs. Tuned by tools/sim.ts + tests/core/balance.test.ts.
 export const STATIONS: readonly StationDef[] = [
@@ -110,3 +113,69 @@ export const BOOST_SEC = 120
 export const CASH_BOOST_SEC = 300
 /** How strong a timed boost is: income ×, customers ×, cooking ×. */
 export const BOOST_FACTOR = 2
+
+// Farm and ingredients.
+export const INGREDIENT_IDS: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
+export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'seafood']
+export const PLANT_IDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
+
+/** Ingredient units per dish. Content: edit freely, keep every dish at 1-3 units. */
+export const RECIPES: Record<DishId, Recipe> = {
+  // soi
+  'moo-ping': { pork: 1 },
+  'som-tam': { herb: 1, fruit: 1 },
+  'pad-thai': { flour: 1, poultry: 1, herb: 1 },
+  'kuay-tiew': { flour: 1, pork: 1, herb: 1 },
+  'cha-thai': { tea: 2 },
+  // talad-nat
+  'luk-chin-ping': { pork: 1 },
+  'kai-tod': { poultry: 1, flour: 1 },
+  'hoi-tod': { seafood: 1, poultry: 1 },
+  roti: { flour: 1, poultry: 1, fruit: 1 },
+  'taengmo-pun': { fruit: 2 },
+  // tuek-thaew
+  'khao-man-kai': { rice: 1, poultry: 1 },
+  'khao-kha-moo': { rice: 1, pork: 1 },
+  kaprao: { rice: 1, pork: 1, herb: 1 },
+  'tom-yum-kung': { seafood: 1, herb: 2 },
+  oliang: { tea: 2 },
+  // yaowarat
+  'khanom-jeeb': { pork: 1, flour: 1 },
+  'ped-yang': { poultry: 1, rice: 1 },
+  'kuay-jap': { flour: 1, pork: 1 },
+  'khao-moo-daeng': { rice: 1, pork: 1, herb: 1 },
+  'bua-loy': { flour: 1, fruit: 1 },
+  // hang
+  'khao-soi': { flour: 1, poultry: 1, herb: 1 },
+  massaman: { poultry: 1, fruit: 1, herb: 1 },
+  'poo-pad-pong-karee': { seafood: 1, poultry: 1, rice: 1 },
+  'khao-niao-mamuang': { rice: 1, fruit: 2 },
+  'cha-thai-pun': { tea: 2 },
+}
+
+/** Starting numbers; the sim retunes them. */
+export const CROPS: Record<IngredientId, CropDef> = {
+  herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 4 },
+  fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 4 },
+  tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 5 },
+  rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 8 },
+  flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 8 },
+  poultry: { id: 'poultry', nameTh: 'ไก่', nameEn: 'Chicken', growSec: 150, yield: 10 },
+  pork: { id: 'pork', nameTh: 'หมู', nameEn: 'Pork', growSec: 180, yield: 12 },
+  seafood: { id: 'seafood', nameTh: 'ทะเล', nameEn: 'Seafood', growSec: 240, yield: 14 },
+}
+
+/** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */
+export const MARKET_SHARE = 0.3
+export const START_PLOTS = 2
+export const MAX_PLOTS = 9
+/** Price of the next plot; index = plots owned - START_PLOTS. */
+export const PLOT_COSTS: readonly number[] = [100, 600, 3000, 15000, 60000, 250000, 1e6]
+
+/** Fertilizer tier value = yield multiplier; barn tier value = pantry cap per ingredient. */
+export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
+  fertilizer: { tiers: tiers([500, 1.5], [20000, 2.5], [1e6, 4]) },
+  barn: { tiers: tiers([300, 50], [10000, 150], [3e5, 500]) },
+}
+export const BASE_PANTRY_CAP = 20
+export const FARMHAND_COST = 25000

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DISH } from '../../src/art/pixels'
-import { dishFor, LOCATIONS, MENUS, STATIONS } from '../../src/core/data'
+import { dishFor, INGREDIENT_IDS, LOCATIONS, MAX_PLOTS, MENUS, PLOT_COSTS, RECIPES, START_PLOTS, STATIONS } from '../../src/core/data'
+import { createInitialState } from '../../src/core/state'
 
 describe('data tables', () => {
   it('lists dishes in spec order', () => {
@@ -38,5 +39,31 @@ describe('data tables', () => {
     expect(dishFor(0, 'moo-ping').nameTh).toBe('หมูปิ้ง')
     expect(dishFor(1, 'moo-ping').id).toBe('luk-chin-ping')
     expect(dishFor(99, 'cha-thai').id).toBe('cha-thai-pun')
+  })
+})
+
+describe('farm data', () => {
+  it('gives every dish a recipe of 1–3 units', () => {
+    for (const menu of Object.values(MENUS)) for (const d of Object.values(menu)) {
+      const units = Object.values(RECIPES[d.id]).reduce((a, b) => a + b!, 0)
+      expect(units, d.id).toBeGreaterThanOrEqual(1)
+      expect(units, d.id).toBeLessThanOrEqual(3)
+    }
+  })
+  it('uses every ingredient in some recipe', () => {
+    const used = new Set(Object.values(RECIPES).flatMap((r) => Object.keys(r)))
+    for (const id of INGREDIENT_IDS) expect(used.has(id), id).toBe(true)
+  })
+  it('matches the spec recipes', () => {
+    expect(RECIPES['moo-ping']).toEqual({ pork: 1 })
+    expect(RECIPES['tom-yum-kung']).toEqual({ seafood: 1, herb: 2 })
+    expect(RECIPES['cha-thai']).toEqual({ tea: 2 })
+  })
+  it('has one plot price per buyable plot', () => expect(PLOT_COSTS).toHaveLength(MAX_PLOTS - START_PLOTS))
+  it('starts a new game with 2 empty plots and an empty pantry', () => {
+    const s = createInitialState(0)
+    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: { pork: { startedAtSec: null }, poultry: { startedAtSec: null }, seafood: { startedAtSec: null } }, fertilizer: 0, barn: 0, hasFarmhand: false })
+    expect(Object.values(s.pantry)).toEqual(INGREDIENT_IDS.map(() => 0))
+    expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
   })
 })

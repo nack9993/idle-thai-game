@@ -16,7 +16,7 @@ describe('tutorial steps', () => {
 
   it('waits while cooking, then points to serve', () => {
     const s = fresh()
-    s.stations['moo-ping'].cooking = { customerId: 1, remainingSec: 1 }
+    s.stations['moo-ping'].cooking = { customerId: 1, remainingSec: 1, marketUnits: 0 }
     const p = advance(0, s)
     expect(STEPS[p].id).toBe('serve')
     expect(viewFor(p, s, false)?.kind).toBe('wait')
