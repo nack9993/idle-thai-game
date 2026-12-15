@@ -34,14 +34,22 @@ const IDLE_MAX_SEC = 2
 /** Shortest walk, so a near-zero step still reads as a step rather than a twitch. */
 const MIN_WALK_SEC = 0.2
 
-/** Walking speed: shrimp swim faster than pigs and chickens walk. */
-export function critterSpeed(a: AnimalId): number {
-  return a === 'seafood' ? 50 : 35
+/**
+ * How each animal moves. `speed`: walking speed (shrimp swim faster than pigs and chickens walk).
+ * `swims`: swimmers paddle (animate) while idle and never stop to peck.
+ */
+export const CRITTER: Record<AnimalId, { speed: number; swims: boolean }> = {
+  pork: { speed: 35, swims: false },
+  poultry: { speed: 35, swims: false },
+  seafood: { speed: 50, swims: true },
 }
 
-/** Shrimp swim; they never stop to peck. */
+export function critterSpeed(a: AnimalId): number {
+  return CRITTER[a].speed
+}
+
 export function critterPecks(a: AnimalId): boolean {
-  return a !== 'seafood'
+  return !CRITTER[a].swims
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))

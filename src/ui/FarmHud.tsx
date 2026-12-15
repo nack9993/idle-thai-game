@@ -2,10 +2,10 @@ import { useEffect, useState } from 'preact/hooks'
 import { INGREDIENT, PLANT_RIPE } from '../art/farm'
 import { COIN, ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
-import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES } from '../core/data'
+import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, INGREDIENT_IDS, PEN_ORDER, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { canGrow, cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount, unlockingDish } from '../core/farm'
-import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
+import type { AnimalId, FarmUpgradeId, GameState, IngredientId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
 import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
 import { type Rect, uiZoom } from '../render/layout'
@@ -14,10 +14,9 @@ import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
 
-const PANTRY_ORDER: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
-const SEEDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
-const PENS: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
 const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', seafood: 'penSeafood' }
+/** What starting an empty pen is called. */
+const PEN_VERB: Record<AnimalId, I18nKey> = { pork: 'feed', poultry: 'feed', seafood: 'stockShrimp' }
 const OBJECTS: readonly FarmObject[] = ['barn', 'compost', 'sign']
 
 const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
@@ -77,12 +76,12 @@ export function FarmHud() {
 
       <PantryBoard s={s} />
 
-      {PENS.map((a) => (
+      {PEN_ORDER.map((a) => (
         <div key={a} class="farm-pen-label" style={at(L.pens[a])}>
           <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
           {s.farm.pens[a].startedAtSec === null &&
             (canGrow(s, a) ? (
-              <span class="farm-pen-verb">{t(a === 'seafood' ? 'stockShrimp' : 'feed')}</span>
+              <span class="farm-pen-verb">{t(PEN_VERB[a])}</span>
             ) : (
               <span class="farm-pen-verb locked">
                 <PixelIcon sprite={LOCK} scale={2} />
@@ -124,7 +123,7 @@ function PantryBoard({ s }: { s: GameState }) {
       aria-label={t('farmTitle')}
       style={{ top: `calc(var(--safe-top) + ${FARM_OVERLAY.pantryTop}px)`, height: `${FARM_OVERLAY.pantryH}px` }}
     >
-      {PANTRY_ORDER.map((id) => {
+      {INGREDIENT_IDS.map((id) => {
         const n = s.pantry[id]
         const short = n === 0 && isInDemand(s, id)
         const full = n >= cap
@@ -147,7 +146,7 @@ function SeedBar({ s }: { s: GameState }) {
   return (
     <div class="seed-bar" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.seedBarBottom}px)`, height: `${FARM_OVERLAY.seedBarH}px` }}>
       <div class="seeds">
-        {SEEDS.map((id) => {
+        {PLANT_IDS.map((id) => {
           const locked = !canGrow(s, id)
           return (
             <button

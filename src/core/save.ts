@@ -123,6 +123,9 @@ function migrateFarm(d: Record<string, unknown>): boolean {
   }
   const f = d.farm
   if (!isRecord(f) || !Array.isArray(f.plots) || !isRecord(f.pens) || !isRecord(d.pantry)) return false
+  // Ingredients and animals added after the save was made start empty.
+  for (const id of INGREDIENT_IDS) if (d.pantry[id] === undefined) d.pantry[id] = 0
+  for (const id of ANIMAL_IDS) if (f.pens[id] === undefined) f.pens[id] = { startedAtSec: null }
   if (f.plots.length < START_PLOTS || f.plots.length > MAX_PLOTS) return false
   const plotOk = (p: unknown) =>
     isRecord(p) && (p.crop === null || (PLANT_IDS as readonly unknown[]).includes(p.crop)) && isTime(p.plantedAtSec)

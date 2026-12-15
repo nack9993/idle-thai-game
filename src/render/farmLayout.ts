@@ -1,8 +1,9 @@
 /**
- * Farm screen layout for a portrait phone, in CSS pixels: a row of three pens on top, the 3×3
+ * Farm screen layout for a portrait phone, in CSS pixels: a row of pens on top (one per PEN_ORDER entry), the 3×3
  * field in the middle and the barn / compost / hiring sign row just above the overlay's seed bar.
  * Pure, so the scene (art) and the overlay (labels) can share it.
  */
+import { PEN_ORDER } from '../core/data'
 import type { AnimalId } from '../core/types'
 import { PLANT_STAGES } from '../art/farmSprites'
 import { type Rect, uiZoom } from './layout'
@@ -69,11 +70,11 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
 /** Height of a field whose cells are `cell` px tall, with its padding and gaps scaled by `k`. */
 const fieldHeight = (cell: number, k = 1) => (2 * FIELD_PAD + 2 * PLOT_GAP) * k + 3 * cell
 
-/** Three equal columns across the screen, as used by the pen row and the building row. */
-function columns(w: number, y: number, h: number): Rect[] {
-  const colW = Math.floor((w - 2 * SIDE - 2 * COL_GAP) / 3)
-  const x0 = Math.round((w - (3 * colW + 2 * COL_GAP)) / 2)
-  return [0, 1, 2].map((i) => ({ x: x0 + i * (colW + COL_GAP), y, w: colW, h }))
+/** `n` equal columns across the screen (three by default), as used by the pen row and the building row. */
+function columns(w: number, y: number, h: number, n = 3): Rect[] {
+  const colW = Math.floor((w - 2 * SIDE - (n - 1) * COL_GAP) / n)
+  const x0 = Math.round((w - (n * colW + (n - 1) * COL_GAP)) / 2)
+  return Array.from({ length: n }, (_, i) => ({ x: x0 + i * (colW + COL_GAP), y, w: colW, h }))
 }
 
 export function farmLayout(w: number, h: number, insets: Insets = NO_INSETS): FarmLayout {
@@ -96,7 +97,8 @@ export function farmLayout(w: number, h: number, insets: Insets = NO_INSETS): Fa
   const fieldPad = Math.floor(FIELD_PAD * k)
   const plotGap = Math.floor(PLOT_GAP * k)
 
-  const [pork, seafood, poultry] = columns(w, top, penH)
+  const penCols = columns(w, top, penH, PEN_ORDER.length)
+  const pens = Object.fromEntries(PEN_ORDER.map((a, i) => [a, penCols[i]])) as Record<AnimalId, Rect>
   const [barn, compost, sign] = columns(w, bottom - objH, objH)
 
   const fieldTop = top + penH + penGap
@@ -112,7 +114,7 @@ export function farmLayout(w: number, h: number, insets: Insets = NO_INSETS): Fa
       plots.push({ x: field.x + fieldPad + col * (cellW + plotGap), y: field.y + fieldPad + row * (cellH + plotGap), w: cellW, h: cellH })
     }
   }
-  return { pens: { pork, seafood, poultry }, plots, barn, compost, sign, field }
+  return { pens, plots, barn, compost, sign, field }
 }
 
 /** Tallest grown crop, in art pixels. */

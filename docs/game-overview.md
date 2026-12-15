@@ -109,6 +109,21 @@
 - **ย้ายทำเล (prestige):** ฟาร์มอยู่ครบ (แปลง, อัปเกรด, คนงาน) แต่คลังวัตถุดิบถูกรีเซ็ตเป็นของเริ่มต้นของทำเลใหม่
 - **Tutorial:** ขั้นสุดท้ายชี้ที่แท็บฟาร์ม จนกว่าจะปลูก/เลี้ยงอะไรสักอย่าง (มีของในคลังไม่นับแล้ว เพราะเกมใหม่มีหมูเริ่มต้น) (ผู้เล่นที่เล่นจบ tutorial เดิมแล้วจะเห็นขั้นนี้ครั้งเดียว)
 
+### เพิ่มพืช / สัตว์ใหม่
+
+save เก่าโหลดได้เอง: id ใหม่เริ่มที่ 0 ในคลัง และคอกว่าง (`migrateFarm` ใน `src/core/save.ts`).
+
+พืช `X`:
+1. `src/core/types.ts`: เพิ่มใน `IngredientId` และ `PlantId`
+2. `src/core/data.ts`: `INGREDIENT_IDS`, `PLANT_IDS`, `CROPS[X]` และใส่ใน `RECIPES` อย่างน้อย 1 เมนู (ไม่มีเมนูใช้ = ปลูกไม่ได้ เพราะ `canGrow`)
+3. `src/ui/i18n.ts`: `ing_X` ทั้ง TH/EN
+4. art: `art-src/farm/crop-X.png` (4 stage) + icon ใน `ingredients.jpeg` (แก้ `frames` ใน `tools/importFarmArt.ts`) แล้วรัน importer ใหม่
+5. balance: `tools/sim.ts`, แล้ว `npm test`
+
+สัตว์ `Y`: ข้อ 1-5 (ใช้ `AnimalId`/`ANIMAL_IDS` แทน `PlantId`/`PLANT_IDS`, art `animal-Y.jpeg` + map `ANIMALS` ใน importer) และ:
+- `PEN_ORDER` ใน `data.ts`, `PEN_LOOK` ใน `src/render/farmScene.ts`, `CRITTER` ใน `src/render/critters.ts`, `PEN_NAME`/`PEN_VERB` ใน `src/ui/FarmHud.tsx`
+- คอกที่ 4 ขึ้นไป: `farmLayout` แบ่งแถวคอกเป็น `PEN_ORDER.length` ช่องเอง แต่จอมือถือแคบ ต้องเช็คว่าคอกเล็กไปไหม (อาจต้องแบ่ง 2 แถว)
+
 ## ระบบอื่น
 
 - **กลางวัน/กลางคืน:** 1 วันในเกม = 10 นาทีจริง มีแค่ผลด้านภาพ ไม่มีผลกับ economy ตอนกลางคืนจะมี pixel-art lightmap ให้ไฟร้าน, โคมไฟ และลูกค้าเรืองแสง ส่วน HUD บอกวันที่และเวลา

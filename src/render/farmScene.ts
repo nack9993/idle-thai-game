@@ -1,13 +1,13 @@
 import { Application, Container, Graphics, Rectangle, Text } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import type { Sprite } from '../art/pixels'
-import { CROPS, MAX_PLOTS } from '../core/data'
+import { CROPS, MAX_PLOTS, PEN_ORDER } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
 import { isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
 import type { AnimalId, GameEvent, GameState } from '../core/types'
 import { CashText } from './cashText'
-import { type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
+import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
 import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
@@ -31,12 +31,12 @@ const WOOD = 0x9a5a2c
 const WOOD_LO = 0x6b3a1a
 const BAR_FILL = 0xa6e88a
 const FLOWER = [0xfff6d8, 0xffcf3f, 0xf29a8a] as const
-const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; rail: number; post: number }> = {
-  pork: { floor: 0xb07a4a, speck: 0x96643a, rail: WOOD, post: WOOD_LO },
-  seafood: { floor: 0x4aa3df, speck: 0x7fc6ef, rail: 0x7fc6ef, post: 0x3a86c0 },
-  poultry: { floor: 0xe7c66a, speck: 0xc9a54a, rail: WOOD, post: WOOD_LO },
+/** Pen floor and fence colours; `speckW` is the width of a floor speckle (ripples are wider than mud). */
+const PEN_LOOK: Record<AnimalId, { floor: number; speck: number; speckW: number; rail: number; post: number }> = {
+  pork: { floor: 0xb07a4a, speck: 0x96643a, speckW: 1, rail: WOOD, post: WOOD_LO },
+  seafood: { floor: 0x4aa3df, speck: 0x7fc6ef, speckW: 3, rail: 0x7fc6ef, post: 0x3a86c0 },
+  poultry: { floor: 0xe7c66a, speck: 0xc9a54a, speckW: 1, rail: WOOD, post: WOOD_LO },
 }
-const ANIMALS: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
 const OBJECTS: readonly FarmObjectId[] = ['barn', 'compost', 'sign']
 
 /** Grass checker tile, in art pixels. */
@@ -128,7 +128,7 @@ export class FarmScene {
     this.world.addChild(this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.night, this.hits)
     app.stage.addChild(this.world, this.labels)
     for (let i = 0; i < MAX_PLOTS; i++) this.plots.push(this.makePlot())
-    for (const a of ANIMALS) this.pens.set(a, this.makePen(a))
+    for (const a of PEN_ORDER) this.pens.set(a, this.makePen(a))
     for (const id of OBJECTS) {
       const g = new Graphics()
       this.objects.set(id, g)
@@ -199,7 +199,7 @@ export class FarmScene {
       v.price.setStyle({ fontSize: Math.round(6 * px) })
       this.addHit(v.cell, () => this.plotTap(i))
     })
-    ANIMALS.forEach((a, i) => {
+    PEN_ORDER.forEach((a, i) => {
       const v = this.pens.get(a)!
       const css = this.layout.pens[a]
       v.rect = this.art(css)
@@ -278,7 +278,7 @@ export class FarmScene {
   /** Pen floors and fences; drawn into the background, under the animals. */
   private drawPenFloors(): void {
     const g = this.bg
-    for (const a of ANIMALS) {
+    for (const a of PEN_ORDER) {
       const r = this.pens.get(a)!.rect
       const look = PEN_LOOK[a]
       g.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2).fill(INK)
@@ -288,7 +288,7 @@ export class FarmScene {
       for (let k = 0; k < Math.floor((r.w * r.h) / 40); k++) {
         const x = r.x + 3 + Math.floor(rand() * (r.w - 6))
         const y = r.y + 3 + Math.floor(rand() * (r.h - 6))
-        g.rect(x, y, a === 'seafood' ? 3 : 1, 1).fill(look.speck)
+        g.rect(x, y, look.speckW, 1).fill(look.speck)
       }
       // Two-pixel rail with posts every 6 px.
       g.rect(r.x, r.y, r.w, 2).fill(look.rail).rect(r.x, r.y + r.h - 2, r.w, 2).fill(look.rail)
@@ -439,7 +439,7 @@ export class FarmScene {
 
   private updatePens(s: GameState): void {
     const { px } = this.f
-    for (const a of ANIMALS) {
+    for (const a of PEN_ORDER) {
       const v = this.pens.get(a)!
       const started = s.farm.pens[a].startedAtSec !== null
       const ready = penReady(s, a)
@@ -457,7 +457,7 @@ export class FarmScene {
         if (!this.reduceMotion) stepCritter(c, v.box, this.clock, v.rand, critterPecks(a), critterSpeed(a))
         const pos = critterPos(c, this.clock)
         const walking = c.mode === 'walk' && this.clock < c.untilSec
-        const swims = a === 'seafood'
+        const swims = CRITTER[a].swims
         const frameRate = walking ? 6 : swims ? 3 : 0
         const step = this.reduceMotion || frameRate === 0 ? 0 : (Math.floor(this.clock * frameRate + i) % 2)
         const body = v.bodies[i]

@@ -118,6 +118,8 @@ export const BOOST_FACTOR = 2
 export const INGREDIENT_IDS: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
 export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'seafood']
 export const PLANT_IDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
+/** Left-to-right order of the pens on the farm screen. */
+export const PEN_ORDER: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
 
 /** Ingredient units per dish. Content: edit freely, keep every dish at 1-3 units. */
 export const RECIPES: Record<DishId, Recipe> = {
