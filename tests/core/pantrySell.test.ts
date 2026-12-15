@@ -5,7 +5,7 @@ import { D } from '../../src/core/decimal'
 import { dishesUsing, sellPrice, unitValue } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 
-/** Soi with som-tam (herb 1, fruit 1; ฿8) and pad-thai (flour, poultry, herb; ฿60) open at level 1. */
+/** Soi with som-tam (herb 1, papaya 1; ฿8) and pad-thai (flour, poultry, herb; ฿60) open at level 1. */
 function soi() {
   const s = createInitialState(0)
   s.stations['som-tam'].level = 1
@@ -17,7 +17,7 @@ describe('unitValue', () => {
   it('is the market cut the unit saves in the best-paying open dish that uses it', () => {
     const s = soi()
     expect(unitValue(s, 'herb').toNumber()).toBeCloseTo((60 / 3) * MARKET_SHARE)
-    expect(unitValue(s, 'fruit').toNumber()).toBeCloseTo((8 / 2) * MARKET_SHARE)
+    expect(unitValue(s, 'papaya').toNumber()).toBeCloseTo((8 / 2) * MARKET_SHARE)
     expect(unitValue(s, 'pork').toNumber()).toBeCloseTo(1 * MARKET_SHARE)
   })
 

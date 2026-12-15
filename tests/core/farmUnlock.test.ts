@@ -28,17 +28,18 @@ describe('farm unlocks follow the open menu', () => {
   it('a new game can only feed the pig pen', () => {
     const s = createInitialState(0)
     expect(canGrow(s, 'pork')).toBe(true)
-    for (const id of ['herb', 'fruit', 'rice', 'flour', 'tea', 'poultry', 'seafood'] as const) expect(canGrow(s, id)).toBe(false)
+    for (const id of ['herb', 'fruit', 'papaya', 'rice', 'flour', 'tea', 'poultry', 'seafood'] as const) expect(canGrow(s, id)).toBe(false)
     expect(plant(s, 0, 'herb')).toBe(false)
     expect(startPen(s, 'poultry')).toBe(false)
     expect(startPen(s, 'pork')).toBe(true)
   })
 
-  it('opening ส้มตำ unlocks herbs and fruit', () => {
+  it('opening ส้มตำ unlocks herbs and papaya', () => {
     const s = createInitialState(0)
     s.stations['som-tam'].level = 1
     expect(plant(s, 0, 'herb')).toBe(true)
-    expect(plant(s, 1, 'fruit')).toBe(true)
+    expect(plant(s, 1, 'papaya')).toBe(true)
+    expect(canGrow(s, 'fruit')).toBe(false)
     expect(canGrow(s, 'flour')).toBe(false)
   })
 

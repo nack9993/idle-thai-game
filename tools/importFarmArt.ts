@@ -4,7 +4,7 @@
  *   npx tsx tools/importFarmArt.ts
  *
  * The sources are AI "pixel art": a coarse pixel grid upscaled by a fractional factor, with JPEG
- * noise and soft edges, on magenta, flat grey or transparent. Per image the tool:
+ * noise and soft edges, on magenta, a flat colour (grey or black) or transparent. Per image the tool:
  *   1. finds the grid: the cell size W/N whose cell borders carry the most colour change,
  *   2. samples each cell's centre (median colour), keys out the background and drops specks,
  *   3. splits the image into its frames (side by side, left to right),
@@ -35,6 +35,7 @@ interface Indexed {
   px: number[]
 }
 
+/** 'grey' keys out any flat background colour from the border inwards (grey or black). */
 type Bg = 'alpha' | 'magenta' | 'grey'
 type Anchor = 'soil' | 'centroid'
 
@@ -74,14 +75,24 @@ const KEYS = 'ABCDEFGHIJLMNOPQRSTUVWXYZabcdefghijlmnopqrstuvwxyz0123456789'
 const INK: Rgb = [0x3a, 0x24, 0x20]
 const SHADOW: Rgb = [0x3d, 0x33, 0x2b]
 
-const PLANTS = ['rice', 'flour', 'herb', 'fruit', 'tea'] as const
+const PLANTS = ['rice', 'flour', 'herb', 'fruit', 'papaya', 'tea'] as const
 const ANIMALS = { pork: 'pig', poultry: 'chicken', seafood: 'shrimp' } as const
 const INGREDIENTS = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea'] as const
 
 const JOBS = {
   ingredients: { src: 'ingredients.jpeg', frames: 8, bg: 'magenta', scale: 0.58, outline: true, merge: 34 },
   // crop-flour is drawn on a finer grid (12px cells, the others 21.3px), so it scales down further.
-  ...Object.fromEntries(PLANTS.map((p) => [`crop-${p}`, { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true }])),
+  // crop-papaya is a JPEG on black, on a fine grid like flour; scaled so it is no taller than flour.
+  ...Object.fromEntries(
+    PLANTS.map((p) => [
+      `crop-${p}`,
+      p === 'papaya'
+        ? { src: 'crop-papaya.jpeg', frames: 4, bg: 'grey', scale: 0.37, align: 'soil', outline: true, thin: 2.5 }
+        : { src: `crop-${p}.png`, frames: 4, bg: 'alpha', scale: p === 'flour' ? 0.4 : 0.5, align: 'soil', outline: true },
+    ]),
+  ),
+  // Hand-drawn at one game pixel per 20px cell, already outlined.
+  'ingredient-papaya': { src: 'ingredient-papaya.png', frames: 1, bg: 'alpha', scale: 1, cell: 20 },
   'animal-pig': { src: 'animal-pig.jpeg', frames: 2, bg: 'grey', scale: 0.55, align: 'centroid' },
   'animal-chicken': { src: 'animal-chicken.jpeg', frames: 2, bg: 'grey', scale: 0.3, align: 'centroid' },
   'animal-shrimp': { src: 'animal-shrimp.jpeg', frames: 2, bg: 'grey', scale: 0.28, align: 'centroid', outline: true, thin: 2.5 },
@@ -584,6 +595,7 @@ function main(): void {
 
   out.push('/** Pantry, recipe and product-bubble icons, in INGREDIENT_IDS order. */', 'export const INGREDIENT: Record<IngredientId, Sprite> = {')
   INGREDIENTS.forEach((id, i) => entry(id, 'ingredients', results.get('ingredients')!.frames[i]))
+  entry('papaya', 'ingredient-papaya', results.get('ingredient-papaya')!.frames[0])
   out.push('}', '')
 
   out.push('/** Seed, sprout, growing, ripe. All stages of a crop share w×h and the soil line. */', 'export const PLANT_STAGES: Record<PlantId, readonly Sprite[]> = {')

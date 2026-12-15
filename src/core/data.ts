@@ -115,9 +115,9 @@ export const CASH_BOOST_SEC = 300
 export const BOOST_FACTOR = 2
 
 // Farm and ingredients.
-export const INGREDIENT_IDS: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
+export const INGREDIENT_IDS: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'papaya', 'tea']
 export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'seafood']
-export const PLANT_IDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
+export const PLANT_IDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'papaya', 'tea']
 /** Left-to-right order of the pens on the farm screen. */
 export const PEN_ORDER: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
 
@@ -125,7 +125,7 @@ export const PEN_ORDER: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
 export const RECIPES: Record<DishId, Recipe> = {
   // soi
   'moo-ping': { pork: 1 },
-  'som-tam': { herb: 1, fruit: 1 },
+  'som-tam': { herb: 1, papaya: 1 },
   'pad-thai': { flour: 1, poultry: 1, herb: 1 },
   'kuay-tiew': { flour: 1, pork: 1, herb: 1 },
   'cha-thai': { tea: 2 },
@@ -159,6 +159,7 @@ export const RECIPES: Record<DishId, Recipe> = {
 export const CROPS: Record<IngredientId, CropDef> = {
   herb: { id: 'herb', nameTh: 'ผัก', nameEn: 'Herbs', growSec: 30, yield: 60 },
   fruit: { id: 'fruit', nameTh: 'ผลไม้', nameEn: 'Fruit', growSec: 45, yield: 60 },
+  papaya: { id: 'papaya', nameTh: 'มะละกอ', nameEn: 'Papaya', growSec: 45, yield: 60 },
   tea: { id: 'tea', nameTh: 'ชา', nameEn: 'Tea', growSec: 60, yield: 60 },
   rice: { id: 'rice', nameTh: 'ข้าว', nameEn: 'Rice', growSec: 90, yield: 24 },
   flour: { id: 'flour', nameTh: 'แป้ง', nameEn: 'Flour', growSec: 90, yield: 60 },
