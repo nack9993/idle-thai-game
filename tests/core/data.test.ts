@@ -85,8 +85,9 @@ describe('farm ids', () => {
     for (let i = 0; i < LOCATIONS.length; i++) expect(locationIngredients(i).length, LOCATIONS[i].id).toBeLessThanOrEqual(9)
   })
 
-  it('lists the ingredients a location uses', () => {
-    expect(locationIngredients(0)).toEqual(['pork', 'poultry', 'shrimp', 'flour', 'chili', 'garlic', 'papaya', 'tea'])
+  it('lists the ingredients a location uses in the order its dishes unlock', () => {
+    expect(locationIngredients(0)).toEqual(['pork', 'papaya', 'chili', 'flour', 'shrimp', 'poultry', 'garlic', 'tea'])
+    expect(locationIngredients(4)).toEqual(['flour', 'poultry', 'shallot', 'coconut', 'crab', 'rice', 'mango', 'tea'])
   })
 
   it('splits every ingredient into an animal or a plant', () => {

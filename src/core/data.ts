@@ -158,10 +158,10 @@ export const RECIPES: Record<DishId, Recipe> = {
   'cha-thai-pun': { tea: 2 },
 }
 
-/** Every ingredient a location's five dishes use, in INGREDIENT_IDS order. */
+/** Every ingredient a location's five dishes use, in the order the dishes unlock (then recipe order). */
 export function locationIngredients(locationIndex: number): IngredientId[] {
-  const used = new Set(STATIONS.flatMap(({ id }) => Object.keys(RECIPES[dishFor(locationIndex, id).id])))
-  return INGREDIENT_IDS.filter((id) => used.has(id))
+  const used = STATIONS.flatMap(({ id }) => Object.keys(RECIPES[dishFor(locationIndex, id).id]) as IngredientId[])
+  return [...new Set(used)]
 }
 
 /** The pens a location shows: the animals its menu uses, in PEN_ORDER. */

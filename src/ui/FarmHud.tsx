@@ -143,8 +143,8 @@ function PantryBoard({ s }: { s: GameState }) {
 function SeedBar({ s }: { s: GameState }) {
   // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
   void version.value
-  const here = new Set(locationIngredients(s.locationIndex))
-  const plants = PLANT_IDS.filter((id) => here.has(id))
+  // In the order the dishes unlock, so the first dish's plants come first.
+  const plants = locationIngredients(s.locationIndex).filter((id): id is PlantId => (PLANT_IDS as readonly string[]).includes(id))
   // A seed from the last location falls back to the first plant here that can be sown.
   const seed: PlantId = plants.includes(selectedSeed.value) ? selectedSeed.value : (plants.find((id) => canGrow(s, id)) ?? plants[0])
   useEffect(() => {
