@@ -265,6 +265,25 @@ describe('linkAccount', () => {
   })
 })
 
+describe('linkAccount errors', () => {
+  it('throws when the link itself fails', async () => {
+    const auth = fakeAuth('anon')
+    auth.link = async () => Promise.reject(new Error('auth/network-request-failed'))
+    const { deps } = await setup({ auth })
+    await expect(linkAccount('google', deps)).rejects.toThrow('network')
+  })
+
+  it('treats a failing reconcile after a successful link as offline', async () => {
+    const { backend, deps, controller } = await setup({ auth: fakeAuth('anon', { uid: 'u2', switched: true }) })
+    backend.docs.set('u2', toDoc(progressed(5000, 2), 'other'))
+    controller.replaceState = async () => Promise.reject(new Error('disk full'))
+    const out = await linkAccount('google', deps)
+    expect(out.resolution.kind).toBe('keep')
+    expect(out.uid).toBe('u2')
+    expect(deps.sync.uid).toBeNull()
+  })
+})
+
 describe('choose', () => {
   it('local: uploads local and stores the old cloud blob as the backup', async () => {
     const { deps, backend, controller, store, sync } = await setup({ local: progressed(4000, 1) })
@@ -314,5 +333,26 @@ describe('choose', () => {
     const before = controller.serialized()
     expect(await choose('local', deps, out.cloudBlob!, out.uid)).toBe(false)
     expect(controller.serialized()).toBe(before)
+  })
+
+  it('does not unpause or flush when a newer reconcile starts while it saves', async () => {
+    const { deps, backend, sync } = await setup({ local: progressed(4000, 1) })
+    const doc = toDoc(progressed(9000, 2), 'other')
+    backend.docs.set('u1', doc)
+    const out = await reconcile(deps)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const backup = deps.controller.backupReplaced.bind(deps.controller)
+    deps.controller.backupReplaced = async (raw) => {
+      await gate
+      return backup(raw)
+    }
+    const picking = choose('local', deps, out.cloudBlob!, out.uid)
+    const again = reconcile(deps)
+    release()
+    expect(await picking).toBe(false)
+    expect((await again).resolution.kind).toBe('ask')
+    expect(sync.paused).toBe(true)
+    expect(backend.docs.get('u1')).toBe(doc)
   })
 })

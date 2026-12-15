@@ -61,7 +61,13 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
       await sync.flush()
       break
     case 'useCloud':
-      await controller.replaceState(cloudRaw as string)
+      try {
+        await controller.replaceState(cloudRaw as string)
+      } catch (e) {
+        // The cloud save could not be applied; disarm so the old local save cannot overwrite it.
+        if (sync.uid === uid) sync.uid = null
+        throw e
+      }
       break
     case 'ask':
       // Nothing is pushed until the player picks; pause so the 120 s timer cannot overwrite the cloud.
@@ -79,21 +85,30 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
  */
 export async function choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob: string, uid: string | null): Promise<boolean> {
   const { auth, controller, sync } = deps
-  if (uid === null || sync.uid !== uid || auth.current()?.uid !== uid) return false
+  const mine = gen
+  const current = () => uid !== null && mine === gen && sync.uid === uid && auth.current()?.uid === uid
+  if (!current()) return false
   if (which === 'cloud') await controller.replaceState(cloudBlob)
   else await controller.backupReplaced(cloudBlob)
+  // A reconcile that started while we saved owns the sync now; leave its pause alone.
+  if (!current()) return false
   sync.paused = false
   await sync.flush()
   return true
 }
 
+/** Rejects only when linking itself fails; a failure after the link is treated as offline. */
 export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutcome> {
   const { account, switched } = await deps.auth.link(p)
-  if (!switched) {
-    // Push only if an earlier reconcile already read this account's cloud save; otherwise read first.
-    if (deps.sync.uid !== account.uid) return reconcile(deps)
-    await deps.sync.flush()
+  try {
+    if (!switched) {
+      // Push only if an earlier reconcile already read this account's cloud save; otherwise read first.
+      if (deps.sync.uid !== account.uid) return await reconcile(deps)
+      await deps.sync.flush()
+      return keep(account.uid)
+    }
+    return await reconcile(deps)
+  } catch {
     return keep(account.uid)
   }
-  return reconcile(deps)
 }
