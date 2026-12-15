@@ -49,7 +49,32 @@ describe('tutorial steps', () => {
     p = advance(p, s)
     expect(STEPS[p].id).toBe('unlock')
     s.stations['som-tam'].level = 1
+    p = advance(p, s)
+    expect(STEPS[p].id).toBe('farm')
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ dom: 'tab-farm' }] } })
+    s.farm.plots[0].crop = 'rice'
     expect(advance(p, s)).toBe(TUTORIAL_DONE)
+  })
+
+  it('farm step is done once any plot is planted', () => {
+    const s = fresh()
+    expect(STEPS[idx('farm')].done(s)).toBe(false)
+    s.farm.plots[0].crop = 'rice'
+    expect(STEPS[idx('farm')].done(s)).toBe(true)
+  })
+
+  it('farm step is also done by feeding a pen or holding stock', () => {
+    const a = fresh()
+    a.farm.pens.pork.startedAtSec = 1
+    expect(STEPS[idx('farm')].done(a)).toBe(true)
+    const b = fresh()
+    b.pantry.pork = 1
+    expect(STEPS[idx('farm')].done(b)).toBe(true)
+  })
+
+  it('a save at the old finished value still shows the farm step', () => {
+    expect(parseProgress('5', false)).toBe(idx('farm'))
+    expect(advance(5, fresh())).toBe(idx('farm'))
   })
 
   it('skips steps the player finished early', () => {

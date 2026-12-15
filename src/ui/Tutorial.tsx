@@ -29,6 +29,7 @@ const TEXT: Record<Step['id'], { point: I18nKey; goal?: I18nKey }> = {
   level: { point: 'tutLevel', goal: 'tutLevelGoal' },
   chef: { point: 'tutChef', goal: 'tutChefGoal' },
   unlock: { point: 'tutUnlock', goal: 'tutUnlockGoal' },
+  farm: { point: 'tutFarm' },
 }
 
 /** Keeps the bubble this far from the screen edges (CSS px). */

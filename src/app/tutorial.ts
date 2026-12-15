@@ -10,7 +10,7 @@ import type { GameState, StationId } from '../core/types'
  * shows once the last is done. Pure: every condition reads GameState only.
  */
 
-export type StepId = 'cook' | 'serve' | 'level' | 'chef' | 'unlock'
+export type StepId = 'cook' | 'serve' | 'level' | 'chef' | 'unlock' | 'farm'
 
 /** What the hand points at: a slot on the cart, or a HUD element by its `data-tut`. */
 export type Target = { station: StationId } | { dom: string }
@@ -76,6 +76,17 @@ export const STEPS: readonly Step[] = [
     waiting: () => false,
     done: (s) => s.stations[SECOND].level >= 1,
     targets: [{ dom: 'unlock-buy' }, { dom: `buy-${SECOND}` }, { station: SECOND }],
+  },
+  {
+    id: 'farm',
+    dish: FIRST,
+    need: () => null,
+    waiting: () => false,
+    done: (s) =>
+      s.farm.plots.some((p) => p.crop !== null) ||
+      Object.values(s.farm.pens).some((p) => p.startedAtSec !== null) ||
+      Object.values(s.pantry).some((n) => n > 0),
+    targets: [{ dom: 'tab-farm' }],
   },
 ]
 
