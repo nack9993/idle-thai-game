@@ -11,29 +11,12 @@ import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { restartTutorial } from './Tutorial'
-import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, version } from './store'
+import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, storyOpen, version } from './store'
 import { shopNameOrDefault } from '../core/shopName'
+import logoUrl from '../assets/logo.webp'
 
 /** Must cover the longest `.home.leaving` animation in hud.css. */
 const HOME_EXIT_MS = 440
-
-/** Bulbs across the top and bottom of the sign's frame, and between the corners down each side. */
-const BULBS_X = 11
-const BULBS_Y = 3
-
-type Bulb = { x: number; y: number }
-
-/** Bulb centres in % of the frame, clockwise from the top-left corner so the chase runs around the sign. */
-const BULBS: readonly Bulb[] = (() => {
-  const out: Bulb[] = []
-  const across = (k: number) => (k / (BULBS_X - 1)) * 100
-  const down = (k: number) => ((k + 1) / (BULBS_Y + 1)) * 100
-  for (let k = 0; k < BULBS_X; k++) out.push({ x: across(k), y: 0 })
-  for (let k = 0; k < BULBS_Y; k++) out.push({ x: 100, y: down(k) })
-  for (let k = BULBS_X - 1; k >= 0; k--) out.push({ x: across(k), y: 100 })
-  for (let k = BULBS_Y - 1; k >= 0; k--) out.push({ x: 0, y: down(k) })
-  return out
-})()
 
 function changeLang(lang: Lang) {
   if (lang === getLang()) return
@@ -58,22 +41,14 @@ function setSound(on: boolean) {
   bump()
 }
 
-/** The shop's name sign, hung on chains and ringed with chasing market bulbs. */
+/** The game's logo, dropped in from above, with the tagline under it. */
 function Sign() {
   return (
     <div class="home-hang">
-      <div class="home-sign">
-        <span class="home-bulbs" aria-hidden="true">
-          {BULBS.map((b, i) => (
-            <i key={i} class={`p${i % 3}`} style={{ left: `${b.x}%`, top: `${b.y}%` }} />
-          ))}
-        </span>
-        <h1 id="home-title" class="home-title">
-          {t('gameTitle')}
-          <span class="home-title-idle">IDLE</span>
-        </h1>
-        <p class="home-tagline">{t('tagline')}</p>
-      </div>
+      <h1 id="home-title" class="home-title">
+        <img class="home-logo" src={logoUrl} alt={t('gameTitle')} width={960} height={640} draggable={false} />
+      </h1>
+      <p class="home-tagline">{t('tagline')}</p>
     </div>
   )
 }
@@ -157,16 +132,90 @@ function ResetConfirm({ open, onClose }: { open: boolean; onClose: () => void })
   )
 }
 
+/** An on/off pair, so the current state is always shown, not implied by a toggle. */
+function OnOff({ on, set, label }: { on: boolean; set: (on: boolean) => void; label: string }) {
+  return (
+    <div class="home-lang" role="group" aria-label={label}>
+      <button class={on ? 'on' : undefined} aria-pressed={on} onClick={() => !on && set(true)}>
+        {t('turnOn')}
+      </button>
+      <button class={!on ? 'on' : undefined} aria-pressed={!on} onClick={() => on && set(false)}>
+        {t('turnOff')}
+      </button>
+    </div>
+  )
+}
+
+/** Language, sound, haptics, and erasing the save, kept off the title screen. */
+function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => void; onReset: (() => void) | null }) {
+  const replay = () => {
+    onClose()
+    storyOpen.value = 'replay'
+  }
+  const { item: shown, leaving } = usePresence(open ? true : null)
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose])
+  if (!shown) return null
+  const lang = getLang()
+  return (
+    <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div class="panel modal settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <h2 id="settings-title" class="panel-title">{t('settings')}</h2>
+        <div class="panel-body">
+          <div class="settings-row">
+            <span>{t('language')}</span>
+            <div class="home-lang" role="group" aria-label={t('language')}>
+              {(['th', 'en'] as const).map((l) => (
+                <button key={l} class={lang === l ? 'on' : undefined} aria-pressed={lang === l} onClick={() => changeLang(l)}>
+                  {l === 'th' ? 'ไทย' : 'EN'}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div class="settings-row">
+            <span>{t('sound')}</span>
+            <OnOff on={soundEnabled()} set={setSound} label={t('sound')} />
+          </div>
+          <div class="settings-row">
+            <span>{t('haptics')}</span>
+            <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
+          </div>
+          <div class="settings-row">
+            <span>{t('storyLabel')}</span>
+            <button class="btn settings-story" onClick={replay}>
+              <span class="btn-verb">{t('storyReplay')}</span>
+            </button>
+          </div>
+          <div class="settings-foot">
+            {onReset && (
+              <button class="home-reset" onClick={onReset}>
+                {t('newGame')}
+              </button>
+            )}
+            <button class="btn" onClick={onClose}>
+              <span class="btn-verb">{t('done')}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** Title screen shown at launch, over the live shop. */
 export function Home() {
   void version.value
-  const { item: shown, leaving } = usePresence(homeOpen.value ? true : null, HOME_EXIT_MS)
+  // Steps aside while the story plays, and while a new shop is named over the live street after it.
+  const up = homeOpen.value && !storyOpen.value && nameDialog.value !== 'start'
+  const { item: shown, leaving } = usePresence(up ? true : null, HOME_EXIT_MS)
+  const [settings, setSettings] = useState(false)
   const [confirming, setConfirming] = useState(false)
   if (!shown) return null
   const fresh = isNewGame.value
-  const lang = getLang()
-  const haptics = hapticsEnabled()
-  const sound = soundEnabled()
   return (
     <div class={`home${leaving ? ' leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="home-title">
       <Sign />
@@ -174,34 +223,28 @@ export function Home() {
       <div class="home-bottom">
         {!fresh && <Receipt />}
 
-        <button class="btn go home-play" onClick={fresh ? () => (nameDialog.value = 'start') : startPlaying} disabled={leaving}>
-          <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
-        </button>
-
-        <div class="home-foot">
-          <div class="home-lang" role="group" aria-label={t('language')}>
-            {(['th', 'en'] as const).map((l) => (
-              <button key={l} class={lang === l ? 'on' : undefined} aria-pressed={lang === l} onClick={() => changeLang(l)}>
-                {l === 'th' ? 'ไทย' : 'EN'}
-              </button>
-            ))}
-          </div>
-          <div class="home-lang">
-            <button class={sound ? 'on' : undefined} aria-pressed={sound} onClick={() => setSound(!sound)}>
-              {t('sound')}
-            </button>
-            <button class={haptics ? 'on' : undefined} aria-pressed={haptics} onClick={() => setHaptics(!haptics)}>
-              {t('haptics')}
-            </button>
-          </div>
-          {!fresh && (
-            <button class="home-reset" onClick={() => setConfirming(true)}>
-              {t('newGame')}
-            </button>
-          )}
+        <div class="home-menu">
+          <button class="btn go home-play" onClick={fresh ? () => (storyOpen.value = 'new') : startPlaying} disabled={leaving}>
+            <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
+          </button>
+          <button class="btn home-settings" onClick={() => setSettings(true)} disabled={leaving}>
+            <span class="home-settings-text">{t('settings')}</span>
+          </button>
         </div>
       </div>
 
+      <Settings
+        open={settings}
+        onClose={() => setSettings(false)}
+        onReset={
+          fresh
+            ? null
+            : () => {
+                setSettings(false)
+                setConfirming(true)
+              }
+        }
+      />
       <ResetConfirm open={confirming} onClose={() => setConfirming(false)} />
     </div>
   )

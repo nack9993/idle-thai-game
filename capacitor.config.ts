@@ -1,8 +1,8 @@
 import type { CapacitorConfig } from '@capacitor/cli'
 
 const config: CapacitorConfig = {
-  appId: 'com.streetfoodidle.game',
-  appName: 'Street Food Idle',
+  appId: 'com.rimtang.game',
+  appName: 'Rimtang',
   webDir: 'dist',
   // Matches the sidewalk colour so launch and overscroll never flash white.
   backgroundColor: '#e9c9a6',

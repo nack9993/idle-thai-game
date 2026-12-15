@@ -11,3 +11,9 @@ export function formatCash(d: Decimal): string {
   }
   return `฿${d.mantissa.toFixed(2)}e${d.exponent}`
 }
+
+/** Seconds left as m:ss, rounded up so a running timer never shows 0:00. */
+export function formatCountdown(sec: number): string {
+  const s = Math.max(0, Math.ceil(sec - 1e-9))
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+}

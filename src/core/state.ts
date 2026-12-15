@@ -1,4 +1,5 @@
-import { STATIONS } from './data'
+import { initialEventSeed } from './boosts'
+import { FIRST_VISITOR_SEC, STATIONS } from './data'
 import { D } from './decimal'
 import type { GameState, StationId, StationState } from './types'
 
@@ -27,5 +28,9 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     worldTimeSec: 0,
     lastSavedAt: nowMs,
     shopName: '',
+    visitor: null,
+    visitorTimerSec: FIRST_VISITOR_SEC,
+    boosts: {},
+    eventSeed: initialEventSeed(seed),
   }
 }

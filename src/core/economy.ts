@@ -1,6 +1,6 @@
-import { BASE_PATIENCE_SEC, BASE_SEATS, BASE_SPAWN_SEC, LOCATIONS, MILESTONES, STATIONS, UPGRADES } from './data'
-import { D, type Decimal } from './decimal'
-import type { GameState, StationDef, UpgradeId } from './types'
+import { BASE_PATIENCE_SEC, BASE_SEATS, BASE_SPAWN_SEC, BOOST_FACTOR, LOCATIONS, MILESTONES, STATION_BY_ID, STATIONS, UPGRADES } from './data'
+import { D, Decimal } from './decimal'
+import type { GameState, StationDef, StationId, TimedBoostId, UpgradeId } from './types'
 
 const SPEED_MILESTONE = MILESTONES[0]
 const PROFIT_MILESTONES = MILESTONES.slice(1)
@@ -11,6 +11,16 @@ export function milestonesReached(level: number): number {
 
 export function cookSec(def: StationDef, level: number): number {
   return level >= SPEED_MILESTONE ? def.baseCookSec / 2 : def.baseCookSec
+}
+
+export function boostActive(s: GameState, id: TimedBoostId): boolean {
+  return (s.boosts[id] ?? 0) > 0
+}
+
+/** Cook time as played: cookSec, halved while the speed boost runs. */
+export function cookSecFor(s: GameState, def: StationDef, level: number): number {
+  const base = cookSec(def, level)
+  return boostActive(s, 'speed') ? base / BOOST_FACTOR : base
 }
 
 export function profitPerDish(def: StationDef, level: number): Decimal {
@@ -52,11 +62,28 @@ export function patienceSec(state: GameState): number {
 /** Each unlocked dish brings its own stream of customers, so unlocking always adds income. */
 export function spawnIntervalSec(state: GameState): number {
   const unlocked = STATIONS.filter(({ id }) => state.stations[id].level > 0).length
-  return BASE_SPAWN_SEC / tierValue('promo', state.upgrades.promo) / Math.max(1, unlocked)
+  const base = BASE_SPAWN_SEC / tierValue('promo', state.upgrades.promo) / Math.max(1, unlocked)
+  return boostActive(state, 'rush') ? base / BOOST_FACTOR : base
 }
 
 export function globalMultiplier(state: GameState): Decimal {
   return D(LOCATIONS[state.locationIndex].profitMultiplier)
     .mul(1 + 0.1 * state.stars)
     .mul(tierValue('tips', state.upgrades.tips))
+    .mul(boostActive(state, 'income') ? BOOST_FACTOR : 1)
+}
+
+/**
+ * Income per second of a shop running on its own: the lesser of what the cooks can make and what
+ * customers order. With `chefsOnly`, only stations with a chef cook; otherwise every open one does.
+ */
+export function steadyIncomePerSec(s: GameState, chefsOnly: boolean): Decimal {
+  const unlocked = STATIONS.filter(({ id }) => s.stations[id].level > 0)
+  const cooks = chefsOnly ? unlocked.filter(({ id }) => s.stations[id].hasChef) : unlocked
+  if (cooks.length === 0) return D(0)
+  const profit = (id: StationId) => profitPerDish(STATION_BY_ID[id], s.stations[id].level)
+  const capacity = cooks.reduce((sum, def) => sum.add(profit(def.id).div(cookSec(def, s.stations[def.id].level))), D(0))
+  const meanProfit = unlocked.reduce((sum, def) => sum.add(profit(def.id)), D(0)).div(unlocked.length)
+  const demand = meanProfit.div(spawnIntervalSec(s)).mul(cooks.length / unlocked.length)
+  return Decimal.min(capacity, demand).mul(globalMultiplier(s))
 }

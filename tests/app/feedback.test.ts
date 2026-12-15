@@ -15,6 +15,10 @@ describe('cuesFromTap', () => {
 })
 
 describe('cuesFromTick', () => {
+  it('rings the bell when a visitor arrives', () => {
+    expect(cuesFromTick([{ type: 'visitorArrived', boost: 'income' }], createInitialState(0))).toEqual(['visitor'])
+  })
+
   const ready = [{ type: 'dishReady' as const, stationId: 'moo-ping' as const, customerId: 1 }]
 
   it('cues a hand-cooked dish that is ready to serve', () => {

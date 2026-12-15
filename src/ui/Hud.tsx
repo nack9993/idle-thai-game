@@ -11,12 +11,15 @@ import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
 import { Tutorial } from './Tutorial'
 import { UnlockModal } from './UnlockModal'
+import { VisitorModal } from './VisitorModal'
+import { BoostChips } from './BoostChips'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 import { ShopNameModal } from './ShopNameModal'
+import { VNPlayer } from './vn/VNPlayer'
 
 type PanelTab = Exclude<Tab, null>
 
@@ -128,6 +131,7 @@ export function Hud() {
     <>
       {!home && <HudBody />}
       <Home />
+      <VNPlayer />
       <ShopNameModal />
     </>
   )
@@ -151,6 +155,7 @@ function HudBody() {
             </span>
           </div>
           <SeatsBar />
+          <BoostChips />
         </div>
         <div class="soi">
           <div class="soi-sign">
@@ -203,6 +208,7 @@ function HudBody() {
 
       <LocationMap />
       <UnlockModal />
+      <VisitorModal />
       <OfflineModal />
     </>
   )

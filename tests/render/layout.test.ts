@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { aisleY, BOTTOM_HUD, frame, queueSlot, queueSlotArt, stationRect, TOP_HUD } from '../../src/render/layout'
+import { aisleY, BOTTOM_HUD, frame, queueSlot, queueSlotArt, stationRect, TOP_HUD, uiZoom } from '../../src/render/layout'
 
 const SCREENS: [string, number, number, number][] = [
   ['iPhone 14', 390, 844, 3],
@@ -16,15 +16,18 @@ describe.each(SCREENS)('layout on %s', (_, W, H, dpr) => {
     expect(Number.isInteger(px * dpr)).toBe(true)
   })
 
-  it('keeps half an art pixel on whole device pixels once art pixels are 6+ device pixels', () => {
+  it('zooms out on phones and not on desktop', () => {
     const { px } = frame(W, H, dpr)
-    if (px * dpr >= 6) expect(Number.isInteger((px * dpr) / 2)).toBe(true)
+    const fit = Math.floor(Math.min(W / 118, H / 250) * dpr) / dpr
+    // Phones zoom out as far as the station tap size allows; small screens may have no room to.
+    if (Math.min(W, H) < 600) expect(px).toBeLessThanOrEqual(fit)
+    else expect(px).toBe(fit)
   })
 
   it('keeps all five stations inside the view, below the top HUD and above the queue', () => {
     for (const r of rects) {
       expect(r.x).toBeGreaterThanOrEqual(0)
-      expect(r.y).toBeGreaterThanOrEqual(TOP_HUD)
+      expect(r.y).toBeGreaterThanOrEqual(TOP_HUD * uiZoom(W, H))
       expect(r.x + r.w).toBeLessThanOrEqual(W)
       expect(r.y + r.h).toBeLessThanOrEqual(H * 0.6)
     }
@@ -35,7 +38,9 @@ describe.each(SCREENS)('layout on %s', (_, W, H, dpr) => {
       for (let j = i + 1; j < rects.length; j++) {
         const a = rects[i]
         const b = rects[j]
-        const overlap = a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+        // Neighbours share an edge; allow for float error there.
+        const e = 1e-6
+        const overlap = a.x < b.x + b.w - e && b.x < a.x + a.w - e && a.y < b.y + b.h - e && b.y < a.y + a.h - e
         expect(overlap, `${i} vs ${j}`).toBe(false)
       }
     }
@@ -52,9 +57,13 @@ describe.each(SCREENS)('layout on %s', (_, W, H, dpr) => {
       expect(p.x).toBeGreaterThan(0)
       expect(p.x).toBeLessThan(W)
       expect(p.y).toBeGreaterThan(cartBottom)
-      expect(p.y).toBeLessThanOrEqual(H - BOTTOM_HUD)
+      expect(p.y).toBeLessThanOrEqual(H - BOTTOM_HUD * uiZoom(W, H))
     }
   })
+})
+
+it('zooms an iPhone 14 out from the largest fit', () => {
+  expect(frame(390, 844, 3).px).toBeLessThan(8 / 3)
 })
 
 describe('queue line', () => {

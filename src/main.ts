@@ -3,10 +3,12 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
 import { tapStation } from './core/actions'
+import { engageVisitor } from './core/boosts'
 import { applyOffline } from './core/offline'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
 import { localStorageStore } from './platform/storage'
+import { uiZoom } from './render/layout'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
@@ -15,8 +17,9 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt } from './ui/store'
+import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
+import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
 
 async function boot() {
@@ -29,6 +32,7 @@ async function boot() {
   feedback.add(hapticSink)
   setSoundEnabled(parseSound(await localStorageStore.get(SOUND_KEY)))
   feedback.add(soundSink)
+  await loadVnPrefs()
   // Audio may only start from a gesture; every tap also wakes a context iOS suspended.
   window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
@@ -62,6 +66,13 @@ async function boot() {
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'
   }
+  scene.onVisitorTap = () => {
+    if (homeOpen.value || visitorPrompt.value) return
+    if (controller.dispatch(engageVisitor)) {
+      visitorPrompt.value = true
+      bump()
+    }
+  }
   scene.onStationTap = (id) => {
     if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {
@@ -73,7 +84,12 @@ async function boot() {
     feedback.emitAll(cuesFromTap(events))
     bump()
   }
-  window.addEventListener('resize', () => scene.resize(app.screen.width, app.screen.height))
+  const fitHud = () => document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+  fitHud()
+  window.addEventListener('resize', () => {
+    fitHud()
+    scene.resize(app.screen.width, app.screen.height)
+  })
 
   // Dev tools only exist in `npm run dev`; the import is dropped from production builds.
   let devTick: ((dtSec: number) => void) | null = null

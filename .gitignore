@@ -3,3 +3,6 @@ dist
 .superpowers
 sim-out.csv
 .DS_Store
+
+# AI pixel-art workspace (raw NB3 images, local only)
+pixel_chars/

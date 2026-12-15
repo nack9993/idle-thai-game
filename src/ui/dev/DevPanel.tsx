@@ -2,8 +2,9 @@ import { signal } from '@preact/signals'
 import { h, render } from 'preact'
 import { DAY_SEC, LOCATIONS, UPGRADE_IDS } from '../../core/data'
 import { dayNumber, hourOfDay } from '../../core/daytime'
+import { BOOST_IDS, spawnVisitor } from '../../core/boosts'
 import { D } from '../../core/decimal'
-import { act, controller, version } from '../store'
+import { act, controller, storyOpen, version } from '../store'
 import { extraTime, withHour } from './devTime'
 import { restartTutorial } from '../Tutorial'
 import './dev.css'
@@ -102,9 +103,27 @@ function DevPanel() {
         ))}
       </div>
 
+      <div class="dev-row" role="group" aria-label="Visitors">
+        <span class="dev-label">ผู้มาเยือน</span>
+        {BOOST_IDS.map((id) => (
+          <button
+            key={id}
+            onClick={() =>
+              act((st) => {
+                st.visitor = null
+                spawnVisitor(st, id)
+              })
+            }
+          >
+            {id}
+          </button>
+        ))}
+      </div>
+
       <div class="dev-row">
         <span class="dev-label">Tutorial</span>
         <button onClick={restartTutorial}>เริ่มใหม่</button>
+        <button onClick={() => (storyOpen.value = 'replay')}>เล่นเรื่องราว</button>
       </div>
 
       <div class="dev-row">

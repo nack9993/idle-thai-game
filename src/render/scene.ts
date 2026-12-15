@@ -9,8 +9,15 @@ import {
   AUNTIE_SWAP,
   type Anim,
   CHAR_SCALE,
+  CHILD_FPS,
+  CHILD_H,
+  CHILD_OUTFITS,
+  type ChildAnim,
+  type ChildHair,
+  childFrame,
+  childFrameCount,
   CUSTOMER_OUTFITS,
-  HAIRS,
+  type Gear,
   type Hair,
   customerFrame,
   EMOTE_BUBBLE,
@@ -19,9 +26,11 @@ import {
   type Fidget,
   fidgetSec,
   frameCount,
+  jumpRows,
   type Mood,
   type View,
   VENDOR_COUNTER_ROW,
+  VISITOR_PROPS,
   VENDOR_FPS,
   VENDOR_FRAMES,
   type VendorAnim,
@@ -42,15 +51,18 @@ import {
 import { dishFor, STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
-import type { GameEvent, GameState, StationId, UpgradeId } from '../core/types'
+import { SHEET_CUSTOMERS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
+import type { ArchetypeId } from '../core/customers'
+import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } from '../core/types'
+import { visitorLook } from './visitorLook'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
 import { DEFAULT_SHOP_NAME, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
-import { type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
+import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
 import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
-import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX } from './layout'
+import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX, visitorSpotArt } from './layout'
 
 const INK = 0x3a2420
 const C = {
@@ -210,6 +222,22 @@ interface StationView {
   steamClock: number
 }
 
+/** A special visitor by the cart: walks in, waits with a "!" bubble, walks off. */
+interface VisitorView {
+  root: Container
+  body: Graphics
+  prop: Graphics
+  emote: Container
+  boost: BoostId
+  fromX: number
+  toX: number
+  t: number
+  dur: number
+  leaving: boolean
+  clock: number
+  key: string
+}
+
 interface CustomerView {
   root: Container
   body: Graphics
@@ -227,8 +255,14 @@ interface CustomerView {
   emote: Container
   emoteBubble: Graphics
   emoteIcon: Graphics
+  archetype: ArchetypeId
   outfit: number
   hair: Hair
+  gear: Gear
+  /** Drawn from an imported sheet instead of customerFrame. */
+  sheet: SheetId | null
+  /** The kid a family brings along, standing just in front and to one side. */
+  child: ChildView | null
   seed: number
   from: { x: number; y: number }
   to: { x: number; y: number }
@@ -236,6 +270,8 @@ interface CustomerView {
   path: { x: number; y: number }[]
   t: number
   dur: number
+  /** Art px per second for the walk now under way. */
+  speed: number
   facing: View
   animClock: number
   anim: Anim
@@ -249,6 +285,17 @@ interface CustomerView {
   feeling: Feeling
   key: string
   emoteKey: Emote | null
+}
+
+interface ChildView {
+  body: Graphics
+  rim: Graphics
+  outfit: number
+  hair: ChildHair
+  anim: ChildAnim
+  clock: number
+  key: string
+  rimKey: string
 }
 
 interface Leaver {
@@ -302,6 +349,8 @@ const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
 export class ShopScene {
   onStationTap: (id: StationId) => void = () => {}
   onSignTap: () => void = () => {}
+  /** The visitor by the cart was tapped. */
+  onVisitorTap: () => void = () => {}
   private readonly world = new Container()
   private readonly bg = new Graphics()
   private readonly cart = new Container()
@@ -376,6 +425,10 @@ export class ShopScene {
   private readonly stations = new Map<StationId, StationView>()
   private readonly customers = new Map<number, CustomerView>()
   private readonly leavers: Leaver[] = []
+  private visitor: VisitorView | null = null
+  /** A timed boost is running: the cart glows warm. */
+  private boosted = false
+  private readonly boostGlow = new Graphics()
   private readonly walkedOut = new Set<number>()
   private readonly particles: Particle[] = []
   private readonly puffs: Puff[] = []
@@ -399,7 +452,13 @@ export class ShopScene {
     this.auntie.addChild(this.auntieBody)
     this.auntie.visible = false
     this.cart.addChild(this.cartArt, this.decorCart, this.auntie, this.vendor)
-    this.glowLayer.addChild(this.glow)
+    this.glowLayer.addChild(this.glow, this.boostGlow)
+    this.boostGlow.blendMode = 'add'
+    // A soft gold halo around the cart, fading outward; its alpha pulses while boosted.
+    for (let i = 0; i < 4; i++) {
+      this.boostGlow.rect(-i - 1, -i - 1, CART_W + 2 * i + 2, CART_H + 2 * i + 2).stroke({ color: C.gold, width: 1, alpha: 1 - i * 0.22 })
+    }
+    this.boostGlow.alpha = 0
     // Customers stand above the night tint and are lit one by one, so the light can fall on them.
     this.world.addChild(this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
@@ -442,6 +501,12 @@ export class ShopScene {
       v.label.setStyle({ fontSize: Math.round(5.5 * px) })
     })
     for (const view of this.customers.values()) view.t = Math.min(view.t, 0.999)
+    const v = this.visitor
+    if (v && !v.leaving) {
+      const spot = visitorSpotArt(this.f)
+      v.root.y = spot.y
+      this.visitorLeg(v, spot.x)
+    }
   }
 
   // ---------- static art ----------
@@ -554,7 +619,7 @@ export class ShopScene {
     root.cursor = 'pointer'
     root.hitArea = {
       contains: (x: number, y: number) =>
-        x >= 0 && x < SLOT.w && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
+        x >= -SLOT.gap / 2 && x < SLOT.w + SLOT.gap / 2 && y >= SLOT.hitTop - SLOT.trayY && y < SLOT.hitBottom - SLOT.trayY,
     }
     root.on('pointertap', () => {
       if (this.levels.get(id)) this.squishes.set(id, 0)
@@ -655,14 +720,20 @@ export class ShopScene {
       const slot = queueSlotArt(place, this.f)
       if (!view) {
         // Walk in along the aisle between the rows, then step up into the line.
-        view = this.makeCustomer(c.id, c.stationId)
+        view = this.makeCustomer(c)
         const fromRight = hash(c.id) % 2 === 0
         const aisle = aisleY(this.f)
         view.root.position.set(fromRight ? this.f.artW + OFFSCREEN : -OFFSCREEN, aisle)
-        this.walk(view, [{ x: slot.x, y: aisle }, slot])
+        // Pace the walk so they reach their place just as the game lets them order.
+        const path = [{ x: slot.x, y: aisle }, slot]
+        // The short step up into line takes at least MIN_MOVE_SEC; the aisle leg gets the rest.
+        const stepUp = Math.max(MIN_MOVE_SEC, Math.abs(slot.y - aisle) / WALK_SPEED)
+        const aisleSec = Math.max(0.1, c.walkInSec - stepUp)
+        view.speed = c.walkInSec > 0 ? Math.max(WALK_SPEED, Math.abs(slot.x - view.root.x) / aisleSec) : WALK_SPEED
+        this.walk(view, path)
         this.customers.set(c.id, view)
       }
-      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id))
+      view.feeling = queueFeeling(c.waitedSec, ready.has(c.id), c.archetype)
       const cooking = onStove.has(c.id) || ready.has(c.id)
       if (cooking !== view.cooking) {
         view.cooking = cooking
@@ -670,9 +741,102 @@ export class ShopScene {
       }
       this.drawPatience(view, c.waitedSec)
       const goal = view.path.at(-1) ?? view.to
-      if (goal.x !== slot.x || goal.y !== slot.y) this.walk(view, [slot])
+      if (goal.x !== slot.x || goal.y !== slot.y) {
+        if (c.walkInSec <= 0) view.speed = WALK_SPEED
+        this.walk(view, [slot])
+      }
     })
+    this.syncVisitor(s)
     this.people.children.sort((a, b) => a.y - b.y)
+  }
+
+  /** Brings the visitor in when one arrives and sends them off when they go. */
+  private syncVisitor(s: GameState): void {
+    this.boosted = Object.keys(s.boosts).length > 0
+    const want = s.visitor?.boost ?? null
+    const v = this.visitor
+    if (v && !v.leaving && v.boost !== want) {
+      // Gone (claimed, dismissed, or tired of waiting): walk off to the right.
+      v.leaving = true
+      v.emote.visible = false
+      v.root.eventMode = 'none'
+      this.visitorLeg(v, this.f.artW + OFFSCREEN)
+    }
+    if (want && (!this.visitor || this.visitor.leaving)) {
+      if (this.visitor) this.visitor.root.destroy({ children: true })
+      this.visitor = this.makeVisitor(want)
+    }
+  }
+
+  private makeVisitor(boost: BoostId): VisitorView {
+    const look = visitorLook(boost)
+    const root = new Container()
+    const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 })
+    const body = new Graphics()
+    body.position.set(-12, -31)
+    body.scale.set(CHAR_SCALE)
+    const propSprite = VISITOR_PROPS[look.prop]
+    const prop = new Graphics(spriteContext(`visitor-prop:${look.prop}`, propSprite))
+    // Held out in front at hand height.
+    prop.position.set(4, -16 - propSprite.h / 2)
+    const emote = new Container()
+    const bubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
+    const icon = new Graphics(spriteContext('emote:excl', EMOTES.excl.icon))
+    icon.position.set(2, 1)
+    emote.addChild(bubble, icon)
+    emote.position.set(-6, -44)
+    root.addChild(shadow, body, prop, emote)
+    const spot = visitorSpotArt(this.f)
+    root.position.set(this.f.artW + OFFSCREEN, spot.y)
+    root.eventMode = 'static'
+    root.cursor = 'pointer'
+    // Generous target: the whole figure plus the bubble.
+    root.hitArea = { contains: (x: number, y: number) => x >= -14 && x < 14 && y >= -46 && y < 3 }
+    root.on('pointertap', () => this.onVisitorTap())
+    this.people.addChild(root)
+    const v: VisitorView = { root, body, prop, emote, boost, fromX: root.x, toX: root.x, t: 1, dur: 1, leaving: false, clock: 0, key: '' }
+    this.visitorLeg(v, spot.x)
+    return v
+  }
+
+  private visitorLeg(v: VisitorView, toX: number): void {
+    v.fromX = v.root.x
+    v.toX = toX
+    v.t = 0
+    v.dur = Math.max(MIN_MOVE_SEC, Math.abs(toX - v.fromX) / WALK_SPEED)
+  }
+
+  private updateVisitor(dtSec: number): void {
+    const v = this.visitor
+    if (v) {
+      v.clock += dtSec
+      const walking = v.t < 1
+      if (walking) {
+        v.t = Math.min(1, v.t + dtSec / v.dur)
+        v.root.x = Math.round(v.fromX + (v.toX - v.fromX) * v.t)
+      }
+      if (v.leaving && !walking) {
+        v.root.destroy({ children: true })
+        this.visitor = null
+      } else {
+        const look = visitorLook(v.boost)
+        const view: View = walking ? (v.toX < v.fromX ? 'left' : 'right') : 'front'
+        const anim: Anim = walking ? 'walk' : 'idle'
+        const frame = Math.floor(v.clock * ANIM_FPS[anim]) % frameCount(view, anim)
+        const key = `visitor:${v.boost}:${view}:${anim}:${frame}`
+        if (key !== v.key) {
+          v.key = key
+          const spec = { view, anim, frame, mood: 'happy' as Mood, hair: look.hair, gear: look.gear }
+          v.body.context = spriteContext(key, customerFrame(spec), look.outfit)
+        }
+        v.body.y = -31 - jumpRows(anim, frame)
+        v.prop.visible = !walking || view !== 'left'
+        v.emote.visible = !walking && !v.leaving
+        v.emote.y = -44 - (Math.floor(this.clock * 3) % 2)
+      }
+    }
+    // A slow warm pulse over the cart while a boost runs.
+    this.boostGlow.alpha = this.boosted ? 0.18 + 0.1 * Math.sin(this.clock * 3) : 0
   }
 
   /** Starts walking from where they stand through the given waypoints. */
@@ -685,7 +849,7 @@ export class ShopScene {
     v.from = { x: v.root.x, y: v.root.y }
     v.to = to
     v.t = 0
-    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / WALK_SPEED)
+    v.dur = Math.max(MIN_MOVE_SEC, Math.hypot(to.x - v.from.x, to.y - v.from.y) / v.speed)
     v.facing = facingFor(to.x - v.from.x, to.y - v.from.y)
   }
 
@@ -705,14 +869,17 @@ export class ShopScene {
     if (fill > 0) v.patience.rect(1, 1, fill, 2).fill(color).rect(1, 1, fill, 1).fill({ color: 0xffffff, alpha: 0.35 })
   }
 
-  private makeCustomer(id: number, order: StationId): CustomerView {
-    const seed = hash(id * 2654435761)
-    const outfit = hash(id * 40503 + 17) % CUSTOMER_OUTFITS.length
-    const hair = HAIRS[hash(id * 7919 + 101) % HAIRS.length]
+  private makeCustomer(c: Customer): CustomerView {
+    const order = c.stationId
+    const seed = c.appearanceSeed
+    const look = archetypeLook(c.archetype, seed)
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
     const body = new Graphics()
-    body.position.set(-12, -31)
+    const sheet = look.sheet ? SHEET_CUSTOMERS[look.sheet] : null
+    // Feet on the root's y either way; a sheet cell is wider than a code-drawn customer.
+    if (sheet) body.position.set(-sheet.cell / 2, -sheet.footRow)
+    else body.position.set(-12, -31)
     body.scale.set(CHAR_SCALE)
     const rim = new Graphics()
     rim.position.copyFrom(body.position)
@@ -734,7 +901,24 @@ export class ShopScene {
     // Sits on top of the hair, just under the order bubble.
     emote.position.set(-6, -32)
     emote.visible = false
-    root.addChild(shadow, body, rim, orderBox, emote)
+    root.addChild(shadow, body, rim)
+    let child: ChildView | null = null
+    if (look.child) {
+      // Half a step in front of the parent and off to one side, so both read.
+      const side = seed % 2 ? 1 : -1
+      const kid = new Container()
+      kid.position.set(side * 8, 3)
+      const kidShadow = new Graphics().rect(-5, -1, 10, 2).fill({ color: INK, alpha: 0.25 })
+      const kidBody = new Graphics()
+      kidBody.position.set(-8, -CHILD_H + 1)
+      const kidRim = new Graphics()
+      kidRim.position.copyFrom(kidBody.position)
+      kidRim.blendMode = 'add'
+      kid.addChild(kidShadow, kidBody, kidRim)
+      root.addChild(kid)
+      child = { body: kidBody, rim: kidRim, ...look.child, anim: 'idle', clock: 0, key: '', rimKey: '' }
+    }
+    root.addChild(orderBox, emote)
     this.people.addChild(root)
     return {
       root,
@@ -750,21 +934,26 @@ export class ShopScene {
       emote,
       emoteBubble,
       emoteIcon,
-      outfit,
-      hair,
+      archetype: c.archetype,
+      outfit: look.outfit,
+      hair: look.hair,
+      gear: look.gear,
+      sheet: look.sheet,
+      child,
       seed,
       from: { x: 0, y: 0 },
       to: { x: Number.NaN, y: Number.NaN },
       path: [],
       t: 1,
       dur: MIN_MOVE_SEC,
+      speed: WALK_SPEED,
       facing: 'back',
       animClock: 0,
       anim: 'wait',
       blinkIn: blinkGap(seed, 0),
       blinks: 0,
       fidget: null,
-      fidgetIn: fidgetGap(seed, 0),
+      fidgetIn: fidgetGap(seed, 0, c.archetype),
       fidgets: 0,
       feeling: { mood: 'neutral', emote: null },
       key: '',
@@ -782,9 +971,9 @@ export class ShopScene {
       // Done once the clock would wrap past its last frame.
       if (v.anim === v.fidget && v.animClock + dtSec >= fidgetSec(v.fidget)) {
         v.fidget = null
-        v.fidgetIn = fidgetGap(v.seed, ++v.fidgets)
+        v.fidgetIn = fidgetGap(v.seed, ++v.fidgets, v.archetype)
       }
-    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood)
+    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood, v.archetype)
     return v.fidget ?? 'wait'
   }
 
@@ -799,21 +988,39 @@ export class ShopScene {
     v.blinkIn -= dtSec
     if (v.blinkIn <= -BLINK_SEC) v.blinkIn = blinkGap(v.seed, ++v.blinks)
     const blink = v.blinkIn <= 0
-    const spec = { view, anim, frame, mood, hair: v.hair, blink }
-    const key = `cust:${v.outfit}:${v.hair}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
-    if (key !== v.key) {
-      v.key = key
-      v.body.context = spriteContext(key, customerFrame(spec), CUSTOMER_OUTFITS[v.outfit])
+    let sprite: () => Sprite
+    let shape: string
+    if (v.sheet) {
+      // A sheet character only walks; anything else shows its standing frame.
+      const id = v.sheet
+      const sf = sheetFrameIndex(id, view, anim, v.animClock)
+      shape = `sheet:${id}:${view}:${sf}`
+      sprite = () => sheetSprite(id, view, sf)
+      if (shape !== v.key) {
+        v.key = shape
+        v.body.context = spriteContext(shape, sprite(), SHEET_CUSTOMERS[id].palette)
+      }
+      v.body.y = v.rim.y = -SHEET_CUSTOMERS[id].footRow
+    } else {
+      const spec = { view, anim, frame, mood, hair: v.hair, blink, gear: v.gear }
+      sprite = () => customerFrame(spec)
+      const key = `cust:${v.outfit}:${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}:${blink ? 1 : 0}`
+      if (key !== v.key) {
+        v.key = key
+        v.body.context = spriteContext(key, sprite(), CUSTOMER_OUTFITS[v.outfit])
+      }
+      v.body.y = v.rim.y = -31 - jumpRows(anim, frame)
+      shape = `${v.hair}:${v.gear}:${view}:${anim}:${frame}:${mood}`
     }
     // The lit side follows where they stand relative to the cart.
     const dx = this.f.cartX + CART_W / 2 - v.root.x
     const side = Math.abs(dx) < RIM_SIDE_DEADZONE ? 0 : dx < 0 ? -1 : 1
-    const shape = `${v.hair}:${view}:${anim}:${frame}:${mood}`
     const rimKey = `rim:${side}:${shape}`
     if (rimKey !== v.rimKey) {
       v.rimKey = rimKey
-      v.rim.context = spriteContext(rimKey, rimOf(customerFrame(spec), side), { [RIM_CHAR]: RIM_COLOR })
+      v.rim.context = spriteContext(rimKey, rimOf(sprite(), side), { [RIM_CHAR]: RIM_COLOR })
     }
+    if (v.child) this.poseChild(v.child, view, anim, mood, blink, side, dtSec)
     if (emote !== v.emoteKey) {
       v.emoteKey = emote
       v.emote.visible = emote !== null
@@ -823,6 +1030,30 @@ export class ShopScene {
       }
     }
     v.emote.y = -32 - (Math.floor(this.clock * 3 + v.seed) % 2)
+  }
+
+  /** The kid copies the parent: walks when they walk, peeks when they peek, else just breathes. */
+  private poseChild(k: ChildView, view: View, anim: Anim, mood: Mood, blink: boolean, side: -1 | 0 | 1, dtSec: number): void {
+    const want: ChildAnim = anim === 'walk' ? 'walk' : anim === 'peek' ? 'peek' : 'idle'
+    if (want !== k.anim) {
+      k.anim = want
+      k.clock = 0
+    }
+    k.clock += dtSec
+    const frame = Math.floor(k.clock * CHILD_FPS[want]) % childFrameCount(want)
+    // Kids smile unless the grown-up is fed up.
+    const kidMood: Mood = mood === 'angry' || mood === 'bored' ? mood : 'happy'
+    const spec = { view, anim: want, frame, mood: kidMood, hair: k.hair, blink }
+    const key = `kid:${k.outfit}:${k.hair}:${view}:${want}:${frame}:${kidMood}:${blink ? 1 : 0}`
+    if (key !== k.key) {
+      k.key = key
+      k.body.context = spriteContext(key, childFrame(spec), CHILD_OUTFITS[k.outfit])
+    }
+    const rimKey = `kidrim:${side}:${k.hair}:${view}:${want}:${frame}:${kidMood}`
+    if (rimKey !== k.rimKey) {
+      k.rimKey = rimKey
+      k.rim.context = spriteContext(rimKey, rimOf(childFrame(spec), side), { [RIM_CHAR]: RIM_COLOR })
+    }
   }
 
   private updateVendor(dtSec: number): void {
@@ -1080,6 +1311,7 @@ export class ShopScene {
     const step = Math.floor(this.clock * 8) % 2
     this.updateVendor(dtSec)
     this.updateAuntie(dtSec)
+    this.updateVisitor(dtSec)
 
     for (const v of this.customers.values()) {
       v.order.y = v.cooking ? -(Math.floor(this.clock * 4 + v.seed) % 2) : 0
@@ -1139,6 +1371,11 @@ export class ShopScene {
       v.body.tint = characterTint(light, dark)
       v.rim.alpha = Math.min(1, dark * light * 1.6)
       v.rim.visible = v.rim.alpha > 0.02
+      if (v.child) {
+        v.child.body.tint = v.body.tint
+        v.child.rim.alpha = v.rim.alpha
+        v.child.rim.visible = v.rim.visible
+      }
     }
 
     // Lantern glow flicker.

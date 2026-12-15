@@ -17,6 +17,8 @@ export const offlineReward = signal<Decimal | null>(null)
 export const mapOpen = signal(false)
 /** Locked station the player tapped on the cart; drives the unlock dialog. */
 export const unlockPrompt = signal<StationId | null>(null)
+/** The visitor's offer is open; they wait by the cart until it is claimed or turned down. */
+export const visitorPrompt = signal(false)
 /** Title screen shown on every launch; the shop runs behind it. */
 export const homeOpen = signal(true)
 /** True while the current game has never been saved: Home hides the save card and reset. */
@@ -30,6 +32,9 @@ export let stationRect: (id: StationId) => DOMRect | null = () => null
 export function setStationRect(fn: (id: StationId) => DOMRect | null): void {
   stationRect = fn
 }
+
+/** The opening story is playing: 'new' leads into naming the shop, 'replay' goes back to Home. */
+export const storyOpen = signal<'new' | 'replay' | null>(null)
 
 /** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
 export const nameDialog = signal<'start' | 'rename' | null>(null)

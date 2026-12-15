@@ -43,6 +43,9 @@ export const PAL = {
   j: 0x55465c, // hair highlight
   z: 0xf7835e, // shirt highlight
   d: 0xc98a62, // skin deep shade
+  a: 0x4a2e26, // vendor hair, dark brown
+  A: 0x2c1a17, // vendor hair shade
+  l: 0x74493a, // vendor hair highlight
 } as const
 
 export type PalKey = keyof typeof PAL
@@ -741,6 +744,48 @@ export const LANDMARK: Record<string, Sprite> = {
     '................',
   ]),
 }
+
+/** The orange-and-white cat that lives by the stall, sitting up with its tail curled. */
+export const CAT = sprite([
+  '..k.........k.....',
+  '.kok.......kok....',
+  '.kOok.....koOk....',
+  '.kooOkkkkkOook....',
+  'koooooooooooook...',
+  'koookwoookwoook...',
+  'koookkoookkoook...',
+  'koccwwwrwwwccok...',
+  '.kwwwwkwkwwwwk....',
+  '..kkwwwwwwwkk.....',
+  '..koowwwwwook..kk.',
+  '.kooowwwwwooOk.kok',
+  '.kooowwwwwooOk.kok',
+  '.kOoowwwwwoOOk.kok',
+  '.kOoowwwwwoOOkkOk.',
+  '.kOOkwwkwwkOOOOk..',
+  '..kkkkkkkkkkkkk...',
+])
+
+/** The cat blinking, tail flicked down along the ground. */
+export const CAT_BLINK = sprite([
+  '..k.........k.....',
+  '.kok.......kok....',
+  '.kOok.....koOk....',
+  '.kooOkkkkkOook....',
+  'koooooooooooook...',
+  'koooooooooooook...',
+  'kookkkoookkkook...',
+  'koccwwwrwwwccok...',
+  '.kwwwwkwkwwwwk....',
+  '..kkwwwwwwwkk.....',
+  '..koowwwwwook.....',
+  '.kooowwwwwooOk....',
+  '.kooowwwwwooOk....',
+  '.kOoowwwwwoOOk.kk.',
+  '.kOoowwwwwoOOkkOok',
+  '.kOOkwwkwwkOOOOOOk',
+  '..kkkkkkkkkkkkkkk.',
+])
 
 export interface Run {
   x: number

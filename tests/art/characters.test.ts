@@ -3,6 +3,12 @@ import {
   ANIMS,
   CHAR_H,
   CHAR_W,
+  CHILD_H,
+  CHILD_HAIRS,
+  CHILD_OUTFITS,
+  CHILD_W,
+  childFrame,
+  childFrameCount,
   CUSTOMER_OUTFITS,
   customerFrame,
   EMOTE_BUBBLE,
@@ -10,7 +16,9 @@ import {
   FIDGETS,
   fidgetSec,
   frameCount,
+  GEARS,
   HAIRS,
+  jumpRows,
   MOODS,
   VENDOR_ANIMS,
   VENDOR_COUNTER_ROW,
@@ -151,6 +159,91 @@ describe('customer frames', () => {
   it('emotes are valid sprites', () => {
     valid(EMOTE_BUBBLE)
     for (const e of Object.values(EMOTES)) valid(e.icon)
+  })
+})
+
+describe('gear', () => {
+  const at = (view: 'front' | 'back' | 'left', gear?: 'backpack' | 'tie' | 'plain') =>
+    customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', gear }).rows
+
+  it('keeps the base look when no gear is given', () => {
+    for (const view of ['front', 'back', 'left'] as const) expect(at(view)).toEqual(at(view, 'backpack'))
+  })
+
+  it('looks different with each gear from every view', () => {
+    for (const view of ['front', 'back', 'left'] as const) {
+      const looks = new Set(GEARS.map((g) => at(view, g).join()))
+      // From behind a tie and nothing look alike; the backpack still stands out.
+      expect(looks.size, view).toBeGreaterThanOrEqual(view === 'back' ? 2 : 3)
+    }
+  })
+
+  it('puts trousers on with a tie: no bare skin on the legs', () => {
+    const legs = at('front', 'tie').slice(26, 29).join('')
+    expect(legs).not.toMatch(/[sS]/)
+    expect(at('front', 'plain').slice(26, 29).join('')).toMatch(/s/)
+  })
+
+  it('stays inside the frame for every gear, view and fidget', () => {
+    for (const gear of GEARS)
+      for (const view of ['front', 'back', 'left', 'right'] as const)
+        for (const anim of FIDGETS)
+          for (let f = 0; f < frameCount(view, anim); f++) {
+            const s = customerFrame({ view, anim, frame: f, mood: 'neutral', gear })
+            expect(s.rows).toHaveLength(CHAR_H)
+            for (const r of s.rows) expect(r).toHaveLength(CHAR_W)
+          }
+  })
+})
+
+describe('hop', () => {
+  it('leaves the ground mid-hop and lands back on it', () => {
+    const n = frameCount('back', 'hop')
+    const lifts = Array.from({ length: n }, (_, i) => jumpRows('hop', i))
+    expect(lifts[0]).toBe(0)
+    expect(lifts[n - 1]).toBe(0)
+    expect(Math.max(...lifts)).toBeGreaterThan(0)
+  })
+
+  it('never lifts anything but the hop', () => {
+    for (const anim of ANIMS) if (anim !== 'hop') for (let i = 0; i < 10; i++) expect(jumpRows(anim, i)).toBe(0)
+  })
+})
+
+describe('child frames', () => {
+  it('draws every view, anim, hairstyle and mood at the child size', () => {
+    for (const view of ['front', 'back', 'left', 'right'] as const)
+      for (const anim of ['idle', 'walk', 'peek'] as const)
+        for (const hair of CHILD_HAIRS)
+          for (const mood of MOODS)
+            for (let f = 0; f < childFrameCount(anim); f++) {
+              const s = childFrame({ view, anim, frame: f, mood, hair })
+              expect(s.w).toBe(CHILD_W)
+              expect(s.h).toBe(CHILD_H)
+              expect(s.rows).toHaveLength(CHILD_H)
+              for (const r of s.rows) expect(r).toHaveLength(CHILD_W)
+            }
+  })
+
+  it('stands on the bottom of its frame and is shorter than an adult', () => {
+    const s = childFrame({ view: 'front', anim: 'idle', frame: 0, mood: 'neutral', hair: 'tuft' })
+    expect(s.rows[CHILD_H - 1]).toMatch(/k/)
+    expect(CHILD_H).toBeLessThan(CHAR_H)
+  })
+
+  it('mirrors the right view from the left', () => {
+    const l = childFrame({ view: 'left', anim: 'walk', frame: 1, mood: 'happy', hair: 'pigtails' }).rows
+    const r = childFrame({ view: 'right', anim: 'walk', frame: 1, mood: 'happy', hair: 'pigtails' }).rows
+    expect(r).toEqual(l.map((row) => [...row].reverse().join('')))
+  })
+
+  it('walks: frames differ', () => {
+    const frames = new Set(Array.from({ length: childFrameCount('walk') }, (_, f) => childFrame({ view: 'front', anim: 'walk', frame: f, mood: 'neutral', hair: 'tuft' }).rows.join()))
+    expect(frames.size).toBeGreaterThan(1)
+  })
+
+  it('child outfits only swap palette keys', () => {
+    for (const o of CHILD_OUTFITS) for (const k of Object.keys(o)) expect(k in PAL).toBe(true)
   })
 })
 

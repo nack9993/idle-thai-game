@@ -1,4 +1,6 @@
-import { STATIONS, UPGRADE_IDS } from './data'
+import { initialEventSeed, isBoostId, isTimedBoostId } from './boosts'
+import { customerIdentity, isArchetypeId } from './customers'
+import { FIRST_VISITOR_SEC, STATIONS, UPGRADE_IDS } from './data'
 import { cleanShopName } from './shopName'
 import { maxTier } from './economy'
 import { D } from './decimal'
@@ -53,6 +55,40 @@ function migrateDecor(up: Record<string, number>): boolean {
   return UPGRADE_IDS.every((id) => Number.isInteger(up[id]) && up[id] >= 0 && up[id] <= maxTier(id))
 }
 
+/** Saves from before customer archetypes have queued customers without one; give them one. */
+function migrateQueue(queue: unknown[]): boolean {
+  for (const c of queue) {
+    if (!c || typeof c !== 'object') return false
+    const q = c as Record<string, unknown>
+    if (typeof q.id !== 'number' || !Number.isFinite(q.id)) return false
+    const seedOk = Number.isInteger(q.appearanceSeed) && (q.appearanceSeed as number) >= 0 && (q.appearanceSeed as number) <= 0xffffffff
+    if (!isArchetypeId(q.archetype) || !seedOk) Object.assign(q, customerIdentity(0, q.id))
+    // Saves from before the walk-in have everyone already at the cart.
+    if (typeof q.walkInSec !== 'number' || !Number.isFinite(q.walkInSec) || q.walkInSec < 0) q.walkInSec = 0
+  }
+  return true
+}
+
+const isTime = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x) && x >= 0
+
+/** Saves from before visitors lack their fields; fill defaults, then check them. A loaded visitor is never engaged. */
+function migrateVisitors(d: Record<string, unknown>): boolean {
+  if (d.visitor === undefined) d.visitor = null
+  if (d.visitorTimerSec === undefined) d.visitorTimerSec = FIRST_VISITOR_SEC
+  if (d.boosts === undefined) d.boosts = {}
+  if (d.eventSeed === undefined) d.eventSeed = initialEventSeed(d.rngSeed as number)
+  const v = d.visitor as Record<string, unknown> | null
+  if (v !== null) {
+    if (typeof v !== 'object' || !isBoostId(v.boost) || !isTime(v.remainingSec)) return false
+    v.engaged = false
+  }
+  const b = d.boosts as Record<string, unknown>
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return false
+  if (!Object.entries(b).every(([k, x]) => isTimedBoostId(k) && isTime(x))) return false
+  const seed = d.eventSeed
+  return isTime(d.visitorTimerSec) && Number.isInteger(seed) && (seed as number) <= 0xffffffff && (seed as number) >= 0
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -61,6 +97,8 @@ export function deserialize(raw: string): GameState | null {
     const d = parsed.data as Record<string, unknown>
     if (!isValidShape(d)) return null
     if (!migrateDecor(d.upgrades as Record<string, number>)) return null
+    if (!migrateQueue(d.queue as unknown[])) return null
+    if (!migrateVisitors(d)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

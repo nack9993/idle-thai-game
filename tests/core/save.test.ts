@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { hireChef, hireWaiter } from '../../src/core/actions'
-import { STEP_SEC } from '../../src/core/data'
+import { initialEventSeed } from '../../src/core/boosts'
+import { FIRST_VISITOR_SEC, STEP_SEC } from '../../src/core/data'
+import { isArchetypeId } from '../../src/core/customers'
 import { D } from '../../src/core/decimal'
 import { checksum, deserialize, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
@@ -76,10 +78,88 @@ describe('save', () => {
     expect(deserialize(JSON.stringify(obj))).toBeNull()
   })
 
+  it('keeps queued customers\' archetypes through a round trip', () => {
+    const s = midGame()
+    expect(s.queue.length).toBeGreaterThan(0)
+    expect(deserialize(serialize(s))!.queue).toEqual(s.queue)
+  })
+
+  it('gives queued customers from a pre-archetype save an identity', () => {
+    const s = midGame()
+    const obj = JSON.parse(serialize(s))
+    for (const c of obj.data.queue) {
+      delete c.archetype
+      delete c.appearanceSeed
+    }
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const back = deserialize(JSON.stringify(obj))!
+    expect(back).not.toBeNull()
+    for (const c of back.queue) {
+      expect(isArchetypeId(c.archetype)).toBe(true)
+      expect(Number.isInteger(c.appearanceSeed)).toBe(true)
+    }
+    expect(deserialize(JSON.stringify(obj))!.queue).toEqual(back.queue)
+  })
+
+  it('puts customers from a save before the walk-in at the cart', () => {
+    const obj = JSON.parse(serialize(midGame()))
+    expect(obj.data.queue.length).toBeGreaterThan(0)
+    for (const c of obj.data.queue) delete c.walkInSec
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const back = deserialize(JSON.stringify(obj))!
+    expect(back.queue.every((c) => c.walkInSec === 0)).toBe(true)
+  })
+
+  it('rejects a queued customer without an id', () => {
+    const obj = JSON.parse(serialize(midGame()))
+    obj.data.queue = [{ stationId: 'moo-ping', waitedSec: 0 }]
+    obj.sum = checksum(JSON.stringify(obj.data))
+    expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
   it('rejects a payload with a valid checksum but missing fields', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     delete obj.data.stations
     obj.sum = checksum(JSON.stringify(obj.data))
     expect(deserialize(JSON.stringify(obj))).toBeNull()
+  })
+
+  it('loads a save from before visitors with defaults', () => {
+    const obj = JSON.parse(serialize(createInitialState(0, 9)))
+    for (const k of ['visitor', 'visitorTimerSec', 'boosts', 'eventSeed']) delete obj.data[k]
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect(s.visitor).toBeNull()
+    expect(s.boosts).toEqual({})
+    expect(s.visitorTimerSec).toBe(FIRST_VISITOR_SEC)
+    expect(s.eventSeed).toBe(initialEventSeed(9))
+  })
+
+  it('round-trips boosts and a visitor, loading the visitor unengaged', () => {
+    const s = createInitialState(0)
+    s.boosts = { income: 42.5 }
+    s.visitor = { boost: 'speed', remainingSec: 7, engaged: true }
+    const back = deserialize(serialize(s))!
+    expect(back.boosts).toEqual({ income: 42.5 })
+    expect(back.visitor).toEqual({ boost: 'speed', remainingSec: 7, engaged: false })
+  })
+
+  const tampered = (edit: (d: Record<string, unknown>) => void) => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    edit(obj.data)
+    obj.sum = checksum(JSON.stringify(obj.data))
+    return deserialize(JSON.stringify(obj))
+  }
+
+  it('rejects an unknown visitor boost', () => {
+    expect(tampered((d) => (d.visitor = { boost: 'gold', remainingSec: 5, engaged: false }))).toBeNull()
+  })
+
+  it('rejects bad boost timers', () => {
+    expect(tampered((d) => (d.boosts = { income: -1 }))).toBeNull()
+    expect(tampered((d) => (d.boosts = { cash: 5 }))).toBeNull()
+    expect(tampered((d) => (d.visitorTimerSec = -3))).toBeNull()
+    expect(tampered((d) => (d.eventSeed = 1.5))).toBeNull()
   })
 })

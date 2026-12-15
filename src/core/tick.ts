@@ -1,5 +1,7 @@
-import { STATION_BY_ID, STATIONS } from './data'
-import { cookSec, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { tickBoosts } from './boosts'
+import { STATION_BY_ID, STATIONS, WALK_IN_SEC } from './data'
+import { cookSecFor, globalMultiplier, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
+import { customerIdentity } from './customers'
 import { nextRandom } from './rng'
 import type { Customer, GameEvent, GameState, StationId } from './types'
 
@@ -11,7 +13,7 @@ function isAssigned(s: GameState, customerId: number): boolean {
 }
 
 function nextWaitingCustomer(s: GameState, id: StationId): Customer | undefined {
-  return s.queue.find((c) => c.stationId === id && !isAssigned(s, c.id))
+  return s.queue.find((c) => c.stationId === id && c.walkInSec <= 0 && !isAssigned(s, c.id))
 }
 
 /** Starts cooking for the oldest unassigned matching customer, if the station is idle. */
@@ -20,7 +22,7 @@ export function startCooking(s: GameState, id: StationId): GameEvent[] {
   if (st.level === 0 || st.cooking || st.readyFor !== null) return []
   const customer = nextWaitingCustomer(s, id)
   if (!customer) return []
-  st.cooking = { customerId: customer.id, remainingSec: cookSec(STATION_BY_ID[id], st.level) }
+  st.cooking = { customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level) }
   return [{ type: 'cookStarted', stationId: id, customerId: customer.id }]
 }
 
@@ -47,7 +49,15 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
     const unlocked = STATIONS.filter(({ id }) => s.stations[id].level > 0)
     const [r, seed] = nextRandom(s.rngSeed)
     s.rngSeed = seed
-    const customer: Customer = { id: s.nextCustomerId++, stationId: unlocked[Math.floor(r * unlocked.length)].id, waitedSec: 0 }
+    const id = s.nextCustomerId++
+    const customer: Customer = {
+      id,
+      stationId: unlocked[Math.floor(r * unlocked.length)].id,
+      ...customerIdentity(s.rngSeed, id),
+      waitedSec: 0,
+      // They arrived spawnTimerSec ago, partway through this tick.
+      walkInSec: WALK_IN_SEC - s.spawnTimerSec > 1e-9 ? WALK_IN_SEC - s.spawnTimerSec : 0,
+    }
     s.queue.push(customer)
     events.push({ type: 'customerArrived', customer: { ...customer } })
   }
@@ -56,6 +66,15 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
 export function tick(s: GameState, dtSec: number): GameEvent[] {
   const events: GameEvent[] = []
   s.worldTimeSec += dtSec
+  tickBoosts(s, dtSec, events)
+  // Customers still walking up at the start of the tick don't lose patience this tick.
+  const walking = new Set<number>()
+  for (const c of s.queue) {
+    if (c.walkInSec <= 0) continue
+    walking.add(c.id)
+    c.walkInSec -= dtSec
+    if (c.walkInSec <= 1e-9) c.walkInSec = 0
+  }
   spawn(s, dtSec, events)
 
   for (const { id } of STATIONS) {
@@ -73,11 +92,11 @@ export function tick(s: GameState, dtSec: number): GameEvent[] {
 
   for (const { id } of STATIONS) if (s.stations[id].hasChef) events.push(...startCooking(s, id))
 
-  // Patience only drains while nobody is making their order.
+  // Patience only drains once they're at the cart and nobody is making their order.
   const left: Customer[] = []
   const patience = patienceSec(s)
   for (const c of s.queue) {
-    if (isAssigned(s, c.id)) continue
+    if (c.walkInSec > 0 || walking.has(c.id) || isAssigned(s, c.id)) continue
     c.waitedSec += dtSec
     if (c.waitedSec >= patience) left.push(c)
   }
