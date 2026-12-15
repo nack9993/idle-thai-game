@@ -344,11 +344,17 @@ interface Floater {
 }
 
 const PIXEL_FONT = '"Jersey 10", monospace'
+/** Muted cream for the serve float's market line. */
+const MARKET_NOTE = 0xd9c9a8
 const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
 
 export class ShopScene {
   onStationTap: (id: StationId) => void = () => {}
   onSignTap: () => void = () => {}
+  /** Text of the serve float's market line, e.g. "ตลาด −฿0.3" (cost already formatted). */
+  /** Formats the amounts in serve floats; finer than the cost labels. */
+  formatFloat: (d: Decimal) => string = (d) => this.formatCash(d)
+  marketLabel: (cost: string) => string = (cost) => `−${cost}`
   /** The visitor by the cart was tapped. */
   onVisitorTap: () => void = () => {}
   private readonly world = new Container()
@@ -1237,7 +1243,7 @@ export class ShopScene {
       if (e.type === 'customerLeft') this.walkedOut.add(e.customerId)
       if (e.type === 'cookStarted') this.burst(this.trayTop(e.stationId), 6, -40)
       if (e.type === 'served') {
-        this.floatAmount(e.stationId, e.amount)
+        this.floatAmount(e.stationId, e.amount, e.marketCost)
         this.throwDish(e.stationId, e.customerId)
         if (this.hasWaiter) {
           // The auntie hands it over; the vendor keeps cooking.
@@ -1297,7 +1303,7 @@ export class ShopScene {
     this.flights.push({ g, from, to, age: 0 })
   }
 
-  private floatAmount(id: StationId, amount: Decimal): void {
+  private floatAmount(id: StationId, amount: Decimal, marketCost: Decimal): void {
     const i = STATIONS.findIndex((d) => d.id === id)
     const { px, cartX, cartY } = this.f
     const text = new CashText({
@@ -1306,10 +1312,23 @@ export class ShopScene {
       fill: C.gold,
       stroke: { color: INK, width: Math.round(1.4 * px) },
     })
-    text.text = `+${this.formatCash(amount)}`
+    text.text = `+${this.formatFloat(amount)}`
     text.position.set((cartX + slotX(i) + SLOT.w / 2) * px, (cartY + SLOT.trayY - 4) * px)
     this.labels.addChild(text)
     this.floaters.push({ text, age: 0 })
+    if (marketCost.gt(0)) {
+      // A smaller, muted line under the net amount: what the market took off.
+      const note = new CashText({
+        fontFamily: THAI_FONT,
+        fontSize: Math.round(6 * px),
+        fill: MARKET_NOTE,
+        stroke: { color: INK, width: Math.round(1.2 * px) },
+      })
+      note.text = this.marketLabel(this.formatFloat(marketCost))
+      note.position.set(text.x, text.y + 8 * px)
+      this.labels.addChild(note)
+      this.floaters.push({ text: note, age: 0 })
+    }
   }
 
   // ---------- animation ----------

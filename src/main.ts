@@ -14,10 +14,10 @@ import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
 import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
-import { formatCash } from './ui/format'
+import { formatCash, formatCashFine } from './ui/format'
 import { Hud } from './ui/Hud'
 import { measureSafeInsets } from './ui/safeInsets'
-import { LANG_KEY, parseLang, setLang } from './ui/i18n'
+import { LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
@@ -69,6 +69,8 @@ async function boot() {
   document.getElementById('game')!.appendChild(app.canvas)
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
+  scene.formatFloat = formatCashFine
+  scene.marketLabel = (cost) => `${t('market')} −${cost}`
   setStationRect((id) => scene.stationScreenRect(id))
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'

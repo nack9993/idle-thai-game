@@ -258,6 +258,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .row .info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
 .row b { font: 700 16px/1.25 var(--thai); }
 .row small { font: 600 13px/1.3 var(--thai); opacity: .72; }
+.recipe-item { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.recipe-item.short { color: #ff8a78; }
 
 .btn {
   min-width: 96px; min-height: 48px; padding: 4px 10px 8px; flex: none;

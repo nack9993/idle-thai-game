@@ -12,6 +12,13 @@ export function formatCash(d: Decimal): string {
   return `฿${d.mantissa.toFixed(2)}e${d.exponent}`
 }
 
+/** Like formatCash, but keeps one decimal under ฿10 so small amounts (฿0.7, market −฿0.3) stay visible. */
+export function formatCashFine(d: Decimal): string {
+  const n = d.toNumber()
+  if (n >= 10 || n <= 0) return formatCash(d)
+  return `฿${(Math.round(n * 10) / 10).toString()}`
+}
+
 /** Seconds left as m:ss, rounded up so a running timer never shows 0:00. */
 export function formatCountdown(sec: number): string {
   const s = Math.max(0, Math.ceil(sec - 1e-9))
