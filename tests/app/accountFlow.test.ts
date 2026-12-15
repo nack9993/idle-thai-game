@@ -52,7 +52,7 @@ describe('reconcile', () => {
   it('does nothing without an account', async () => {
     const { deps, backend, sync } = await setup({ auth: fakeAuth(null) })
     const out = await reconcile(deps)
-    expect(out).toEqual({ resolution: { kind: 'keep' }, cloudBlob: null })
+    expect(out).toEqual({ resolution: { kind: 'keep' }, cloudBlob: null, uid: null })
     expect(sync.uid).toBeNull()
     expect(backend.docs.size).toBe(0)
   })
@@ -164,6 +164,24 @@ describe('reconcile races', () => {
     expect(base.docs.has('anon')).toBe(false)
   })
 
+  it('of two overlapping reconciles for the same uid, only the latest applies', async () => {
+    const base = createMemoryBackend()
+    const releases: ((d: CloudDoc | null) => void)[] = []
+    const slow: MemBackend = { ...base, fetch: () => new Promise((r) => releases.push(r)) }
+    const { deps, sync, controller } = await setup({ backend: slow })
+    const first = reconcile(deps)
+    const second = reconcile(deps)
+    releases[1](toDoc(progressed(5000, 4), 'other'))
+    expect((await second).resolution.kind).toBe('useCloud')
+    expect(sync.uid).toBe('u1')
+    releases[0](toDoc(progressed(7000, 3), 'other'))
+    const out = await first
+    expect(out.resolution.kind).toBe('keep')
+    expect(out.uid).toBe('u1')
+    expect(controller.state.lifetimeEarned.eq(D(5000))).toBe(true)
+    expect(sync.uid).toBe('u1')
+  })
+
   it('clears a stale pause when a later reconcile resolves without asking', async () => {
     const { deps, backend, sync } = await setup({ local: progressed(4000, 1) })
     sync.paused = true
@@ -186,7 +204,7 @@ describe('linkAccount', () => {
     await reconcile(deps)
     backend.docs.clear()
     const out = await linkAccount('google', deps)
-    expect(out).toEqual({ resolution: { kind: 'keep' }, cloudBlob: null })
+    expect(out).toEqual({ resolution: { kind: 'keep' }, cloudBlob: null, uid: 'anon' })
     expect(deps.sync.uid).toBe('anon')
     expect(backend.docs.get('anon')?.blob).toBe(controller.serialized())
   })
@@ -253,7 +271,7 @@ describe('choose', () => {
     const cloud = progressed(9000, 2)
     backend.docs.set('u1', toDoc(cloud, 'other'))
     const out = await reconcile(deps)
-    await choose('local', deps, out.cloudBlob!)
+    expect(await choose('local', deps, out.cloudBlob!, out.uid)).toBe(true)
     expect(sync.paused).toBe(false)
     expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
     expect(await store.get(REPLACED_KEY)).toBe(cloud)
@@ -265,9 +283,36 @@ describe('choose', () => {
     const cloud = progressed(9000, 2)
     backend.docs.set('u1', toDoc(cloud, 'other'))
     const out = await reconcile(deps)
-    await choose('cloud', deps, out.cloudBlob!)
+    expect(await choose('cloud', deps, out.cloudBlob!, out.uid)).toBe(true)
     expect(controller.state.lifetimeEarned.eq(D(9000))).toBe(true)
     expect(await store.get(REPLACED_KEY)).toBe(oldLocal)
     expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
+  })
+
+  it('is a no-op after the account switched', async () => {
+    const { deps, backend, controller, store, sync } = await setup({ local: progressed(4000, 1), auth: fakeAuth('u1', { uid: 'u2', switched: true }) })
+    const cloud = progressed(9000, 2)
+    const doc = toDoc(cloud, 'other')
+    backend.docs.set('u1', doc)
+    const out = await reconcile(deps)
+    expect(out.uid).toBe('u1')
+    const before = controller.serialized()
+    const backup = await store.get(REPLACED_KEY)
+    await deps.auth.link('google')
+    expect(await choose('cloud', deps, out.cloudBlob!, out.uid)).toBe(false)
+    expect(controller.serialized()).toBe(before)
+    expect(await store.get(REPLACED_KEY)).toBe(backup)
+    expect(backend.docs.get('u1')).toBe(doc)
+    expect(sync.paused).toBe(true)
+  })
+
+  it('is a no-op when the sync was disarmed for another uid', async () => {
+    const { deps, backend, controller, sync } = await setup({ local: progressed(4000, 1) })
+    backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
+    const out = await reconcile(deps)
+    sync.uid = null
+    const before = controller.serialized()
+    expect(await choose('local', deps, out.cloudBlob!, out.uid)).toBe(false)
+    expect(controller.serialized()).toBe(before)
   })
 })
