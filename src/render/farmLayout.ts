@@ -4,6 +4,7 @@
  * Pure, so the scene (art) and the overlay (labels) can share it.
  */
 import type { AnimalId } from '../core/types'
+import { PLANT_STAGES } from '../art/farmSprites'
 import { type Rect, uiZoom } from './layout'
 
 export interface FarmLayout {
@@ -58,8 +59,15 @@ const PEN_GAP = 26
 const OBJECT_GAP = 8
 const FIELD_PAD = 10
 const PLOT_GAP = 8
+/** Smallest plot cell, CSS px: the codebase's tap minimum. */
+const MIN_CELL = 44
+/** Smallest pen / building row: room for its label, its bar and a tap. */
+const MIN_ROW = 48
 
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+
+/** Height of a field whose cells are `cell` px tall, with its padding and gaps scaled by `k`. */
+const fieldHeight = (cell: number, k = 1) => (2 * FIELD_PAD + 2 * PLOT_GAP) * k + 3 * cell
 
 /** Three equal columns across the screen, as used by the pen row and the building row. */
 function columns(w: number, y: number, h: number): Rect[] {
@@ -72,24 +80,51 @@ export function farmLayout(w: number, h: number, insets: Insets = NO_INSETS): Fa
   const bands = overlayBands(w, h, insets)
   const top = Math.ceil(bands.top + TOP_GAP)
   const bottom = Math.floor(h - bands.bottom - BOTTOM_GAP)
-  const avail = bottom - top
-  const penH = Math.round(clamp(avail * 0.21, 96, 132))
-  const objH = Math.round(clamp(avail * 0.2, 96, 124))
+  const avail = Math.max(0, bottom - top)
+
+  // Tall screens: the pen and building rows get their preferred height and the field the rest.
+  // Shorter screens: the rows give up height first (down to MIN_ROW), so the plots stay MIN_CELL tall.
+  // Screens too short even for that (small phones, landscape): everything shrinks together by `k`.
+  const k = Math.min(1, avail / (PEN_GAP + OBJECT_GAP + fieldHeight(MIN_CELL) + 2 * MIN_ROW))
+  const penPref = Math.round(clamp(avail * 0.21, 96, 132))
+  const objPref = Math.round(clamp(avail * 0.2, 96, 124))
+  const rowRoom = avail - k * (PEN_GAP + OBJECT_GAP + fieldHeight(MIN_CELL))
+  const fits = rowRoom >= penPref + objPref
+  const penH = fits ? penPref : Math.floor((rowRoom * penPref) / (penPref + objPref))
+  const objH = fits ? objPref : Math.floor((rowRoom * objPref) / (penPref + objPref))
+  const penGap = Math.round(PEN_GAP * k)
+  const fieldPad = Math.floor(FIELD_PAD * k)
+  const plotGap = Math.floor(PLOT_GAP * k)
+
   const [pork, seafood, poultry] = columns(w, top, penH)
   const [barn, compost, sign] = columns(w, bottom - objH, objH)
 
-  const fieldTop = top + penH + PEN_GAP
-  const fieldH = bottom - objH - OBJECT_GAP - fieldTop
+  const fieldTop = top + penH + penGap
+  const fieldH = bottom - objH - Math.round(OBJECT_GAP * k) - fieldTop
   const fieldW = Math.round(Math.min(w - 88, fieldH * 1.15))
   const field = { x: Math.round((w - fieldW) / 2), y: fieldTop, w: fieldW, h: fieldH }
 
-  const cellW = Math.floor((fieldW - 2 * FIELD_PAD - 2 * PLOT_GAP) / 3)
-  const cellH = Math.floor((fieldH - 2 * FIELD_PAD - 2 * PLOT_GAP) / 3)
+  const cellW = Math.floor((fieldW - 2 * fieldPad - 2 * plotGap) / 3)
+  const cellH = Math.floor((fieldH - 2 * fieldPad - 2 * plotGap) / 3)
   const plots: Rect[] = []
   for (let row = 0; row < 3; row++) {
     for (let col = 0; col < 3; col++) {
-      plots.push({ x: field.x + FIELD_PAD + col * (cellW + PLOT_GAP), y: field.y + FIELD_PAD + row * (cellH + PLOT_GAP), w: cellW, h: cellH })
+      plots.push({ x: field.x + fieldPad + col * (cellW + plotGap), y: field.y + fieldPad + row * (cellH + plotGap), w: cellW, h: cellH })
     }
   }
   return { pens: { pork, seafood, poultry }, plots, barn, compost, sign, field }
+}
+
+/** Tallest grown crop, in art pixels. */
+const CROP_H = Math.max(...Object.values(PLANT_STAGES).flatMap((stages) => stages.map((s) => s.h)))
+
+/**
+ * Art-pixel size for the farm world: the shop's `framePx`, stepped down (in whole device pixels, so the
+ * art stays crisp) until the tallest crop fits its plot cell. Only short screens step down.
+ */
+export function farmPx(framePx: number, dpr: number, L: FarmLayout): number {
+  const cellH = L.plots[0].h
+  let device = Math.max(1, Math.round(framePx * dpr))
+  while (device > 1 && (CROP_H * device) / dpr > cellH) device--
+  return device / dpr
 }

@@ -8,7 +8,7 @@ import { isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/f
 import type { AnimalId, GameEvent, GameState } from '../core/types'
 import { CashText } from './cashText'
 import { type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
-import { farmLayout, type FarmLayout, type Insets, NO_INSETS } from './farmLayout'
+import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
@@ -137,8 +137,8 @@ export class FarmScene {
     const motion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
     this.reduceMotion = motion?.matches ?? false
     motion?.addEventListener('change', (e) => (this.reduceMotion = e.matches))
-    this.f = frame(app.screen.width, app.screen.height, dpr)
     this.layout = farmLayout(app.screen.width, app.screen.height)
+    this.f = this.fit(app.screen.width, app.screen.height)
     this.resize(app.screen.width, app.screen.height)
     this.visible = false
   }
@@ -170,10 +170,17 @@ export class FarmScene {
     return { x: Math.round(r.x / px), y: Math.round(r.y / px), w: Math.round(r.w / px), h: Math.round(r.h / px) }
   }
 
+  /** The shop's frame, with the art pixel shrunk on short screens so crops fit their plots. */
+  private fit(w: number, h: number): Frame {
+    const f = frame(w, h, this.dpr)
+    const px = farmPx(f.px, this.dpr, this.layout)
+    return { ...f, px, artW: w / px, artH: h / px }
+  }
+
   /** `insets` are the screen's safe-area insets, so the farm stays clear of the overlay on notched phones. */
   resize(w: number, h: number, insets: Insets = NO_INSETS): void {
-    this.f = frame(w, h, this.dpr)
     this.layout = farmLayout(w, h, insets)
+    this.f = this.fit(w, h)
     const { px } = this.f
     this.world.scale.set(px)
     this.drawBackground()

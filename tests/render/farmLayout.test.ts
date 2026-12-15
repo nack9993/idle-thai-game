@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { FARM_OVERLAY, farmLayout, overlayBands } from '../../src/render/farmLayout'
-import { type Rect, uiZoom } from '../../src/render/layout'
+import { PLANT_STAGES } from '../../src/art/farmSprites'
+import { FARM_OVERLAY, farmLayout, farmPx, type Insets, overlayBands } from '../../src/render/farmLayout'
+import { frame, type Rect, uiZoom } from '../../src/render/layout'
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
@@ -61,6 +62,84 @@ describe.each([
 
   it('moves the farm down by the top inset', () => {
     expect(farmLayout(w, h, insets).pens.pork.y).toBeGreaterThan(farmLayout(w, h).pens.pork.y)
+  })
+})
+
+/** Every rect is a real box between the overlay bands, and none overlap. */
+function expectSane(w: number, h: number, insets: Insets) {
+  const L = farmLayout(w, h, insets)
+  const bands = overlayBands(w, h, insets)
+  const rects = [...Object.values(L.pens), ...L.plots, L.barn, L.compost, L.sign]
+  for (const r of [...rects, L.field]) {
+    expect(r.w).toBeGreaterThan(0)
+    expect(r.h).toBeGreaterThan(0)
+    expect(r.x).toBeGreaterThanOrEqual(0)
+    expect(r.x + r.w).toBeLessThanOrEqual(w)
+    expect(r.y).toBeGreaterThanOrEqual(bands.top)
+    expect(r.y + r.h).toBeLessThanOrEqual(h - bands.bottom)
+  }
+  for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(overlaps(rects[i], rects[j]), `${i} vs ${j}`).toBe(false)
+  // The field sits between the pens and the buildings and holds every plot.
+  const pensBottom = Math.max(...Object.values(L.pens).map((r) => r.y + r.h))
+  expect(L.field.y).toBeGreaterThanOrEqual(pensBottom)
+  expect(L.field.y + L.field.h).toBeLessThanOrEqual(L.barn.y)
+  for (const p of L.plots) expect(p.y + p.h).toBeLessThanOrEqual(L.field.y + L.field.h)
+  return L
+}
+
+describe.each([
+  [375, 667, { top: 0, bottom: 0 }],
+  [375, 667, { top: 20, bottom: 0 }],
+  [360, 640, { top: 0, bottom: 0 }],
+  [360, 640, { top: 24, bottom: 0 }],
+  [414, 736, { top: 20, bottom: 0 }],
+])('farmLayout on a short phone, %i×%i, insets %o', (w, h, insets) => {
+  it('keeps every rect real and apart, and plots at least 44 px (the tap minimum)', () => {
+    const L = expectSane(w, h, insets)
+    for (const p of L.plots) {
+      expect(p.w).toBeGreaterThanOrEqual(44)
+      expect(p.h).toBeGreaterThanOrEqual(44)
+    }
+    // Pens and buildings shrink, but stay tappable.
+    for (const r of [...Object.values(L.pens), L.barn]) expect(r.h).toBeGreaterThanOrEqual(44)
+  })
+})
+
+describe.each([
+  [320, 568, { top: 20, bottom: 0 }],
+  [844, 390, { top: 0, bottom: 21 }],
+  [667, 375, { top: 0, bottom: 0 }],
+])('farmLayout on a screen too short for the farm, %i×%i', (w, h, insets) => {
+  it('shrinks everything together: no zero, negative or overlapping rect', () => {
+    expectSane(w, h, insets)
+  })
+})
+
+describe('farmPx', () => {
+  const tallestCrop = Math.max(...Object.values(PLANT_STAGES).flatMap((s) => s.map((x) => x.h)))
+
+  it.each([
+    [390, 844, 3],
+    [430, 932, 3],
+  ])('keeps the shop art pixel on a tall phone (%i×%i)', (w, h, dpr) => {
+    for (const insets of [{ top: 0, bottom: 0 }, { top: 47, bottom: 34 }]) {
+      expect(farmPx(frame(w, h, dpr).px, dpr, farmLayout(w, h, insets))).toBe(frame(w, h, dpr).px)
+    }
+  })
+
+  it.each([
+    [375, 667, 2, { top: 20, bottom: 0 }],
+    [360, 640, 3, { top: 24, bottom: 0 }],
+    [320, 568, 2, { top: 20, bottom: 0 }],
+    [844, 390, 3, { top: 0, bottom: 21 }],
+  ])('shrinks the art on a short screen (%i×%i @%ix) until the tallest crop fits its plot', (w, h, dpr, insets) => {
+    const L = farmLayout(w, h, insets)
+    const px = farmPx(frame(w, h, dpr).px, dpr, L)
+    expect(px).toBeLessThan(frame(w, h, dpr).px)
+    expect(px).toBeGreaterThan(0)
+    // Whole device pixels, so the art stays crisp.
+    expect(Number.isInteger(Math.round(px * dpr * 1e6) / 1e6)).toBe(true)
+    if (px * dpr > 1) expect(tallestCrop * px).toBeLessThanOrEqual(L.plots[0].h)
   })
 })
 
