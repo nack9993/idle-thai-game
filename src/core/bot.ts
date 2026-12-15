@@ -3,7 +3,7 @@ import {
   buyFarmUpgrade, buyPlot, buyStationLevel, buyUpgrade, harvestAll, hireChef, hireFarmhand, hireWaiter, plant, prestige, startPen,
   tapStation,
 } from './actions'
-import { ANIMAL_IDS, CROPS, INGREDIENT_IDS, MARKET_SHARE, PLANT_IDS, STATION_BY_ID, STATIONS, STEP_SEC, UPGRADE_IDS, WAITER_COST } from './data'
+import { CROPS, INGREDIENT_IDS, MARKET_SHARE, pensFor, PLANT_IDS, STATION_BY_ID, STATIONS, STEP_SEC, UPGRADE_IDS, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, levelCost, maxTier, profitPerDish, spawnIntervalSec, tierValue, upgradeCost } from './economy'
 import { cropYield, farmUpgradeCost, farmhandCost, pantryCap, plotCost, recipeFor } from './farm'
@@ -74,7 +74,7 @@ function farmCoverageEstimate(s: GameState, demand: Units, farm: FarmState, farm
   const total = INGREDIENT_IDS.reduce((sum, id) => sum + demand[id], 0)
   if (total === 0) return 1
   const supply = Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Units
-  for (const a of ANIMAL_IDS) supply[a] += ratePerMin(a)
+  for (const a of pensFor(s.locationIndex)) supply[a] += ratePerMin(a)
   for (const plot of farm.plots) {
     const crop = plot.crop ?? mostLacking(demand, supply)
     if (crop) supply[crop] += ratePerMin(crop)
@@ -101,7 +101,7 @@ function farmOptions(s: GameState, income: number, farming: Farming): Option[] {
 /** A hand farming pass: collect everything ripe, restart empty pens, sow empty plots with what the menu lacks most. */
 function tendFarm(s: GameState, farming: Farming): void {
   harvestAll(s)
-  for (const a of ANIMAL_IDS) startPen(s, a)
+  for (const a of pensFor(s.locationIndex)) startPen(s, a)
   const demand = demandPerMin(s, farming.servedPerMin)
   const supply = Object.fromEntries(PLANT_IDS.map((p) => [p, s.pantry[p]])) as Units
   for (const plot of s.farm.plots) if (plot.crop) supply[plot.crop] += cropYield(s, plot.crop)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { collectPen, harvest, plant, prestige, startPen } from '../../src/core/actions'
 import { CROPS, LOCATIONS, STARTER_DISHES } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
-import { canGrow, unlockingDish } from '../../src/core/farm'
+import { canGrow, farmhandPass, ripeCount, unlockingDish } from '../../src/core/farm'
 import { createInitialState, starterPantry } from '../../src/core/state'
 
 describe('starter stock', () => {
@@ -61,5 +61,36 @@ describe('farm unlocks follow the open menu', () => {
     expect(unlockingDish(s, 'tea')).toBe('cha-thai')
     expect(unlockingDish(s, 'shrimp')).toBe('pad-thai')
     expect(unlockingDish(s, 'rice')).toBeNull()
+  })
+})
+
+describe('moving location', () => {
+  it('the farmhand still collects a pen left running at an earlier location', () => {
+    const s = createInitialState(0)
+    s.locationIndex = 4
+    s.farm.hasFarmhand = true
+    s.pantry.pork = 0
+    s.farm.pens.pork.startedAtSec = 0
+    s.worldTimeSec = CROPS.pork.growSec
+    expect(ripeCount(s)).toBe(1)
+    farmhandPass(s)
+    expect(s.pantry.pork).toBe(CROPS.pork.yield)
+    expect(s.farm.pens.pork.startedAtSec).toBeNull() // hang's menu uses no pork
+  })
+
+  it('a crop from the old menu stays harvestable after a move', () => {
+    const s = createInitialState(0)
+    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: 0 }
+    s.locationIndex = 4
+    s.worldTimeSec = CROPS.papaya.growSec
+    expect(harvest(s, 0)).toHaveLength(1)
+    expect(canGrow(s, 'papaya')).toBe(false)
+  })
+
+  it('cannot start a pen the location does not use', () => {
+    const s = createInitialState(0)
+    s.locationIndex = 4
+    expect(startPen(s, 'pork')).toBe(false)
+    expect(startPen(s, 'poultry')).toBe(true)
   })
 })
