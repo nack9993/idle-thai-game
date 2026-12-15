@@ -12,6 +12,15 @@ export interface CloudHooks {
   tick(dtSec: number): void
   hidden(): void
   visible(): void
+  /** True while the cloud save is unread and a retry is due. */
+  needsRetry(): boolean
+  /** Settles once no boot or retry reconcile is running. */
+  idle(): Promise<void>
+}
+
+export interface CloudOptions {
+  /** Called after another save replaced the running game, e.g. to end the tutorial. */
+  onAdopted?: () => void
 }
 
 function isCancel(e: unknown): boolean {
@@ -24,14 +33,16 @@ function isCancel(e: unknown): boolean {
  * Wires the cloud save into the running game. Returns at once; the network work runs in the
  * background, and every failure leaves the player on the local save.
  */
-export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, controller: GameController): CloudHooks {
+export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, controller: GameController, opts: CloudOptions = {}): CloudHooks {
   const { auth, backend } = fb
-  const sync = new CloudSync(backend, () => controller.serialized(), navigator.userAgent.slice(0, 60), Date.now)
+  const device = typeof navigator === 'undefined' ? '' : navigator.userAgent.slice(0, 60)
+  const sync = new CloudSync(backend, () => controller.serialized(), device, Date.now)
   const deps: SyncDeps = { auth, backend, controller, sync }
 
-  /** The running game was swapped for another save: it is no longer a new game. */
+  /** The running game was swapped for another save: it is no longer a new game, then run the caller's hook. */
   const adopted = () => {
     isNewGame.value = false
+    opts.onAdopted?.()
     bump()
   }
 
@@ -98,10 +109,15 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
     signOut: async () => {
       try {
         await auth.signOut()
-        account.value = auth.current()
+      } catch {
+        // Offline: signed out but no anonymous user yet; the retry signs in once the network is back.
+      }
+      account.value = auth.current()
+      try {
+        // Always reconcile: with no user this disarms the sync for the signed-out account.
         await reconcileNow()
       } catch {
-        // Offline: the retry picks it up once the network is back.
+        // Left to the retry.
       }
     },
     pick: async (which) => {
@@ -142,5 +158,7 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
     visible() {
       if (needsRetry()) void connect()
     },
+    needsRetry,
+    idle: () => running ?? Promise.resolve(),
   }
 }
