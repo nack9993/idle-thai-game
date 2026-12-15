@@ -17,17 +17,21 @@ import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
+import { FarmHud } from './FarmHud'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 import { ShopNameModal } from './ShopNameModal'
 import { VNPlayer } from './vn/VNPlayer'
 
 type PanelTab = Exclude<Tab, null>
+/** Tabs that open a sheet over the shop; the farm swaps the whole scene instead. */
+type SheetTab = Exclude<PanelTab, 'farm'>
 
 /** Each panel is a different object from the stall: the menu is the chalkboard. */
 const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
   shop: { icon: ICON.cart, label: 'tabShop', skin: 'board' },
   staff: { icon: ICON.chef, label: 'tabStaff', skin: 'clip' },
   upgrades: { icon: ICON.up, label: 'tabUpgrades', skin: 'card' },
+  farm: { icon: ICON.farm, label: 'tabFarm', skin: '' },
 }
 
 /** Round pixel badge that holds the icon at the left end of a meter bar. */
@@ -142,11 +146,14 @@ function HudBody() {
   void version.value
   const s = controller().state
   const tab = openTab.value
-  const { item: shown, leaving } = usePresence(tab)
+  const farm = tab === 'farm'
+  const { item: shown, leaving } = usePresence<SheetTab>(farm ? null : tab)
   const loc = LOCATIONS[s.locationIndex]
   return (
     <>
-      <header class="hud-top">
+      {farm && <FarmHud />}
+
+      {!farm && <header class="hud-top">
         <div class="meters">
           <div class="bar cash" aria-live="off">
             <Medal sprite={COIN} />
@@ -173,9 +180,10 @@ function HudBody() {
           </div>
           <DayBadge />
         </div>
-      </header>
+      </header>}
 
-      <Tutorial />
+      {/* The shop tutorial points at the cart, which the farm hides. */}
+      {!farm && <Tutorial />}
 
       {shown && (
         <section
@@ -203,6 +211,7 @@ function HudBody() {
         <TabButton id="shop" />
         <TabButton id="staff" />
         <TabButton id="upgrades" />
+        <TabButton id="farm" />
         <MoveButton />
       </nav>
 

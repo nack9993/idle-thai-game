@@ -9,6 +9,11 @@ describe('cuesFromTap', () => {
     expect(cuesFromTap([{ type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(5), marketCost: D(0) }])).toEqual(['serve'])
   })
 
+  it('maps harvested to the harvest cue', () => {
+    expect(cuesFromTap([{ type: 'harvested', from: { plot: 0 }, crop: 'herb', amount: 60 }])).toEqual(['harvest'])
+    expect(cuesFromTap([{ type: 'harvested', from: { pen: 'pork' }, crop: 'pork', amount: 60 }])).toEqual(['harvest'])
+  })
+
   it('acknowledges a tap that did nothing', () => {
     expect(cuesFromTap([])).toEqual(['tap'])
   })

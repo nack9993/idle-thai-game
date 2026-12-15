@@ -1,7 +1,7 @@
 import type { GameEvent, GameState } from '../core/types'
 
 /** Moments the player should feel (and later hear). Sinks decide how each one is expressed. */
-export type Cue = 'tap' | 'cookStart' | 'dishReady' | 'serve' | 'buy' | 'unlock' | 'prestige' | 'visitor' | 'boost'
+export type Cue = 'tap' | 'cookStart' | 'dishReady' | 'serve' | 'buy' | 'unlock' | 'prestige' | 'visitor' | 'boost' | 'harvest'
 
 export type CueSink = (cue: Cue) => void
 
@@ -17,6 +17,7 @@ export function cuesFromTap(events: readonly GameEvent[]): Cue[] {
   for (const e of events) {
     if (e.type === 'cookStarted') cues.push('cookStart')
     else if (e.type === 'served') cues.push('serve')
+    else if (e.type === 'harvested') cues.push('harvest')
   }
   return cues.length ? cues : ['tap']
 }

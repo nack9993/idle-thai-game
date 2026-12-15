@@ -30,6 +30,7 @@ function play(cue: Cue): Promise<void> {
     case 'cookStart':
     case 'serve':
     case 'visitor':
+    case 'harvest':
       return Haptics.impact({ style: ImpactStyle.Light })
     case 'buy':
       return Haptics.impact({ style: ImpactStyle.Medium })

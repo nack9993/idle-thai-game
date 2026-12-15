@@ -145,7 +145,7 @@ const CHEF_MINI: Sprite = { w: 5, h: 5, rows: ['.k.k.', 'kwkwk', 'kwwwk', '.kwk.
 
 /** Shared drawing contexts so many views can reuse one set of draw calls. */
 const contexts = new Map<string, GraphicsContext>()
-function spriteContext(key: string, s: Sprite, swap: Palette = {}): GraphicsContext {
+export function spriteContext(key: string, s: Sprite, swap: Palette = {}): GraphicsContext {
   let ctx = contexts.get(key)
   if (!ctx) {
     ctx = new GraphicsContext()
@@ -480,6 +480,16 @@ export class ShopScene {
     for (const def of STATIONS) this.stations.set(def.id, this.makeStation(def.id))
     this.f = frame(app.screen.width, app.screen.height, dpr)
     this.resize(app.screen.width, app.screen.height)
+  }
+
+  /** Hidden while the farm is shown; the shop keeps simulating underneath. */
+  get visible(): boolean {
+    return this.world.visible
+  }
+
+  set visible(on: boolean) {
+    this.world.visible = on
+    this.labels.visible = on
   }
 
   resize(w: number, h: number): void {

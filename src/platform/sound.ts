@@ -74,6 +74,12 @@ export const SCORE: Record<Cue, readonly Note[]> = {
     { at: 0.1, dur: 0.05, freq: E6, wave: 'square', gain: 0.2 },
     { at: 0.15, dur: 0.25, freq: G6, to: 2093, wave: 'square', gain: 0.2 },
   ],
+  // A soft "pluck" out of the soil, then a bright pop as it lands in the basket.
+  harvest: [
+    { at: 0, dur: 0.06, freq: null, gain: 0.2 },
+    { at: 0, dur: 0.08, freq: 330, to: 660, wave: 'triangle', gain: 0.4 },
+    { at: 0.08, dur: 0.12, freq: E6, wave: 'square', gain: 0.22 },
+  ],
 }
 
 /** Overall loudness; effects sit under whatever the player is listening to. */

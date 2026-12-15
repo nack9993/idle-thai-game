@@ -124,7 +124,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .hotbar {
   position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 24px);
   max-width: 520px; margin: 0 auto; padding: 0 14px;
-  display: grid; grid-template-columns: repeat(3, minmax(0, 64px)) minmax(0, 1fr); gap: 10px; align-items: end;
+  display: grid; grid-template-columns: repeat(4, minmax(0, 60px)) minmax(0, 1fr); gap: 8px; align-items: end;
 }
 /* Peach slot in a brick frame, like the ingredient slots on a prep counter. */
 .slot-btn {
@@ -398,7 +398,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 
 @media (max-width: 380px) {
-  .hotbar { gap: 8px; padding: 0 10px; grid-template-columns: repeat(3, minmax(0, 56px)) minmax(0, 1fr); }
+  .hotbar { gap: 8px; padding: 0 10px; grid-template-columns: repeat(4, minmax(0, 56px)) minmax(0, 1fr); }
   .slot-btn { height: 58px; }
   .slot-btn.wide { padding: 0 9px 6px; gap: 6px; }
   .move-label { font-size: 14px; }
@@ -754,4 +754,85 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .story, .vn, .vn-bg-img, .vn-sheet, .story-card-head, .story-sub, .story-crew, .btn.story-start, .vn-next.on { animation: none; }
   .btn.story-start::after, .fx-steam { display: none; }
   .story.leaving, .vn.leaving { animation: fade-out 120ms linear both; }
+}
+
+/* ---------- Farm: the overlay over the farm scene ---------- */
+/* Positions of the pen and building labels come from render/farmLayout.ts (see FarmHud). */
+.farm-hud { position: absolute; inset: 0; }
+.farm-top {
+  position: absolute; left: 0; right: 0; top: calc(var(--safe-top) + 12px);
+  max-width: 520px; margin: 0 auto; padding: 0 12px 0 16px;
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+}
+.farm-top .bar.cash { flex: 1 1 0; max-width: 200px; min-width: 0; }
+.farm-title {
+  margin: 0; padding: 5px 12px 8px; background: var(--wood); color: var(--paper);
+  font: 700 16px/1.15 var(--thai); text-shadow: 0 2px 0 var(--wood-lo); white-space: nowrap;
+  box-shadow: var(--edge), inset 0 -4px 0 0 var(--wood-lo), var(--drop);
+}
+/* Wooden pantry board: one cell per ingredient, the count under its icon. */
+.pantry {
+  position: absolute; left: 14px; right: 14px; top: calc(var(--safe-top) + 68px); max-width: 492px; margin: 0 auto;
+  list-style: none; padding: 4px 6px 6px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px;
+  background: #b9773f; box-shadow: var(--edge), inset 0 -4px 0 0 #8a5228, inset 0 3px 0 0 #d99a5e;
+}
+.pantry li { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; padding: 2px 0; min-width: 0; }
+.pantry-n { font: 400 19px/1 var(--pixel); color: var(--paper); text-shadow: 0 1px 0 rgb(0 0 0 / .35); font-variant-numeric: tabular-nums; }
+.pantry li.short { background: rgb(192 57 43 / .6); }
+.pantry li.short .pantry-n { color: #ffd0c4; }
+.pantry li.full .pantry-n { color: var(--gold); }
+
+.farm-pen-label, .farm-object-label { position: absolute; pointer-events: none; }
+.farm-pen-name {
+  position: absolute; left: 8px; top: 5px; font: 700 12px/1 var(--thai); color: var(--paper);
+  text-shadow: 0 1px 0 var(--ink), 1px 0 0 var(--ink), -1px 0 0 var(--ink), 0 -1px 0 var(--ink);
+}
+.farm-pen-verb {
+  position: absolute; left: 50%; top: 55%; translate: -50% -50%; white-space: nowrap;
+  background: var(--paper); box-shadow: var(--edge); padding: 3px 8px 4px; font: 700 13px/1.2 var(--thai);
+}
+.farm-object-label { display: flex; align-items: flex-end; justify-content: center; }
+.farm-object-label > span {
+  background: var(--paper); box-shadow: var(--edge); padding: 1px 6px 2px; white-space: nowrap;
+  font: 700 12px/1.3 var(--thai);
+}
+.farm-harvest-all {
+  position: absolute; left: 50%; translate: -50% 0; z-index: 2; white-space: nowrap;
+  background: var(--gold); padding: 6px 12px 7px; font: 700 14px/1 var(--thai);
+  box-shadow: var(--edge), inset 0 -3px 0 0 var(--gold-lo), var(--drop);
+  animation: modal-pop 320ms var(--ease-pop) both;
+}
+.farm-harvest-all:active { transform: translateY(3px); }
+
+/* Seed bar: five seed slots, then what tapping an empty plot will plant. */
+.seed-bar {
+  position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 108px);
+  max-width: 500px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
+}
+.seeds { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.seed-btn {
+  height: 54px; display: grid; place-items: center; background: var(--peach); clip-path: var(--px-round);
+  box-shadow: inset 0 0 0 3px var(--ink), inset 0 -7px 0 0 var(--peach-lo);
+}
+.seed-btn[aria-pressed='true'] { background: var(--gold); box-shadow: inset 0 0 0 3px var(--ink), inset 0 -7px 0 0 var(--gold-lo); }
+.seed-btn[aria-pressed='true'] > .px-icon { animation: rock .6s steps(2) infinite; }
+.seed-info {
+  flex: none; width: 92px; display: flex; flex-direction: column; align-items: center; padding: 4px 6px 6px;
+  background: var(--wood); color: var(--paper); box-shadow: var(--edge), inset 0 -4px 0 0 var(--wood-lo);
+  text-align: center;
+}
+.seed-verb, .seed-stats { font: 400 14px/1 var(--pixel); opacity: .85; letter-spacing: .05em; }
+.seed-info b { font: 700 13px/1.25 var(--thai); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+
+/* Upgrade popover for the barn, compost and hiring sign: sits above the seed bar. */
+.farm-pop-backdrop { display: flex; align-items: flex-end; justify-content: center; padding: 0 12px calc(var(--safe-bottom) + 172px); }
+.farm-pop { width: min(420px, 100%); animation: modal-pop 320ms var(--ease-pop) both; }
+.farm-pop p { margin: 10px 8px; font: 600 14px/1.45 var(--thai); }
+.farm-pop .actions { display: flex; justify-content: flex-end; padding: 0 6px 6px; }
+.farm-pop .btn { min-width: 128px; display: flex; gap: 8px; align-items: center; justify-content: center; }
+.farm-pop .tier-pips { color: var(--gold); }
+
+@media (prefers-reduced-motion: reduce) {
+  .farm-harvest-all, .farm-pop { animation: none; }
+  .seed-btn[aria-pressed='true'] > .px-icon { animation: none; }
 }

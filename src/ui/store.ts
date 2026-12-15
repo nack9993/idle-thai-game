@@ -2,7 +2,7 @@ import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
-import type { GameState, StationId } from '../core/types'
+import type { GameState, PlantId, StationId } from '../core/types'
 
 /** Bumped whenever game state changes; components read it to re-render. */
 export const version = signal(0)
@@ -10,8 +10,13 @@ export const bump = () => {
   version.value++
 }
 
-export type Tab = 'shop' | 'staff' | 'upgrades' | null
+export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | null
 export const openTab = signal<Tab>(null)
+/** Seed the farm's empty plots are sown with. */
+export const selectedSeed = signal<PlantId>('herb')
+/** Farm object whose upgrade popover is open (tapped in the farm scene). */
+export type FarmObject = 'barn' | 'compost' | 'sign'
+export const farmPopover = signal<FarmObject | null>(null)
 export const offlineReward = signal<Decimal | null>(null)
 /** Location map: where the player looks ahead and moves the shop. */
 export const mapOpen = signal(false)
@@ -52,6 +57,7 @@ export function creditOffline(earned: Decimal): void {
 /** Back to the title screen from the game: closes any open panel and saves first. */
 export function goHome(): void {
   openTab.value = null
+  farmPopover.value = null
   unlockPrompt.value = null
   mapOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.

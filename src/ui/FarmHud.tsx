@@ -1,0 +1,226 @@
+import { useEffect, useState } from 'preact/hooks'
+import { INGREDIENT, PLANT_RIPE } from '../art/farm'
+import { COIN, ICON } from '../art/pixels'
+import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand } from '../core/actions'
+import { BASE_PANTRY_CAP, CROPS, FARM_UPGRADES } from '../core/data'
+import type { Decimal } from '../core/decimal'
+import { cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount } from '../core/farm'
+import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
+import { cuesFromTap, feedback } from '../app/feedback'
+import { farmLayout } from '../render/farmLayout'
+import { type Rect, uiZoom } from '../render/layout'
+import { formatCash } from './format'
+import { type I18nKey, t } from './i18n'
+import { PixelIcon } from './PixelIcon'
+import { act, actCue, controller, type FarmObject, farmPopover, selectedSeed, version } from './store'
+
+const PANTRY_ORDER: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
+const SEEDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
+const PENS: readonly AnimalId[] = ['pork', 'seafood', 'poultry']
+const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', seafood: 'penSeafood' }
+const OBJECTS: readonly FarmObject[] = ['barn', 'compost', 'sign']
+
+const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
+
+/** Grow time as the seed label shows it: "30 วิ" under a minute, else "1:30". */
+function growText(sec: number): string {
+  if (sec < 60) return `${sec} ${t('sec')}`
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
+
+const pips = (tier: number, max: number) => '●'.repeat(tier) + '○'.repeat(Math.max(0, max - tier))
+
+/** Window size, so the labels follow the scene's layout on resize. */
+function useViewport(): { w: number; h: number } {
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight })
+  useEffect(() => {
+    const on = () => setSize({ w: innerWidth, h: innerHeight })
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+  return size
+}
+
+/** The overlay over the farm scene: cash, pantry, labels on the scene, the seed bar and upgrades. */
+export function FarmHud() {
+  void version.value
+  const s = controller().state
+  const { w, h } = useViewport()
+  const L = farmLayout(w, h)
+  const z = uiZoom(w, h)
+  // Scene rects are CSS pixels; the HUD is laid out at 1/zoom and scaled down.
+  const at = (r: Rect) => ({ left: `${r.x / z}px`, top: `${r.y / z}px`, width: `${r.w / z}px`, height: `${r.h / z}px` })
+  const ripe = ripeCount(s)
+  return (
+    <div class="farm-hud">
+      <header class="farm-top">
+        <div class="bar cash" aria-live="off">
+          <span class="medal">
+            <span class="medal-face">
+              <PixelIcon sprite={COIN} scale={3} />
+            </span>
+          </span>
+          <span class="well">
+            <span class="cash-amount">{formatCash(s.cash)}</span>
+          </span>
+        </div>
+        <h2 class="farm-title">{t('farmTitle')}</h2>
+      </header>
+
+      <PantryBoard s={s} />
+
+      {PENS.map((a) => (
+        <div key={a} class="farm-pen-label" style={at(L.pens[a])}>
+          <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
+          {s.farm.pens[a].startedAtSec === null && <span class="farm-pen-verb">{t(a === 'seafood' ? 'stockShrimp' : 'feed')}</span>}
+        </div>
+      ))}
+
+      {OBJECTS.map((id) => (
+        <div key={id} class="farm-object-label" style={at(L[id])}>
+          <span>
+            {objectName(s, id)} {id !== 'sign' && <span class="tier-pips">{pips(...objectTier(s, id))}</span>}
+          </span>
+        </div>
+      ))}
+
+      {ripe >= 2 && (
+        <button
+          class="farm-harvest-all"
+          style={{ top: `${(L.field.y - 15) / z}px` }}
+          onClick={() => feedback.emitAll(cuesFromTap(act(harvestAll)))}
+        >
+          {t('harvestAll')} ({ripe})
+        </button>
+      )}
+
+      <SeedBar s={s} />
+      <UpgradePopover s={s} />
+    </div>
+  )
+}
+
+function PantryBoard({ s }: { s: GameState }) {
+  const cap = pantryCap(s)
+  return (
+    <ul class="pantry" aria-label={t('farmTitle')}>
+      {PANTRY_ORDER.map((id) => {
+        const n = s.pantry[id]
+        const short = n === 0 && isInDemand(s, id)
+        const full = n >= cap
+        return (
+          <li key={id} class={short ? 'short' : full ? 'full' : undefined} title={`${ingName(id)} ${n}/${cap}`} aria-label={`${ingName(id)} ${n}/${cap}`}>
+            <PixelIcon sprite={INGREDIENT[id]} scale={2} />
+            <span class="pantry-n">{n}</span>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function SeedBar({ s }: { s: GameState }) {
+  const seed = selectedSeed.value
+  return (
+    <div class="seed-bar">
+      <div class="seeds">
+        {SEEDS.map((id) => (
+          <button
+            key={id}
+            class="seed-btn"
+            aria-pressed={seed === id}
+            aria-label={`${t('plantLabel')} ${ingName(id)}`}
+            onClick={() => (selectedSeed.value = id)}
+          >
+            <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
+          </button>
+        ))}
+      </div>
+      <div class="seed-info" aria-live="polite">
+        <span class="seed-verb">{t('plantLabel')}</span>
+        <b>{ingName(seed)}</b>
+        <span class="seed-stats">
+          {growText(CROPS[seed].growSec)} · +{cropYield(s, seed)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+function objectName(s: GameState, id: FarmObject): string {
+  if (id === 'barn') return t('barn')
+  if (id === 'compost') return t('fertilizer')
+  return s.farm.hasFarmhand ? t('farmhand') : t('hireFarmhand')
+}
+
+const UPGRADE_OF: Record<Exclude<FarmObject, 'sign'>, FarmUpgradeId> = { barn: 'barn', compost: 'fertilizer' }
+
+function objectTier(s: GameState, id: FarmObject): [number, number] {
+  if (id === 'sign') return [s.farm.hasFarmhand ? 1 : 0, 1]
+  const up = UPGRADE_OF[id]
+  return [s.farm[up], FARM_UPGRADES[up].tiers.length]
+}
+
+/** Stat of a farm upgrade at a tier (tiers are totals; 0 = base). */
+function upgradeStat(up: FarmUpgradeId, tier: number): string {
+  if (up === 'barn') return String(tier === 0 ? BASE_PANTRY_CAP : FARM_UPGRADES.barn.tiers[tier - 1].value)
+  return `×${tier === 0 ? 1 : FARM_UPGRADES.fertilizer.tiers[tier - 1].value}`
+}
+
+function UpgradePopover({ s }: { s: GameState }) {
+  const id = farmPopover.value
+  if (!id) return null
+  const close = () => (farmPopover.value = null)
+  const [tier, max] = objectTier(s, id)
+  const maxed = tier >= max
+  let title: string
+  let desc: string
+  let cost: Decimal
+  let buy: (x: GameState) => boolean
+  if (id === 'sign') {
+    title = t('farmhand')
+    desc = t('farmhandDesc')
+    cost = farmhandCost(s)
+    buy = hireFarmhand
+  } else {
+    const up = UPGRADE_OF[id]
+    title = id === 'barn' ? t('barn') : t('fertilizer')
+    const now = upgradeStat(up, tier)
+    desc = `${t(id === 'barn' ? 'barnDesc' : 'fertilizerDesc')} ${maxed ? now : `${now} → ${upgradeStat(up, tier + 1)}`}`
+    cost = farmUpgradeCost(s, up)
+    buy = (x) => buyFarmUpgrade(x, up)
+  }
+  return (
+    <div class="modal-backdrop farm-pop-backdrop" onClick={close}>
+      <section class="panel farm-pop" role="dialog" aria-label={title} onClick={(e) => e.stopPropagation()}>
+        <h2 class="panel-title">
+          <span class="title-swap">
+            {title} <span class="tier-pips">{pips(tier, max)}</span>
+          </span>
+          <button class="close" aria-label={t('close')} onClick={close}>
+            <PixelIcon sprite={ICON.close} scale={2} />
+          </button>
+        </h2>
+        <p>{desc}</p>
+        <div class="actions">
+          <button
+            class="btn buy"
+            disabled={maxed || !canAfford(s, cost)}
+            onClick={() => {
+              if (actCue('buy', buy)) close()
+            }}
+          >
+            {maxed ? (
+              <span class="btn-verb">{t(id === 'sign' ? 'hired' : 'maxed')}</span>
+            ) : (
+              <>
+                {id === 'sign' && <span class="btn-verb">{t('hireFarmhand')}</span>}
+                <span class="btn-price">{formatCash(cost)}</span>
+              </>
+            )}
+          </button>
+        </div>
+      </section>
+    </div>
+  )
+}

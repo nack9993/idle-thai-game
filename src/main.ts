@@ -1,14 +1,18 @@
+import { effect } from '@preact/signals'
 import { Application } from 'pixi.js'
 import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { tapStation } from './core/actions'
+import { buyPlot, collectPen, harvest, plant, startPen, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
+import { isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
+import type { GameEvent, GameState } from './core/types'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
+import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
@@ -17,7 +21,9 @@ import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
+import {
+  actCue, bump, creditOffline, farmPopover, homeOpen, isNewGame, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
+} from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
@@ -84,11 +90,43 @@ async function boot() {
     feedback.emitAll(cuesFromTap(events))
     bump()
   }
+  // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
+  const farm = new FarmScene(app, formatCash, devicePixelRatio)
+  effect(() => {
+    farm.visible = openTab.value === 'farm'
+    scene.visible = !farm.visible
+    if (!farm.visible) farmPopover.value = null
+  })
+  /** Runs a farm action that yields events: harvest floats in the scene, plus the harvest cue. */
+  const farmHarvest = (fn: (s: GameState) => GameEvent[]) => {
+    const events = controller.dispatch(fn)
+    farm.play(events)
+    feedback.emitAll(cuesFromTap(events))
+    bump()
+  }
+  farm.onPlotTap((i) => {
+    const s = controller.state
+    const plot = s.farm.plots[i]
+    if (!plot) {
+      if (i === s.farm.plots.length) actCue('buy', buyPlot)
+      return
+    }
+    if (plot.crop === null) actCue('tap', (x) => plant(x, i, selectedSeed.value))
+    else if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
+  })
+  farm.onPenTap((a) => {
+    const s = controller.state
+    if (s.farm.pens[a].startedAtSec === null) actCue('tap', (x) => startPen(x, a))
+    else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
+  })
+  farm.onObjectTap((id) => (farmPopover.value = id))
+
   const fitHud = () => document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
   fitHud()
   window.addEventListener('resize', () => {
     fitHud()
     scene.resize(app.screen.width, app.screen.height)
+    farm.resize(app.screen.width, app.screen.height)
   })
 
   // Dev tools only exist in `npm run dev`; the import is dropped from production builds.
@@ -101,9 +139,11 @@ async function boot() {
     const before = controller.stepCount
     const events = controller.frame(dt)
     scene.play(events)
+    farm.play(events)
     if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
     scene.sync(controller.state)
     scene.update(dt)
+    farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()
   })
 
