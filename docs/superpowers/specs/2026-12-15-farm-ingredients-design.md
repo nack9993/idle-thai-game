@@ -8,6 +8,8 @@ Decisions from the user:
 - Goal: more things to do / decide (not a daily-return timer, not lore only).
 - Out of stock → **buy from the market, at a higher cost**. The shop never stops selling.
 - Farm = **plots the player taps to plant and harvest** (a farmhand helper later).
+- Farm look = a **top-down pixel farm scene** (like cozy farming games): grass field, dirt plots, pens with **animals that walk around**. Approved mockup: https://claude.ai/artifact/C23tY4GVxEk8QCi1cCr64g
+- Animals come from **pens**, not the soil: pig pen (pork), chicken coop (poultry), shrimp pond (seafood). Plant plots grow rice, flour, herb, fruit, tea.
 - **~8 shared ingredients** used across all 25 dishes.
 - Farm is its **own screen** (new hotbar tab); the shop keeps running behind it.
 - Farm **persists across prestige** (plots + farm upgrades); the pantry (stock) resets.
@@ -50,10 +52,14 @@ Units per slot stay similar across locations (slot balance is shared): slot 1 �
 
 ### Farm state (persists across prestige)
 ```ts
-interface Plot { crop: IngredientId | null; plantedAtSec: number }   // worldTimeSec
-GameState.farm = { plots: Plot[]; fertilizer: number; barn: number; hasFarmhand: boolean }
+type AnimalId = 'pork' | 'poultry' | 'seafood'
+type PlantId  = 'rice' | 'flour' | 'herb' | 'fruit' | 'tea'
+interface Plot { crop: PlantId | null; plantedAtSec: number }   // worldTimeSec
+interface Pen  { startedAtSec: number | null }                  // null = empty pen
+GameState.farm = { plots: Plot[]; pens: Record<AnimalId, Pen>; fertilizer: number; barn: number; hasFarmhand: boolean }
 GameState.pantry: Record<IngredientId, number>    // reset on prestige
 ```
+- Exactly 3 pens, one per animal, open from the start, not buyable *(my call)*. A pen works like a plot: start it ("ให้อาหาร"), wait `growSec`, collect `yield`.
 - Crop defs (`CROPS` in data.ts): `growSec`, `yield`. Fast crops (ผัก, ผลไม้) ~30–60 s with a small yield; slow ones (หมู, ไก่, ทะเล) a few minutes with a big yield. Exact numbers come from the sim.
 - Planting is free; the choice is **what** to plant and **when** to come back. A ripe crop waits (does not rot) — keep it friendly.
 - Pantry has a cap per ingredient (`barn` tier raises it); a harvest over the cap is clipped.
@@ -61,15 +67,28 @@ GameState.pantry: Record<IngredientId, number>    // reset on prestige
 - `prestige()` keeps `farm`, resets `pantry` to empty.
 
 ### Actions
-`plant(s, plotIdx, crop)`, `harvest(s, plotIdx)`, `buyPlot(s)`, `buyFarmUpgrade(s, id)`, `hireFarmhand(s)`. New events: `planted`, `harvested`.
+`plant(s, plotIdx, crop: PlantId)`, `harvest(s, plotIdx)`, `startPen(s, animal)`, `collectPen(s, animal)`, `harvestAll(s)`, `buyPlot(s)`, `buyFarmUpgrade(s, id)`, `hireFarmhand(s)`. New event: `harvested` (from a plot or a pen).
 
-### UI
-- Hotbar: a 4th tab **ฟาร์ม** (shop / staff / decor / farm + move button). `src/ui/Hud.tsx` `TABS` + `hud.css` grid columns.
-- Farm screen (`src/ui/panels/FarmPanel.tsx`): a full-height sheet styled as a garden. 3×3 plot grid (locked plots show price), each plot shows crop + growth stage + a ripe bounce. Tap an empty plot → crop picker (8 icons, grow time, yield). Tap a ripe plot → harvest with +N float. A pantry strip on top shows the 8 counts / cap. An upgrades list sits under the grid.
-- Stations panel (`StationsPanel.tsx`): each station row shows its recipe icons with pantry counts; red when short ("ซื้อตลาด").
-- Pixel art (code-drawn, `src/art/`): 8 ingredient icons, 3 growth stages per crop, plot soil / pen tile.
+### UI (matches the approved mockup)
+- Hotbar: a 4th tab **ฟาร์ม**. It swaps the Pixi stage from the shop scene to a **farm scene**. The sim keeps ticking, so the shop keeps selling.
+- **Farm scene** (`src/render/farmScene.ts`, PixiJS, same pixel scale and day/night tint as the shop):
+  - checkered grass, trees and flowers
+  - top row of 3 pens (pig pen, shrimp pond, chicken coop) with fences and water
+  - a dirt field with 3×3 round plot holes
+  - a bottom row of world objects: barn (ยุ้งฉาง), compost heap (กองปุ๋ย), and a "hiring" sign that becomes the farmhand once hired
+- **Plots:** empty hole "+", sprout → seedling, then a ripe crop that bobs. Locked plots: the next one has a wooden price sign stuck in it, the rest are faded holes. Tap ripe = harvest with a "+N" float. Tap empty = plant the selected seed. Tap the price sign = buy the plot.
+- **Pens:** 2 pigs / 3 chickens / 3 shrimp **walk around inside the pen**. Each one picks a new spot, walks there (step bob, faces its direction), idles, or pecks. Shrimp swim. Animals grow from small to adult with progress. Ripe = a product bubble bobs over the pen. Tap to collect. Empty pen shows "ให้อาหาร" / "ปล่อยลูกกุ้ง". Movement is visual only (no sim state), off under reduced motion.
+- **Preact overlay** (`src/ui/FarmHud.tsx`) over the farm scene:
+  - cash bar
+  - a wooden pantry board with 8 counts: red when a used ingredient is 0, gold when full
+  - a seed bar of 5 plant seeds with the selected one highlighted, plus a label showing name, grow time and yield
+  - "เก็บหมด (n)" when 2+ things are ripe
+  - an upgrade popover when the barn, compost or sign is tapped
+- Stations panel (`StationsPanel.tsx`): each station row shows its recipe icons with have/need; red when short ("ขาด → ซื้อตลาด").
+- Serve float: net amount, plus a "ตลาด −฿X" line when the market was used.
+- Pixel art (code-drawn, `src/art/farm.ts`): 8 ingredient icons; plant ripe sprites ×5; sprout and seedling; side-view pig, chicken, shrimp; tree, barn, compost, sign, farmhand; plot hole; pen floors and fences.
 - i18n TH/EN for all new strings (`src/ui/i18n.ts`).
-- Tutorial: one new step after the existing steps: "ร้านเริ่มใช้วัตถุดิบ → ไปฟาร์ม → ปลูกหมู" (`src/app/tutorial.ts`).
+- Tutorial: one new step after the existing steps: "ร้านเริ่มใช้วัตถุดิบ → ไปฟาร์ม → ปลูก/เลี้ยง" (`src/app/tutorial.ts`).
 
 ### Save
 `CURRENT_SAVE_VERSION` stays 1 with a migration like `migrateVisitors`: missing `farm` → 2 empty plots, tiers 0; missing `pantry` → all 0; cooking/ready without `marketUnits` → 0. Validate everything (bad data → null, same as now).
@@ -85,7 +104,7 @@ GameState.pantry: Record<IngredientId, number>    // reset on prestige
 `feat/cloud-save-login` compares saves with `lifetimeEarned`. When the two branches merge, farm progress (it survives prestige) should count too. This doesn't block the farm work. Note it in that branch's plan.
 
 ### Non-goals
-Rotting / weather / pests, selling crops for cash, animals as separate buildings, per-location ingredient sets, farm visuals in the shop scene.
+Rotting / weather / pests, selling crops for cash, buying extra pens, animals roaming outside their pens, per-location ingredient sets, farm visuals in the shop scene.
 
 ### Left to the builder
 Crop grow times/yields, farm upgrade price tables and pantry caps (by the sim); pixel art details; exact farm screen layout within the sketch above.
@@ -94,16 +113,16 @@ Crop grow times/yields, farm upgrade price tables and pantry caps (by the sim); 
 - `src/core/types.ts`, `data.ts` (INGREDIENTS, RECIPES, CROPS, farm tiers, MARKET_SHARE), `tick.ts` (startCooking/serve), `economy.ts` (payout, steady income), `offline.ts`, `actions.ts` (farm actions, prestige keeps farm), `state.ts`, `save.ts` (migration)
 - New `src/core/farm.ts` (pure: growth stage, ripe, harvest, pantry ops)
 - `src/core/bot.ts`, `tools/sim.ts`, `tests/core/balance.test.ts`
-- `src/app/controller.ts` (expose farm actions), `src/ui/Hud.tsx`, `hud.css`, new `src/ui/panels/FarmPanel.tsx`, `StationsPanel.tsx`, `i18n.ts`, `src/app/tutorial.ts`, `src/render/serveFx.ts`, `src/art/` (icons)
+- `src/app/controller.ts` (expose farm actions), `src/main.ts` (scene swap), new `src/render/farmScene.ts` + `src/render/critters.ts`, new `src/ui/FarmHud.tsx`, `src/ui/Hud.tsx`, `hud.css`, `StationsPanel.tsx`, `i18n.ts`, `src/app/tutorial.ts`, `src/render/serveFx.ts`, `src/art/farm.ts` (sprites)
 - `docs/game-overview.md` (add the farm section)
 
 ## Execution
 1. `git checkout main && git checkout -b feat/farm` (cloud-save branch stays as is).
 2. Write this design to `docs/superpowers/specs/2026-12-15-farm-ingredients-design.md`, commit.
-3. superpowers:writing-plans → TDD, in order: core types/data → farm.ts → cooking/serve/market → offline → save migration → actions/prestige → bot/sim retune → UI (FarmPanel, hotbar, station recipes) → art → tutorial → docs.
+3. superpowers:writing-plans → TDD, in order: core types/data → farm.ts → cooking/serve/market → offline → save migration → actions/prestige → bot/sim retune → art → farm scene + overlay, hotbar, station recipes → tutorial → docs.
 
 ## Verification
 - `npm test`: new unit tests for farm.ts (grow/ripe/harvest/cap), startCooking pantry draw + marketUnits, serve payout (0 / partial / full market), offline pantry draw, save migration of old saves, prestige keeps farm and clears pantry, purity test still passes.
 - `npm run sim -- --hours 4 --taps 2 --farm-every 150` vs `--farm-every 0`: farming times ≈ current, no-farm ~40% slower. Balance test green.
 - `npm run build` (tsc strict).
-- `npm run dev` in Chrome at 390×844: plant → wait → harvest → pantry counts up; cook a dish with stock (full payout) and without (ตลาด tag, lower payout); farm tab while the shop keeps selling; prestige keeps plots; reload keeps everything; old save loads.
+- `npm run dev` in Chrome at 390×844: plant → wait → harvest → pantry counts up; feed a pen → animals walk and grow → collect; cook a dish with stock (full payout) and without (ตลาด tag, lower payout); farm tab while the shop keeps selling; prestige keeps plots; reload keeps everything; old save loads.
