@@ -42,6 +42,19 @@ describe('CloudSync', () => {
     expect(b.docs.size).toBe(0)
   })
 
+  it('does not push while paused, and pushes again once resumed', async () => {
+    const b = createMemoryBackend()
+    const s = new CloudSync(b, raw, 'dev', () => 5)
+    s.uid = 'u1'
+    s.paused = true
+    s.tick(CLOUD_PUSH_SEC)
+    expect(await s.flush()).toBe(false)
+    expect(b.docs.size).toBe(0)
+    s.paused = false
+    expect(await s.flush()).toBe(true)
+    expect(b.docs.size).toBe(1)
+  })
+
   it('pushes after CLOUD_PUSH_SEC of ticks', async () => {
     const { backend, stats } = countingBackend()
     const s = new CloudSync(backend, raw, 'dev', () => 5)

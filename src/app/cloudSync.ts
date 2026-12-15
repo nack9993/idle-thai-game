@@ -34,6 +34,8 @@ export class CloudSync {
   uid: string | null = null
   lastSyncedAt: number | null = null
   pending = false
+  /** While true, flush() pushes nothing (the save picker is open and must not lose the cloud save). */
+  paused = false
   private acc = 0
   private inFlight: Promise<boolean> | null = null
   private followUp: Promise<boolean> | null = null
@@ -62,7 +64,7 @@ export class CloudSync {
   }
 
   flush(): Promise<boolean> {
-    if (this.uid === null) return Promise.resolve(false)
+    if (this.uid === null || this.paused) return Promise.resolve(false)
     // A pending follow-up must win over inFlight: between a push settling and the
     // follow-up starting there is a microtask gap in which inFlight is already null.
     if (this.followUp) return this.followUp
