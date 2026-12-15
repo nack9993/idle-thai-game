@@ -1,6 +1,16 @@
 import { initialEventSeed, isBoostId, isTimedBoostId } from './boosts'
 import { customerIdentity, isArchetypeId } from './customers'
-import { FIRST_VISITOR_SEC, STATIONS, UPGRADE_IDS } from './data'
+import {
+  ANIMAL_IDS,
+  FARM_UPGRADES,
+  FIRST_VISITOR_SEC,
+  INGREDIENT_IDS,
+  MAX_PLOTS,
+  PLANT_IDS,
+  START_PLOTS,
+  STATIONS,
+  UPGRADE_IDS,
+} from './data'
 import { cleanShopName } from './shopName'
 import { maxTier } from './economy'
 import { D } from './decimal'
@@ -89,6 +99,75 @@ function migrateVisitors(d: Record<string, unknown>): boolean {
   return isTime(d.visitorTimerSec) && Number.isInteger(seed) && (seed as number) <= 0xffffffff && (seed as number) >= 0
 }
 
+const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
+
+/** Saves from before the farm lack farm, pantry and the stations' market units; fill defaults, then check them. */
+/** Ingredient ids renamed when the farm went per-location; `fruit` was dropped (stock lost, plots cleared). */
+const RENAMED: Record<string, string> = { herb: 'basil', seafood: 'shrimp' }
+const DROPPED = 'fruit'
+
+/** Moves stock, pens and plots of renamed ingredients to their new ids, and drops removed ones. */
+function renameLegacyIds(pantry: Record<string, unknown>, pens: Record<string, unknown>, plots: unknown[]): void {
+  for (const [old, now] of Object.entries(RENAMED)) {
+    if (old in pantry) {
+      const n = pantry[old]
+      pantry[now] = typeof n === 'number' && typeof pantry[now] === 'number' ? (pantry[now] as number) + n : (pantry[now] ?? n)
+      delete pantry[old]
+    }
+    if (old in pens) {
+      const empty = !isRecord(pens[now]) || pens[now].startedAtSec === null
+      if (pens[now] === undefined || empty) pens[now] = pens[old]
+      delete pens[old]
+    }
+  }
+  delete pantry[DROPPED]
+  for (const p of plots) {
+    if (!isRecord(p)) continue
+    if (p.crop === DROPPED) {
+      p.crop = null
+      p.plantedAtSec = 0
+    } else if (typeof p.crop === 'string' && p.crop in RENAMED) p.crop = RENAMED[p.crop]
+  }
+}
+
+function migrateFarm(d: Record<string, unknown>): boolean {
+  if (d.farm === undefined) {
+    d.farm = {
+      plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, plantedAtSec: 0 })),
+      pens: Object.fromEntries(ANIMAL_IDS.map((id) => [id, { startedAtSec: null }])),
+      fertilizer: 0,
+      barn: 0,
+      hasFarmhand: false,
+    }
+  }
+  if (d.pantry === undefined) d.pantry = Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0]))
+  for (const { id } of STATIONS) {
+    const st = (d.stations as Record<string, Record<string, unknown>>)[id]
+    if (st.readyMarketUnits === undefined) st.readyMarketUnits = 0
+    const cooking = st.cooking
+    if (isRecord(cooking) && cooking.marketUnits === undefined) cooking.marketUnits = 0
+    if (!isTime(st.readyMarketUnits)) return false
+    if (isRecord(cooking) && !isTime(cooking.marketUnits)) return false
+  }
+  const f = d.farm
+  if (!isRecord(f) || !Array.isArray(f.plots) || !isRecord(f.pens) || !isRecord(d.pantry)) return false
+  renameLegacyIds(d.pantry, f.pens, f.plots)
+  // Ingredients and animals added after the save was made start empty.
+  for (const id of INGREDIENT_IDS) if (d.pantry[id] === undefined) d.pantry[id] = 0
+  for (const id of ANIMAL_IDS) if (f.pens[id] === undefined) f.pens[id] = { startedAtSec: null }
+  if (f.plots.length < START_PLOTS || f.plots.length > MAX_PLOTS) return false
+  const plotOk = (p: unknown) =>
+    isRecord(p) && (p.crop === null || (PLANT_IDS as readonly unknown[]).includes(p.crop)) && isTime(p.plantedAtSec)
+  if (!f.plots.every(plotOk)) return false
+  const pens = f.pens
+  if (!ANIMAL_IDS.every((id) => isRecord(pens[id]) && (pens[id].startedAtSec === null || isTime(pens[id].startedAtSec)))) return false
+  const tierOk = (x: unknown, id: keyof typeof FARM_UPGRADES) =>
+    Number.isInteger(x) && (x as number) >= 0 && (x as number) <= FARM_UPGRADES[id].tiers.length
+  if (!tierOk(f.fertilizer, 'fertilizer') || !tierOk(f.barn, 'barn') || typeof f.hasFarmhand !== 'boolean') return false
+  const pantry = d.pantry
+  return INGREDIENT_IDS.every((id) => isTime(pantry[id]))
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -99,6 +178,7 @@ export function deserialize(raw: string): GameState | null {
     if (!migrateDecor(d.upgrades as Record<string, number>)) return null
     if (!migrateQueue(d.queue as unknown[])) return null
     if (!migrateVisitors(d)) return null
+    if (!migrateFarm(d)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

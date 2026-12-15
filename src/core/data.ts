@@ -1,4 +1,7 @@
-import type { DishDef, LocationDef, StationDef, StationId, UpgradeDef, UpgradeId } from './types'
+import type {
+  AnimalId, CropDef, DecorTier, DishDef, DishId, FarmUpgradeId, IngredientId, LocationDef, PlantId, Recipe,
+  StationDef, StationId, UpgradeDef, UpgradeId,
+} from './types'
 
 // Balance knobs. Tuned by tools/sim.ts + tests/core/balance.test.ts.
 export const STATIONS: readonly StationDef[] = [
@@ -110,3 +113,110 @@ export const BOOST_SEC = 120
 export const CASH_BOOST_SEC = 300
 /** How strong a timed boost is: income ×, customers ×, cooking ×. */
 export const BOOST_FACTOR = 2
+
+// Farm and ingredients.
+export const ANIMAL_IDS: readonly AnimalId[] = ['pork', 'poultry', 'shrimp', 'oyster', 'duck', 'crab']
+export const PLANT_IDS: readonly PlantId[] = [
+  'rice', 'flour', 'basil', 'chili', 'garlic', 'shallot', 'lime', 'lemongrass',
+  'cucumber', 'papaya', 'watermelon', 'banana', 'mango', 'coconut', 'tea', 'coffee',
+]
+export const INGREDIENT_IDS: readonly IngredientId[] = [...ANIMAL_IDS, ...PLANT_IDS]
+/** Left-to-right order of the pens on the farm screen; a location shows only the ones its menu uses. */
+export const PEN_ORDER: readonly AnimalId[] = ['pork', 'shrimp', 'oyster', 'crab', 'duck', 'poultry']
+
+/** Ingredient units per dish. Content: edit freely, keep every dish at 1-3 units. */
+export const RECIPES: Record<DishId, Recipe> = {
+  // soi
+  'moo-ping': { pork: 1 },
+  'som-tam': { papaya: 1, chili: 1 },
+  'pad-thai': { flour: 1, shrimp: 1, poultry: 1 },
+  'kuay-tiew': { flour: 1, pork: 1, garlic: 1 },
+  'cha-thai': { tea: 2 },
+  // talad-nat
+  'luk-chin-ping': { pork: 1 },
+  'kai-tod': { poultry: 1, flour: 1 },
+  'hoi-tod': { oyster: 1, flour: 1, poultry: 1 },
+  roti: { flour: 1, poultry: 1, banana: 1 },
+  'taengmo-pun': { watermelon: 2 },
+  // tuek-thaew
+  'khao-man-kai': { rice: 1, poultry: 1, cucumber: 1 },
+  'khao-kha-moo': { rice: 1, pork: 1 },
+  kaprao: { rice: 1, pork: 1, basil: 1 },
+  'tom-yum-kung': { shrimp: 1, lemongrass: 1, lime: 1 },
+  oliang: { coffee: 2 },
+  // yaowarat
+  'khanom-jeeb': { pork: 1, flour: 1 },
+  'ped-yang': { duck: 1, rice: 1 },
+  'kuay-jap': { flour: 1, pork: 1 },
+  'khao-moo-daeng': { rice: 1, pork: 1, cucumber: 1 },
+  'bua-loy': { flour: 1, coconut: 1, poultry: 1 },
+  // hang
+  'khao-soi': { flour: 1, poultry: 1, shallot: 1 },
+  massaman: { poultry: 1, coconut: 1 },
+  'poo-pad-pong-karee': { crab: 1, poultry: 1, shallot: 1 },
+  'khao-niao-mamuang': { rice: 1, mango: 1, coconut: 1 },
+  'cha-thai-pun': { tea: 2 },
+}
+
+/** Every ingredient a location's five dishes use, in the order the dishes unlock (then recipe order). */
+export function locationIngredients(locationIndex: number): IngredientId[] {
+  const used = STATIONS.flatMap(({ id }) => Object.keys(RECIPES[dishFor(locationIndex, id).id]) as IngredientId[])
+  return [...new Set(used)]
+}
+
+/** The pens a location shows: the animals its menu uses, in PEN_ORDER. */
+export function pensFor(locationIndex: number): AnimalId[] {
+  const used = new Set(locationIngredients(locationIndex))
+  return PEN_ORDER.filter((a) => used.has(a))
+}
+
+const crop = (id: IngredientId, nameTh: string, nameEn: string, growSec: number, yieldN: number): CropDef =>
+  ({ id, nameTh, nameEn, growSec, yield: yieldN })
+
+/** Sized for a hand farmer harvesting every ~150 s (tools/sim.ts --farm-every); fast crops pay off with a farmhand. */
+export const CROPS: Record<IngredientId, CropDef> = {
+  pork: crop('pork', 'หมู', 'Pork', 90, 60),
+  poultry: crop('poultry', 'ไก่/ไข่', 'Chicken & Eggs', 90, 60),
+  shrimp: crop('shrimp', 'กุ้ง', 'Shrimp', 120, 24),
+  oyster: crop('oyster', 'หอย', 'Oysters', 120, 24),
+  duck: crop('duck', 'เป็ด', 'Duck', 90, 60),
+  crab: crop('crab', 'ปู', 'Crab', 120, 24),
+  rice: crop('rice', 'ข้าว', 'Rice', 90, 24),
+  flour: crop('flour', 'แป้ง/เส้น', 'Flour & Noodles', 90, 60),
+  basil: crop('basil', 'กะเพรา', 'Holy Basil', 30, 60),
+  chili: crop('chili', 'พริก', 'Chili', 30, 60),
+  garlic: crop('garlic', 'กระเทียม', 'Garlic', 45, 60),
+  shallot: crop('shallot', 'หอมแดง', 'Shallots', 45, 60),
+  lime: crop('lime', 'มะนาว', 'Lime', 45, 60),
+  lemongrass: crop('lemongrass', 'ตะไคร้', 'Lemongrass', 30, 60),
+  cucumber: crop('cucumber', 'แตงกวา', 'Cucumber', 30, 60),
+  papaya: crop('papaya', 'มะละกอ', 'Papaya', 45, 60),
+  watermelon: crop('watermelon', 'แตงโม', 'Watermelon', 45, 60),
+  banana: crop('banana', 'กล้วย', 'Banana', 60, 60),
+  mango: crop('mango', 'มะม่วง', 'Mango', 60, 60),
+  coconut: crop('coconut', 'มะพร้าว', 'Coconut', 60, 60),
+  tea: crop('tea', 'ชา/นม', 'Tea & Milk', 60, 60),
+  coffee: crop('coffee', 'กาแฟ', 'Coffee', 60, 60),
+}
+
+/** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */
+export const MARKET_SHARE = 0.3
+/**
+ * Share of an ingredient's market value paid when the player sells it from the pantry. Kept small:
+ * a full single-crop farm grows far more than dishes use, and at 0.25 selling it out-earned the shop 5-7x.
+ */
+export const SELL_SHARE = 0.02
+export const START_PLOTS = 2
+export const MAX_PLOTS = 9
+/** Price of the next plot; index = plots owned - START_PLOTS. */
+export const PLOT_COSTS: readonly number[] = [10, 75, 1000, 15000, 60000, 250000, 1e6]
+
+/** Fertilizer tier value = yield multiplier; barn tier value = pantry cap per ingredient. */
+export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
+  fertilizer: { tiers: tiers([300, 1.5], [20000, 2.5], [1e6, 4]) },
+  barn: { tiers: tiers([300, 100], [10000, 150], [3e5, 500]) },
+}
+export const BASE_PANTRY_CAP = 60
+/** Each location opens with enough stock for this many of its first dish, so early sales pay in full. */
+export const STARTER_DISHES = 15
+export const FARMHAND_COST = 25000

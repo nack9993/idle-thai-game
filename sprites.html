@@ -3,72 +3,101 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Character preview · Rimtang</title>
+    <title>Sprite preview · Rimtang</title>
   </head>
   <body>
+    <nav class="bar" aria-label="Sections">
+      <span class="brand">Rimtang <b>sprites</b></span>
+      <div class="zone">
+        <span class="zone-name">หน้าร้าน</span>
+        <a href="#customers">ลูกค้า</a>
+        <a href="#vendor">คนขาย</a>
+        <a href="#emotes">อีโมต</a>
+        <a href="#menus">เมนู</a>
+        <a href="#decor">ของตกแต่ง</a>
+        <a href="#locations">ทำเล</a>
+      </div>
+      <div class="zone">
+        <span class="zone-name">ฟาร์ม</span>
+        <a href="#farm-icons-h">วัตถุดิบ</a>
+        <a href="#farm-crops-h">พืช</a>
+        <a href="#farm-animals-h">สัตว์</a>
+        <a href="#farm-pens-h">คอก</a>
+        <a href="#farm-objects-h">ของในฟาร์ม</a>
+      </div>
+      <button type="button" id="pause" class="pause" aria-pressed="false">Pause</button>
+    </nav>
+
     <main class="sheet">
       <header class="top">
-        <h1>ตัวละคร <span>Customer + vendor · 24×32</span></h1>
-        <p>Preview for checking art only. It is not part of the game build. Every frame here comes from <code>src/art/characters.ts</code></p>
+        <h1>สไปรต์ในเกม</h1>
+        <p>Only art the game draws today. Dev page, not part of the build.</p>
       </header>
 
-      <section class="card stage-card" aria-labelledby="stage-h">
-        <h2 id="stage-h">ในฉาก</h2>
-        <p class="hint">Walk in → queue (bored at 15 s, annoyed at 30 s) → dish ready → eat → walk off. Time is sped up 4×.</p>
-        <canvas id="stage" class="px" aria-label="A customer walking through the queue loop"></canvas>
+      <p class="zone-head">หน้าร้าน</p>
+
+      <section class="card" id="customers" aria-labelledby="customers-h">
+        <h2 id="customers-h">ลูกค้า</h2>
+        <p class="hint">Every customer is a sheet character. The street plays the queue loop with each one in turn: walk in, queue (bored at 15 s, annoyed at 30 s), dish ready, eat, walk off. Waiting is sped up 4×.</p>
+        <canvas id="stage" class="px" aria-label="Sheet customers walking through the queue loop"></canvas>
+        <h3>Sheets · walk in four views, then the standing pose</h3>
+        <p class="src"><code>src/art/sheets/</code> · picked per archetype by <code>ARCHETYPE_SHEETS</code> in <code>src/render/customerLook.ts</code></p>
+        <div class="roster" id="sheets"></div>
+        <h3>Visitors · NB3 sheets</h3>
+        <p class="src">One sheet character per boost, prop drawn in · <code>src/render/visitorLook.ts</code></p>
+        <div class="row" id="visitors"></div>
       </section>
 
-      <section class="card inspect" aria-labelledby="inspect-h">
-        <h2 id="inspect-h">ลูกค้า · ดูทีละท่า</h2>
-        <div class="inspect-body">
-          <canvas id="big" class="px" width="240" height="320" aria-label="Selected animation, enlarged"></canvas>
-          <div class="controls">
-            <fieldset><legend>View</legend><div class="seg" id="view"></div></fieldset>
-            <fieldset><legend>Animation</legend><div class="seg" id="anim"></div></fieldset>
-            <fieldset><legend>Mood</legend><div class="seg" id="mood"></div></fieldset>
-            <fieldset><legend>Hair</legend><div class="seg" id="hair"></div></fieldset>
-            <fieldset><legend>Outfit</legend><div class="seg" id="outfit"></div></fieldset>
-            <label class="toggle"><input type="checkbox" id="pause" /> Pause</label>
-          </div>
-        </div>
-        <h3>Frames</h3>
-        <div class="strip" id="strip"></div>
-      </section>
-
-      <section class="card" aria-labelledby="vendor-h">
+      <section class="card" id="vendor" aria-labelledby="vendor-h">
         <h2 id="vendor-h">คนขาย</h2>
-        <p class="hint">Upper body only. The counter hides everything below the brown line. The vendor walks to the station that is cooking or has a dish ready, and skips stations that have their own chef.</p>
-        <div class="vendor-grid" id="vendor"></div>
+        <p class="hint">Upper body only: the counter hides everything below the brown line. Idle and cook show the hidden part faintly.</p>
+        <p class="src"><code>src/art/sheets/rim.ts</code>, <code>src/art/sheets/auntie.ts</code> via <code>vendorFrame</code></p>
+        <div class="menus" id="vendors"></div>
       </section>
 
-      <section class="card" aria-labelledby="moods-h">
-        <h2 id="moods-h">อารมณ์</h2>
-        <div class="moods" id="moods"></div>
-        <h3>Hair</h3>
-        <div class="moods" id="hairs"></div>
-        <h3>Emotes</h3>
-        <div class="moods" id="emotes"></div>
+      <section class="card" id="emotes" aria-labelledby="emotes-h">
+        <h2 id="emotes-h">อีโมต</h2>
+        <p class="src"><code>EMOTES</code> in <code>src/art/characters.ts</code> · drawn at 0.75 in game</p>
+        <div class="row" id="emote-list"></div>
       </section>
-      <section class="card" aria-labelledby="archetypes-h">
-        <h2 id="archetypes-h">ลูกค้าแต่ละแบบ</h2>
-        <p>Looks per archetype (front and back), then their queue fidgets playing from behind.</p>
-        <div class="menus" id="archetypes"></div>
-      </section>
-      <section class="card" aria-labelledby="menus-h">
+
+      <section class="card" id="menus" aria-labelledby="menus-h">
         <h2 id="menus-h">เมนูแต่ละทำเล</h2>
-        <p class="hint">Five dishes per location, in station slot order. From <code>MENUS</code> in <code>src/core/data.ts</code> and <code>DISH</code> in <code>src/art/pixels.ts</code></p>
-        <div class="menus" id="menus"></div>
+        <p class="src">Five dishes per location, in station slot order · <code>MENUS</code> in <code>src/core/data.ts</code>, <code>DISH</code> in <code>src/art/pixels.ts</code></p>
+        <div class="menus" id="menu-list"></div>
       </section>
-      <section class="card" aria-labelledby="decor-h">
+
+      <section class="card" id="decor" aria-labelledby="decor-h">
         <h2 id="decor-h">ของตกแต่งร้าน</h2>
-        <p class="hint">Every decor piece, then each item at tier 1–3 in front of the cart (iPhone 14 layout; cart drawn as a stand-in, hung pieces not shown). From <code>DECOR</code> in <code>src/art/decor.ts</code> and <code>decorPieces</code> in <code>src/render/decor.ts</code></p>
-        <div class="moods" id="decor-pieces"></div>
+        <p class="src"><code>DECOR</code> in <code>src/art/decor.ts</code>, placed by <code>decorPieces</code> in <code>src/render/decor.ts</code></p>
+        <div class="row" id="decor-pieces"></div>
+        <h3>Tiers 1–3 in front of the cart</h3>
+        <p class="hint">iPhone 14 layout. The cart is a stand-in and hung pieces are left out.</p>
         <div class="menus" id="decor-tiers"></div>
       </section>
-      <section class="card" aria-labelledby="locations-h">
+
+      <section class="card" id="locations" aria-labelledby="locations-h">
         <h2 id="locations-h">หน้าร้านแต่ละทำเล</h2>
-        <p class="hint">Each location's shop and surroundings with every decor item at tier 3, day and night (iPhone 14 layout, no HUD). From <code>src/render/themes/</code></p>
-        <div class="menus" id="locations"></div>
+        <p class="src">Shop and surroundings, every decor item at tier 3, day and night (iPhone 14, no HUD) · <code>src/render/themes/</code></p>
+        <div class="menus" id="location-list"></div>
+      </section>
+
+      <p class="zone-head">ฟาร์ม</p>
+
+      <section class="card" id="farm" aria-labelledby="farm-h">
+        <h2 id="farm-h">ฟาร์ม</h2>
+        <p class="src">Imported from <code>art-src/farm/</code> by <code>tools/importFarmArt.ts</code> · <code>src/art/farm.ts</code></p>
+        <h3 id="farm-icons-h">วัตถุดิบ · icons at 1× and 2×</h3>
+        <div class="menus" id="farm-icons"></div>
+        <h3 id="farm-crops-h">พืช · seed → sprout → growing → ripe</h3>
+        <div class="menus" id="farm-crops"></div>
+        <h3 id="farm-animals-h">สัตว์ · two walk frames, then walking</h3>
+        <div class="row" id="farm-animals"></div>
+        <h3 id="farm-pens-h">คอก · tiled pen kit at phone and desktop sizes</h3>
+        <p class="src"><code>src/art/penKit.ts</code> laid out by <code>penKitRuns</code>; pens without a kit keep the code-drawn floor</p>
+        <div class="menus" id="farm-pens"></div>
+        <h3 id="farm-objects-h">ของในฟาร์ม</h3>
+        <div class="row" id="farm-objects"></div>
       </section>
     </main>
     <script type="module" src="/src/preview/sprites.ts"></script>

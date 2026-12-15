@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { hireChef, hireWaiter, tapStation } from '../../src/core/actions'
-import { BASE_PATIENCE_SEC as PATIENCE_SEC, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
+import { hireChef, hireWaiter, plant, startPen, tapStation } from '../../src/core/actions'
+import { BASE_PANTRY_CAP, BASE_PATIENCE_SEC as PATIENCE_SEC, CROPS, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
 import { createInitialState } from '../../src/core/state'
 import { tick } from '../../src/core/tick'
+import { emptyPantry, stock } from './stock'
 import type { GameState } from '../../src/core/types'
 
 function run(s: GameState, seconds: number) {
@@ -28,7 +29,7 @@ describe('tick', () => {
   })
 
   it('cooks on tap, readies after cook time, and pays on the second tap', () => {
-    const s = createInitialState(0)
+    const s = stock(createInitialState(0))
     tick(s, 3)
     tick(s, WALK_IN_SEC)
     const id = s.queue[0].id
@@ -210,5 +211,105 @@ describe('customer identity', () => {
       'moo-ping', 'moo-ping', 'kuay-tiew', 'pad-thai', 'pad-thai', 'som-tam', 'som-tam', 'moo-ping', 'pad-thai', 'pad-thai',
     ])
     expect(s.rngSeed).toBe(1135788953)
+  })
+})
+
+describe('ingredients and the market', () => {
+  function cookAndServe(s: GameState) {
+    tick(s, 3)
+    tick(s, WALK_IN_SEC)
+    tapStation(s, 'moo-ping')
+    tick(s, 2)
+    return tapStation(s, 'moo-ping')[0]
+  }
+
+  it('pays 70% at zero cash with an empty pantry', () => {
+    const s = emptyPantry(createInitialState(0))
+    const e = cookAndServe(s)
+    expect(e.type === 'served' && e.amount.toNumber()).toBeCloseTo(0.7)
+    expect(e.type === 'served' && e.marketCost.toNumber()).toBeCloseTo(0.3)
+    expect(s.cash.toNumber()).toBeCloseTo(0.7)
+  })
+
+  it('pays 100% when the pantry covers the recipe and uses it up', () => {
+    const s = createInitialState(0)
+    s.pantry.pork = 1
+    const e = cookAndServe(s)
+    expect(e.type === 'served' && e.amount.toNumber()).toBe(1)
+    expect(e.type === 'served' && e.marketCost.toNumber()).toBe(0)
+    expect(s.pantry.pork).toBe(0)
+  })
+
+  it('pays partially for a partly covered recipe', () => {
+    const s = createInitialState(0)
+    s.locationIndex = 4
+    s.pantry.flour = 1
+    const e = cookAndServe(s)
+    const factor = 1 - 0.3 * (2 / 3)
+    expect(e.type === 'served').toBe(true)
+    if (e.type !== 'served') return
+    expect(e.amount.div(e.amount.add(e.marketCost)).toNumber()).toBeCloseTo(factor)
+  })
+
+  it('draws at cook start, not at serve', () => {
+    const s = createInitialState(0)
+    s.locationIndex = 4
+    s.pantry.flour = 1
+    tick(s, 3)
+    tick(s, WALK_IN_SEC)
+    tapStation(s, 'moo-ping')
+    expect(s.pantry.flour).toBe(0)
+    expect(s.stations['moo-ping'].cooking?.marketUnits).toBe(2)
+    tick(s, 2)
+    expect(s.stations['moo-ping'].readyMarketUnits).toBe(2)
+  })
+
+  it('chef auto-cook draws the same way', () => {
+    const s = createInitialState(0)
+    s.cash = D(1000)
+    hireChef(s, 'moo-ping')
+    s.pantry.pork = 1
+    for (let i = 0; i < 100 && s.pantry.pork > 0; i++) tick(s, STEP_SEC)
+    expect(s.pantry.pork).toBe(0)
+  })
+
+  it('farmhand harvests and replants ripe plots and restarts ready pens', () => {
+    const s = createInitialState(0)
+    s.farm.hasFarmhand = true
+    s.stations['som-tam'].level = 1 // som-tam uses chili; moo-ping uses pork
+    plant(s, 0, 'chili')
+    run(s, CROPS.chili.growSec + 1)
+    expect(s.pantry.chili).toBe(CROPS.chili.yield)
+    expect(s.farm.plots[0].crop).toBe('chili')
+    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.chili.growSec, 0)
+    const start = s.worldTimeSec
+    startPen(s, 'pork')
+    run(s, CROPS.pork.growSec + 1)
+    expect(s.pantry.pork).toBe(CROPS.pork.yield)
+    expect(s.farm.pens.pork.startedAtSec).toBeCloseTo(start + CROPS.pork.growSec, 0)
+  })
+
+  it('farmhand leaves a plot empty when no open dish uses its crop', () => {
+    const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and shrimp are not
+    s.farm.hasFarmhand = true
+    // Sown before they locked (e.g. at the last location): the player can't start them here.
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    s.farm.pens.shrimp.startedAtSec = 0
+    run(s, Math.max(CROPS.rice.growSec, CROPS.shrimp.growSec) + 1)
+    expect(s.pantry.rice).toBe(CROPS.rice.yield)
+    expect(s.farm.plots[0].crop).toBeNull()
+    expect(s.pantry.shrimp).toBe(CROPS.shrimp.yield)
+    expect(s.farm.pens.shrimp.startedAtSec).toBeNull()
+  })
+
+  it('farmhand skips a plot whose ingredient is at the pantry cap', () => {
+    const s = createInitialState(0)
+    s.farm.hasFarmhand = true
+    s.pantry.rice = BASE_PANTRY_CAP
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    run(s, CROPS.rice.growSec + 1)
+    expect(s.pantry.rice).toBe(BASE_PANTRY_CAP)
+    expect(s.farm.plots[0].plantedAtSec).toBe(0)
+    expect(s.farm.plots[0].crop).toBe('rice')
   })
 })

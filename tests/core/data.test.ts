@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { DISH } from '../../src/art/pixels'
-import { dishFor, LOCATIONS, MENUS, STATIONS } from '../../src/core/data'
+import { ANIMAL_IDS, dishFor, INGREDIENT_IDS, LOCATIONS, MAX_PLOTS, locationIngredients, MENUS, PEN_ORDER, pensFor, PLANT_IDS, PLOT_COSTS, RECIPES, START_PLOTS, STATIONS } from '../../src/core/data'
+import { createInitialState } from '../../src/core/state'
 
 describe('data tables', () => {
   it('lists dishes in spec order', () => {
@@ -38,5 +39,58 @@ describe('data tables', () => {
     expect(dishFor(0, 'moo-ping').nameTh).toBe('หมูปิ้ง')
     expect(dishFor(1, 'moo-ping').id).toBe('luk-chin-ping')
     expect(dishFor(99, 'cha-thai').id).toBe('cha-thai-pun')
+  })
+})
+
+describe('farm data', () => {
+  it('gives every dish a recipe of 1–3 units', () => {
+    for (const menu of Object.values(MENUS)) for (const d of Object.values(menu)) {
+      const units = Object.values(RECIPES[d.id]).reduce((a, b) => a + b!, 0)
+      expect(units, d.id).toBeGreaterThanOrEqual(1)
+      expect(units, d.id).toBeLessThanOrEqual(3)
+    }
+  })
+  it('uses every ingredient in some recipe', () => {
+    const used = new Set(Object.values(RECIPES).flatMap((r) => Object.keys(r)))
+    for (const id of INGREDIENT_IDS) expect(used.has(id), id).toBe(true)
+  })
+  it('matches the spec recipes', () => {
+    expect(RECIPES['moo-ping']).toEqual({ pork: 1 })
+    expect(RECIPES['tom-yum-kung']).toEqual({ shrimp: 1, lemongrass: 1, lime: 1 })
+    expect(RECIPES['khao-niao-mamuang']).toEqual({ rice: 1, mango: 1, coconut: 1 })
+    expect(RECIPES['cha-thai']).toEqual({ tea: 2 })
+  })
+  it('has one plot price per buyable plot', () => expect(PLOT_COSTS).toHaveLength(MAX_PLOTS - START_PLOTS))
+  it('starts a new game with 2 empty plots and starter pork for 15 หมูปิ้ง', () => {
+    const s = createInitialState(0)
+    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: Object.fromEntries(ANIMAL_IDS.map((a) => [a, { startedAtSec: null }])), fertilizer: 0, barn: 0, hasFarmhand: false })
+    expect(s.pantry).toEqual(Object.fromEntries(INGREDIENT_IDS.map((id) => [id, id === 'pork' ? 15 : 0])))
+    expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
+  })
+})
+
+describe('farm ids', () => {
+  it('shows every animal in exactly one pen', () => {
+    expect([...PEN_ORDER].sort()).toEqual([...ANIMAL_IDS].sort())
+  })
+
+  it("derives each location's pens from its recipes", () => {
+    expect(LOCATIONS.map((_, i) => pensFor(i))).toEqual([
+      ['pork', 'shrimp', 'poultry'], ['pork', 'oyster', 'poultry'], ['pork', 'shrimp', 'poultry'],
+      ['pork', 'duck', 'poultry'], ['crab', 'poultry'],
+    ])
+  })
+
+  it('keeps every location to at most 9 ingredients, so the pantry board fits', () => {
+    for (let i = 0; i < LOCATIONS.length; i++) expect(locationIngredients(i).length, LOCATIONS[i].id).toBeLessThanOrEqual(9)
+  })
+
+  it('lists the ingredients a location uses in the order its dishes unlock', () => {
+    expect(locationIngredients(0)).toEqual(['pork', 'papaya', 'chili', 'flour', 'shrimp', 'poultry', 'garlic', 'tea'])
+    expect(locationIngredients(4)).toEqual(['flour', 'poultry', 'shallot', 'coconut', 'crab', 'rice', 'mango', 'tea'])
+  })
+
+  it('splits every ingredient into an animal or a plant', () => {
+    expect([...ANIMAL_IDS, ...PLANT_IDS].sort()).toEqual([...INGREDIENT_IDS].sort())
   })
 })

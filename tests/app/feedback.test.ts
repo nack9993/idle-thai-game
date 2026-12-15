@@ -6,7 +6,12 @@ import { createInitialState } from '../../src/core/state'
 describe('cuesFromTap', () => {
   it('maps a started cook and a serve', () => {
     expect(cuesFromTap([{ type: 'cookStarted', stationId: 'moo-ping', customerId: 1 }])).toEqual(['cookStart'])
-    expect(cuesFromTap([{ type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(5) }])).toEqual(['serve'])
+    expect(cuesFromTap([{ type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(5), marketCost: D(0) }])).toEqual(['serve'])
+  })
+
+  it('maps harvested to the harvest cue', () => {
+    expect(cuesFromTap([{ type: 'harvested', from: { plot: 0 }, crop: 'chili', amount: 60 }])).toEqual(['harvest'])
+    expect(cuesFromTap([{ type: 'harvested', from: { pen: 'pork' }, crop: 'pork', amount: 60 }])).toEqual(['harvest'])
   })
 
   it('acknowledges a tap that did nothing', () => {
@@ -17,6 +22,10 @@ describe('cuesFromTap', () => {
 describe('cuesFromTick', () => {
   it('rings the bell when a visitor arrives', () => {
     expect(cuesFromTick([{ type: 'visitorArrived', boost: 'income' }], createInitialState(0))).toEqual(['visitor'])
+  })
+
+  it('marks a boost running out', () => {
+    expect(cuesFromTick([{ type: 'boostEnded', boost: 'income' }], createInitialState(0))).toEqual(['boostEnd'])
   })
 
   const ready = [{ type: 'dishReady' as const, stationId: 'moo-ping' as const, customerId: 1 }]
@@ -38,7 +47,7 @@ describe('cuesFromTick', () => {
     expect(
       cuesFromTick(
         [
-          { type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(1) },
+          { type: 'served', stationId: 'moo-ping', customerId: 1, amount: D(1), marketCost: D(0) },
           { type: 'cookStarted', stationId: 'moo-ping', customerId: 2 },
           { type: 'customerLeft', customerId: 3 },
         ],

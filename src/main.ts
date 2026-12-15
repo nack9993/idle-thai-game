@@ -1,24 +1,36 @@
+import { effect } from '@preact/signals'
 import { Application } from 'pixi.js'
 import { h, render } from 'preact'
 import { GameController } from './app/controller'
+import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { tapStation } from './core/actions'
+import { buyPlot, collectPen, harvest, plant, startPen, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
+import { isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
+import type { GameEvent, GameState } from './core/types'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
+import { playMusic, resumeMusic, setMusicQuiet } from './platform/music'
+import { trackFor } from './app/musicTrack'
+import { LOCATIONS } from './core/data'
+import { hourOfDay, isNight } from './core/daytime'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
+import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
-import { formatCash } from './ui/format'
+import { formatCash, formatCashFine } from './ui/format'
 import { Hud } from './ui/Hud'
-import { LANG_KEY, parseLang, setLang } from './ui/i18n'
+import { measureSafeInsets } from './ui/safeInsets'
+import { LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
-import { bump, creditOffline, homeOpen, isNewGame, moveHintSeen, nameDialog, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt } from './ui/store'
-import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
+import {
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
+} from './ui/store'
+import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
 
@@ -34,7 +46,11 @@ async function boot() {
   feedback.add(soundSink)
   await loadVnPrefs()
   // Audio may only start from a gesture; every tap also wakes a context iOS suspended.
-  window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
+  const wake = () => {
+    unlockAudio()
+    resumeMusic()
+  }
+  window.addEventListener('pointerdown', wake, { capture: true, passive: true })
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
@@ -62,6 +78,8 @@ async function boot() {
   document.getElementById('game')!.appendChild(app.canvas)
 
   const scene = new ShopScene(app, formatCash, devicePixelRatio)
+  scene.formatFloat = formatCashFine
+  scene.marketLabel = (cost) => `${t('market')} −${cost}`
   setStationRect((id) => scene.stationScreenRect(id))
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'
@@ -84,36 +102,100 @@ async function boot() {
     feedback.emitAll(cuesFromTap(events))
     bump()
   }
-  const fitHud = () => document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+  // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
+  const farm = new FarmScene(app, formatCash, devicePixelRatio)
+  effect(() => {
+    farm.visible = openTab.value === 'farm'
+    scene.visible = !farm.visible
+    if (!farm.visible) farmPopover.value = null
+  })
+  /** Runs a farm action that yields events: harvest floats in the scene, plus the harvest cue. */
+  const farmHarvest = (fn: (s: GameState) => GameEvent[]) => {
+    const events = controller.dispatch(fn)
+    farm.play(events)
+    feedback.emitAll(cuesFromTap(events))
+    bump()
+  }
+  farm.onPlotTap((i) => {
+    const s = controller.state
+    const plot = s.farm.plots[i]
+    if (!plot) {
+      if (i === s.farm.plots.length && !actCue('buy', buyPlot)) feedback.emit('deny')
+      return
+    }
+    if (plot.crop === null) {
+      if (!actCue('plant', (x) => plant(x, i, selectedSeed.value))) feedback.emit('deny')
+    }
+    else if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
+  })
+  farm.onPenTap((a) => {
+    const s = controller.state
+    if (s.farm.pens[a].startedAtSec === null) {
+      if (!actCue('feed', (x) => startPen(x, a))) feedback.emit('deny')
+    }
+    else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
+  })
+  farm.onObjectTap((id) => (farmPopover.value = id))
+
+  const fitHud = () => {
+    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+    safeInsets.value = measureSafeInsets()
+  }
   fitHud()
+  // The farm keeps clear of the overlay, which sits inside the safe area.
+  effect(() => farm.resize(app.screen.width, app.screen.height, safeInsets.value))
   window.addEventListener('resize', () => {
     fitHud()
     scene.resize(app.screen.width, app.screen.height)
+    farm.resize(app.screen.width, app.screen.height, safeInsets.value)
   })
 
   // Dev tools only exist in `npm run dev`; the import is dropped from production builds.
   let devTick: ((dtSec: number) => void) | null = null
   if (import.meta.env.DEV) devTick = (await import('./ui/dev/DevPanel')).mountDevPanel()
 
+  // Set once the cloud save is wired up; stays null for guests without Firebase config.
+  let cloud: CloudHooks | null = null
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000
     devTick?.(dt)
+    cloud?.tick(dt)
     const before = controller.stepCount
     const events = controller.frame(dt)
     scene.play(events)
+    farm.play(events)
     if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
     scene.sync(controller.state)
     scene.update(dt)
+    farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()
+  })
+
+  // Background music follows the screen: the title tune, the farm, or the current location's
+  // tune, quieter at night. `version` re-runs this as the game state moves on.
+  effect(() => {
+    version.value
+    const s = controller.state
+    setMusicQuiet(isNight(hourOfDay(s.worldTimeSec)))
+    const track = trackFor({
+      story: storyOpen.value !== null,
+      home: homeOpen.value,
+      farm: openTab.value === 'farm',
+      locationId: LOCATIONS[s.locationIndex].id,
+    })
+    if (track) playMusic(track)
   })
 
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
       suspendAudio()
       void controller.save()
+      cloud?.hidden()
       return
     }
     unlockAudio()
+    cloud?.visible()
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
     creditOffline(r.earned)
@@ -121,6 +203,19 @@ async function boot() {
   })
 
   render(h(Hud, {}), document.getElementById('hud')!)
+
+  // The cloud save loads after Home is up and never blocks play; without config no Firebase code loads.
+  if (import.meta.env.VITE_FIREBASE_API_KEY) {
+    void (async () => {
+      try {
+        const [{ initFirebase }, { startCloud }] = await Promise.all([import('./platform/firebase'), import('./cloudBoot')])
+        const fb = initFirebase()
+        if (fb) cloud = startCloud(fb, controller, { onAdopted: finishTutorial })
+      } catch (e) {
+        console.warn('cloud save unavailable', e)
+      }
+    })()
+  }
 }
 
 void boot()

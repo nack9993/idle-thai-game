@@ -2,22 +2,23 @@
  * Turns an assembled 4-direction walk sheet (from the nb3-pixel-character-craft pipeline) into a
  * sprite module the scene can draw like the code-drawn customers.
  *
- *   npx tsx tools/importSheet.ts <sheet.png> <id>
+ *   npx tsx tools/importSheet.ts <sheet.png> <id> [mergeDist]
  *   npx tsx tools/importSheet.ts pixel_chars/uni_girl/out/uni_girl_walk_lockhead.png uniGirl
  *
- * The sheet is 8 columns of 32×32 cells, rows S, E, N, W, on a transparent background.
+ * The sheet is 8 columns of square cells, rows S, E, N, W, on a transparent background. An optional 5th
+ * row holds a standing pose per view in its first 4 cells (front, right, back, left). The cell size
+ * comes from the sheet itself (width / 8), so 32px (chibi_32) and 48px (cozy_48) sheets both work.
  * AI sheets carry JPEG noise (hundreds of near-identical colours), so colours are merged greedily,
- * most common first, into one palette entry when within MERGE_DIST. The darkest entry becomes the
+ * most common first, into one palette entry when within MERGE_DIST. The darkest common entry becomes the
  * ink outline `k`, which the rim light looks for. Written to src/art/sheets/<id>.ts.
  */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { PNG } from 'pngjs'
 
-const CELL = 32
 const FRAMES = 8
 const VIEWS = ['front', 'right', 'back', 'left'] as const
-/** RGB distance under which two colours count as the same one. */
+/** RGB distance under which two colours count as the same one; the optional 3rd argument overrides it. */
 const MERGE_DIST = 20
 /** Palette keys for the non-outline colours; `.` is empty, `k` ink and `y` the rim light. */
 const KEYS = 'ABCDEFGHIJLMNOPQRSTUVWXYZabcdefghijlmnopqrstuvwxz0123456789'
@@ -27,14 +28,17 @@ type Rgb = [number, number, number]
 const ROOT = resolve(import.meta.dirname, '..')
 
 function main(): void {
-  const [src, id] = process.argv.slice(2)
-  if (!src || !/^[a-z][A-Za-z0-9]*$/.test(id ?? '')) {
-    console.error('usage: tsx tools/importSheet.ts <sheet.png> <camelCaseId>')
+  const [src, id, mergeArg] = process.argv.slice(2)
+  const mergeDist = mergeArg === undefined ? MERGE_DIST : Number(mergeArg)
+  if (!src || !/^[a-z][A-Za-z0-9]*$/.test(id ?? '') || !(mergeDist > 0)) {
+    console.error('usage: tsx tools/importSheet.ts <sheet.png> <camelCaseId> [mergeDist]')
     process.exit(1)
   }
   const png = PNG.sync.read(readFileSync(resolve(ROOT, src)))
-  if (png.width !== CELL * FRAMES || png.height !== CELL * VIEWS.length) {
-    throw new Error(`expected ${CELL * FRAMES}×${CELL * VIEWS.length}, got ${png.width}×${png.height}`)
+  const CELL = png.width / FRAMES
+  const rowsDown = png.height / CELL
+  if (!Number.isInteger(CELL) || (rowsDown !== VIEWS.length && rowsDown !== VIEWS.length + 1)) {
+    throw new Error(`expected ${FRAMES} square cells across and ${VIEWS.length} (or ${VIEWS.length + 1} with standing poses) down, got ${png.width}×${png.height}`)
   }
   const at = (x: number, y: number): Rgb | null => {
     const i = (y * png.width + x) * 4
@@ -58,7 +62,7 @@ function main(): void {
   const lookup = new Map<string, number>()
   for (const { c, n } of [...counts.values()].sort((a, b) => b.n - a.n)) {
     let best = -1
-    for (let i = 0; i < entries.length; i++) if (dist(entries[i].c, c) <= MERGE_DIST && (best < 0 || dist(entries[i].c, c) < dist(entries[best].c, c))) best = i
+    for (let i = 0; i < entries.length; i++) if (dist(entries[i].c, c) <= mergeDist && (best < 0 || dist(entries[i].c, c) < dist(entries[best].c, c))) best = i
     if (best < 0) {
       best = entries.length
       entries.push({ c, n: 0 })
@@ -67,9 +71,11 @@ function main(): void {
     lookup.set(c.join(','), best)
   }
   const luma = (c: Rgb) => 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
-  const ink = entries.reduce((d, e, i) => (luma(e.c) < luma(entries[d].c) ? i : d), 0)
+  // The outline is the darkest colour that is used a lot: a few stray near-black pixels must not win.
+  const total = entries.reduce((t, e) => t + e.n, 0)
+  const ink = entries.reduce((d, e, i) => (e.n >= total * 0.02 && luma(e.c) < luma(entries[d].c) ? i : d), 0)
   const others = entries.map((_, i) => i).filter((i) => i !== ink)
-  if (others.length > KEYS.length) throw new Error(`${entries.length} colours; raise MERGE_DIST`)
+  if (others.length > KEYS.length) throw new Error(`${entries.length} colours; pass a mergeDist above ${mergeDist}`)
   const keyOf = new Map<number, string>([[ink, 'k']])
   others.forEach((i, n) => keyOf.set(i, KEYS[n]))
   const hex = (c: Rgb) => '0x' + c.map((v) => v.toString(16).padStart(2, '0')).join('')
@@ -124,7 +130,13 @@ function main(): void {
     for (const f of frames) walk.push(`      [`, ...f.map((r) => `        '${r}',`), `      ],`)
     walk.push(`    ],`)
   })
-  out.push(`  },`, `  walk: {`, ...walk, `  },`, `}`, ``)
+  out.push(`  },`, `  walk: {`, ...walk, `  },`)
+  if (rowsDown > VIEWS.length) {
+    out.push(`  idle: {`)
+    VIEWS.forEach((view, col) => out.push(`    ${view}: [`, ...cellRows(col, VIEWS.length).map((r) => `      '${r}',`), `    ],`))
+    out.push(`  },`)
+  }
+  out.push(`}`, ``)
 
   mkdirSync(resolve(ROOT, 'src/art/sheets'), { recursive: true })
   const dest = resolve(ROOT, `src/art/sheets/${id}.ts`)

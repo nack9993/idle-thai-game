@@ -1,7 +1,10 @@
 import type { Light } from '../lightmap'
 import { CART_H, CART_W } from '../layout'
-import { INK, type LocationTheme, type Paint, type Stage, shopLights } from './paint'
-import { roofSign } from './soi'
+import type { Sprite } from '../../art/pixels'
+import { SHOP_HANG } from '../../art/farmSprites'
+import { INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
+import { HANG_STREET as T } from '../../art/streetArt'
+import { streetTiles, streetUrls, walkTop } from './streetTiles'
 
 /** Mall: a food court kiosk on polished tiles, glass shopfronts behind, the sky only through the windows. */
 const C = {
@@ -11,11 +14,8 @@ const C = {
   shine: 0xffffff,
   wall: 0xf2efe9,
   wallShade: 0xd9d4cc,
-  counter: 0xfafafa,
-  brand: 0x18a39a,
   brandDark: 0x0f6e68,
   glass: 0x9fc9d6,
-  glassDark: 0x6f9fb0,
   frame: 0x8b8f95,
   ficus: 0x3f8f4a,
   ficusDark: 0x2c6b36,
@@ -23,9 +23,7 @@ const C = {
   sky: 0x9fd3f2,
   skyline: 0x7fa9c6,
   cloud: 0xf4fbff,
-  steel: 0xb7bcc2,
   steelDark: 0x6b7076,
-  led: 0xfff6d8,
   glow: 0xfff3cf,
   bulb: 0xffffff,
 } as const
@@ -33,19 +31,27 @@ const C = {
 /** Other shops' sign bands along the glass fronts. */
 const SHOP_BANDS = [0xe0533d, 0x2f6fb8, 0xf2b134, 0x9a5fc8] as const
 
-/** Spots along the LED strip under the fascia. */
-const LEDS = [16, 40, 72, 96].map((x) => ({ x, y: 24 }))
+/** Spots along the kiosk art's ceiling light tube. */
+const LEDS = [44, 64].map((x) => ({ x, y: 26 }))
 
 const TILE = 16
 
-/** The clerestory window across the top of the hall. */
+/** The clerestory window across the top of the hall (the code-drawn one: the fallback backdrop). */
 function windowBand(s: Stage): { x: number; y: number; w: number; h: number } {
   const h = Math.max(0, s.walkEnd - 34)
   return { x: 0, y: 0, w: s.W, h }
 }
 
+/** The clerestory window in the hall art, clipped to the stage; empty when it is above the top. */
+function artWindow(s: Stage): { x: number; y: number; w: number; h: number }[] {
+  const y = walkTop(s, T, WALK_TRIM) + ART_WINDOW.y
+  const top = Math.max(0, y)
+  const h = y + ART_WINDOW.h - top
+  return h > 0 ? [{ x: 0, y: top, w: s.W, h }] : []
+}
+
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, H, walkEnd, cartX, cartY } = s
+  const { W, H, walkEnd } = s
   // Clerestory window: sky and a far skyline, behind mullions.
   const win = windowBand(s)
   if (win.h > 0) {
@@ -92,57 +98,41 @@ function drawBackdrop(p: Paint, s: Stage): void {
   for (let x = 20; x < W; x += 48) {
     for (let y = walkEnd + 8; y < H; y += 40) p(x, y, 3, 10, C.shine, 0.45)
   }
-
-  p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.15)
+  drawOver(p, s)
 }
 
+/** The kiosk's shadow; the floor art has its own shine. */
+function drawOver(p: Paint, s: Stage): void {
+  p(s.cartX + 4, s.cartY + CART_H - 6, CART_W - 4, 6, INK, 0.15)
+}
+
+/** Rows of floor under the shopfronts in the art, hidden under the baseboard strip. */
+const WALK_TRIM = 23
+/** The clerestory window's rows in the hall art, tile pixels. */
+const ART_WINDOW = { y: 7, h: 14 }
+
+/** The tile border across the floor, between the queue's first two rows (its bottom row). */
+function laneYs(s: Stage): number[] {
+  return [Math.round((s.row0 + s.row1) / 2) - 14 + T.lane.h - 1]
+}
+
+/** The kiosk art stops 13 rows short of CART_H: repeat a plain row of its teal counter front to reach the floor. */
+const STRETCH_ROW = 77
+const KIOSK: Sprite = (() => {
+  const add = CART_H + 2 - SHOP_HANG.h
+  const rows = [...SHOP_HANG.rows.slice(0, STRETCH_ROW + 1), ...Array<string>(add).fill(SHOP_HANG.rows[STRETCH_ROW]), ...SHOP_HANG.rows.slice(STRETCH_ROW + 1)]
+  return { ...SHOP_HANG, h: rows.length, rows }
+})()
+
+/** The kiosk's canopy is 2px wider than its body on each side. */
+const ART = { dx: -2, dy: -1, overhang: 2 }
+
 function drawShop(p: Paint): void {
-  // White tiled back wall with menu light boxes either side of the vendor.
-  p(6, 20, 100, 31, C.wall)
-  for (let y = 26; y < 51; y += 5) p(6, y, 100, 1, C.wallShade)
-  for (const x of [8, 84]) {
-    p(x, 27, 20, 12, INK)
-    p(x + 1, 28, 18, 10, C.led)
-    for (let k = 0; k < 3; k++) {
-      p(x + 2 + k * 6, 29, 4, 4, [0xd9473b, 0xf2b134, 0x78c24a][k])
-      p(x + 2 + k * 6, 34, 4, 1, C.steelDark)
-    }
-  }
-  // Steel hood and a bain-marie.
-  p(36, 25, 40, 4, INK)
-  p(37, 26, 38, 2, C.steel)
-  p(84, 42, 20, 8, INK)
-  p(85, 43, 18, 7, C.steel)
-  for (let x = 86; x < 102; x += 6) p(x, 43, 5, 2, C.steelDark)
+  paintArt(p, KIOSK, 0, SHOP_COUNTER_TOP, ART)
+}
 
-  // Slim white columns.
-  for (const x of [2, 106]) {
-    p(x, 10, 4, 80, INK)
-    p(x + 1, 10, 2, 80, C.counter)
-  }
-
-  // Brand fascia with an LED strip.
-  p(0, 11, 112, 14, INK)
-  p(1, 12, 110, 9, C.brand)
-  p(1, 14, 110, 1, C.counter)
-  p(1, 21, 110, 2, C.brandDark)
-  p(1, 23, 110, 1, C.led)
-
-  // Backlit menu board.
-  roofSign(p, C.counter, C.brand, C.steelDark)
-
-  // Quartz counter top over a brand panel.
-  p(1, 49, 110, 5, INK)
-  p(2, 50, 108, 3, C.counter)
-  p(2, 52, 108, 1, C.wallShade)
-  p(1, 53, 110, 24, INK)
-  p(2, 54, 108, 22, C.brandDark)
-  p(2, 54, 108, 2, C.brand)
-  // Kick plate, standing on the floor.
-  p(1, 76, 110, 12, INK)
-  p(2, 77, 108, 10, C.steel)
-  p(2, 77, 108, 1, C.counter)
-  p(2, 84, 108, 3, C.steelDark)
+function drawShopFront(p: Paint): void {
+  paintArt(p, KIOSK, SHOP_COUNTER_TOP, CART_H, ART)
 }
 
 function lights(s: Stage): Light[] {
@@ -157,15 +147,17 @@ function lights(s: Stage): Light[] {
 export const hang: LocationTheme = {
   id: 'hang',
   drawShop,
+  drawShopFront,
+  traysInArt: true,
+  eaves: ART.overhang,
   drawBackdrop,
+  tiles: { urls: streetUrls(T), place: (s) => streetTiles(s, T, { laneYs: laneYs(s), walkTrim: WALK_TRIM }), drawOver },
   lights,
   glowSpots: LEDS,
   glowColor: C.glow,
   bulbColor: C.bulb,
   signInk: C.brandDark,
   indoor: 0.65,
-  sky: (s) => {
-    const w = windowBand(s)
-    return w.h > 0 ? [w] : []
-  },
+  // The sky shows through the art's window; the night tint must darken that patch, not the code-drawn one.
+  sky: artWindow,
 }

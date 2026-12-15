@@ -1,6 +1,7 @@
-import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
+import { feedback } from '../app/feedback'
+import { ICON, type Sprite, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
-import { dayNumber, hourOfDay, isNight } from '../core/daytime'
+import { darkness, dayNumber, hourOfDay } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
@@ -16,29 +17,25 @@ import { BoostChips } from './BoostChips'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
+import { PantryPanel } from './panels/PantryPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
+import { FarmHud } from './FarmHud'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { SavePickModal } from './SavePickModal'
 import { ShopNameModal } from './ShopNameModal'
 import { VNPlayer } from './vn/VNPlayer'
 
 type PanelTab = Exclude<Tab, null>
+/** Tabs that open a sheet over the shop; the farm swaps the whole scene instead. */
+type SheetTab = Exclude<PanelTab, 'farm'>
 
 /** Each panel is a different object from the stall: the menu is the chalkboard. */
 const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
-  shop: { icon: ICON.cart, label: 'tabShop', skin: 'board' },
-  staff: { icon: ICON.chef, label: 'tabStaff', skin: 'clip' },
-  upgrades: { icon: ICON.up, label: 'tabUpgrades', skin: 'card' },
-}
-
-/** Round pixel badge that holds the icon at the left end of a meter bar. */
-function Medal({ sprite, scale = 3 }: { sprite: Sprite; scale?: number }) {
-  return (
-    <span class="medal">
-      <span class="medal-face">
-        <PixelIcon sprite={sprite} scale={scale} />
-      </span>
-    </span>
-  )
+  shop: { icon: TAB_ICON.cart, label: 'tabShop', skin: 'board' },
+  staff: { icon: TAB_ICON.chef, label: 'tabStaff', skin: 'clip' },
+  upgrades: { icon: TAB_ICON.up, label: 'tabUpgrades', skin: 'card' },
+  farm: { icon: TAB_ICON.farm, label: 'tabFarm', skin: '' },
+  pantry: { icon: TAB_ICON.crate, label: 'tabPantry', skin: 'crate' },
 }
 
 function TabButton({ id }: { id: PanelTab }) {
@@ -48,9 +45,12 @@ function TabButton({ id }: { id: PanelTab }) {
       class={`slot-btn${open ? ' pressed' : ''}`}
       data-tut={`tab-${id}`}
       aria-pressed={open}
-      onClick={() => (openTab.value = open ? null : id)}
+      onClick={() => {
+        feedback.emit(open ? 'close' : 'open')
+        openTab.value = open ? null : id
+      }}
     >
-      <PixelIcon sprite={TABS[id].icon} scale={3} />
+      <PixelIcon sprite={TABS[id].icon} scale={1.5} />
       <span class="slot-label">{t(TABS[id].label)}</span>
     </button>
   )
@@ -65,57 +65,59 @@ function MoveButton() {
   const progress = last ? 0 : Math.min(1, s.cash.div(lease).toNumber())
   return (
     <button
-      class={`slot-btn wide${ready ? ' ready' : ''}`}
+      class={`slot-btn move${ready ? ' ready' : ''}`}
       data-tut="move"
       aria-haspopup="dialog"
-      onClick={() => (mapOpen.value = true)}
+      onClick={() => {
+        feedback.emit('open')
+        mapOpen.value = true
+      }}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
     >
       <PixelIcon sprite={ICON.truck} scale={3} />
-      <span class="move-text">
-        <span class="move-label">{t('prestige')}</span>
-        {!last && (
-          <span class="meter" aria-hidden="true">
-            <i style={{ width: `${progress * 100}%` }} />
-          </span>
-        )}
-      </span>
+      {!last && (
+        <span class="meter" aria-hidden="true">
+          <i style={{ width: `${progress * 100}%` }} />
+        </span>
+      )}
+      <span class="slot-label">{t('prestige')}</span>
     </button>
   )
 }
 
-/** Waiting customers against seats, one cell per seat. */
+/** Waiting customers against seats, one cell per seat; the count sits under the bar. */
 function SeatsBar() {
   const s = controller().state
   const cap = seatCapacity(s)
   const used = Math.min(cap, s.queue.length)
   return (
-    <div class="bar" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
-      <Medal sprite={ICON.stool} />
-      <span class="well cells">
-        {Array.from({ length: cap }, (_, i) => (
-          <i key={i} class={i < used ? 'on' : undefined} />
-        ))}
-        <span class="cells-count">
-          {used}/{cap}
+    <div class="seats" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
+      <div class="bar seat-bar">
+        <span class="cells">
+          {Array.from({ length: cap }, (_, i) => (
+            <i key={i} class={i < used ? 'on' : undefined} />
+          ))}
         </span>
+      </div>
+      <span class="cells-count">
+        {used}/{cap}
       </span>
     </div>
   )
 }
 
-/** In-game day count and clock, e.g. "วันที่ 12 · 18:30". */
+/** In-game day count and clock, e.g. "วันที่ 12 · 18:30", on a noon, dusk/dawn or night pill. */
 function DayBadge() {
   const s = controller().state
   const hour = hourOfDay(s.worldTimeSec)
-  const night = isNight(hour)
+  const dark = darkness(hour)
+  const phase = dark === 0 ? 'noon' : dark === 1 ? 'night' : 'dusk'
   const hh = Math.floor(hour)
   const mm = Math.floor((hour - hh) * 6) * 10
   const clock = `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}`
   const day = dayNumber(s.worldTimeSec)
   return (
-    <div class={`soi-day${night ? ' night' : ''}`} aria-label={`${t('day')} ${day} ${clock}`}>
-      <PixelIcon sprite={night ? MOON : SUN} scale={2} />
+    <div class={`soi-day ${phase}`} aria-label={`${t('day')} ${day} ${clock}`}>
       <span>
         {t('day')} {day}
       </span>
@@ -133,6 +135,7 @@ export function Hud() {
       <Home />
       <VNPlayer />
       <ShopNameModal />
+      <SavePickModal />
     </>
   )
 }
@@ -142,17 +145,17 @@ function HudBody() {
   void version.value
   const s = controller().state
   const tab = openTab.value
-  const { item: shown, leaving } = usePresence(tab)
+  const farm = tab === 'farm'
+  const { item: shown, leaving } = usePresence<SheetTab>(farm ? null : tab)
   const loc = LOCATIONS[s.locationIndex]
   return (
     <>
-      <header class="hud-top">
+      {farm && <FarmHud />}
+
+      {!farm && <header class="hud-top">
         <div class="meters">
           <div class="bar cash" aria-live="off">
-            <Medal sprite={COIN} />
-            <span class="well">
-              <span class="cash-amount">{formatCash(s.cash)}</span>
-            </span>
+            <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
           <SeatsBar />
           <BoostChips />
@@ -163,19 +166,17 @@ function HudBody() {
             <span class="soi-en">{loc.nameEn}</span>
           </div>
           <div class="soi-row">
-            <button class="home-btn" aria-label={t('home')} onClick={goHome}>
-              <PixelIcon sprite={HOME} scale={2} />
-            </button>
+            <button class="home-btn" aria-label={t('home')} onClick={goHome} />
             <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
-              <PixelIcon sprite={STAR} scale={2} />
               {s.stars}
             </div>
           </div>
           <DayBadge />
         </div>
-      </header>
+      </header>}
 
-      <Tutorial />
+      {/* The shop tutorial points at the cart, which the farm hides. */}
+      {!farm && <Tutorial />}
 
       {shown && (
         <section
@@ -184,10 +185,13 @@ function HudBody() {
         >
           <h2 class="panel-title">
             <span key={shown} class="title-swap">
-              <PixelIcon sprite={TABS[shown].icon} scale={2} />
+              <PixelIcon sprite={TABS[shown].icon} scale={1} />
               {t(TABS[shown].label)}
             </span>
-            <button class="close" aria-label={t('close')} onClick={() => (openTab.value = null)}>
+            <button class="close" aria-label={t('close')} onClick={() => {
+              feedback.emit('close')
+              openTab.value = null
+            }}>
               <PixelIcon sprite={ICON.close} scale={2} />
             </button>
           </h2>
@@ -195,6 +199,7 @@ function HudBody() {
             {shown === 'shop' && <StationsPanel />}
             {shown === 'staff' && <StaffPanel />}
             {shown === 'upgrades' && <UpgradesPanel />}
+            {shown === 'pantry' && <PantryPanel />}
           </div>
         </section>
       )}
@@ -203,6 +208,8 @@ function HudBody() {
         <TabButton id="shop" />
         <TabButton id="staff" />
         <TabButton id="upgrades" />
+        <TabButton id="farm" />
+        <TabButton id="pantry" />
         <MoveButton />
       </nav>
 

@@ -29,6 +29,7 @@ const TEXT: Record<Step['id'], { point: I18nKey; goal?: I18nKey }> = {
   level: { point: 'tutLevel', goal: 'tutLevelGoal' },
   chef: { point: 'tutChef', goal: 'tutChefGoal' },
   unlock: { point: 'tutUnlock', goal: 'tutUnlockGoal' },
+  farm: { point: 'tutFarm' },
 }
 
 /** Keeps the bubble this far from the screen edges (CSS px). */
@@ -42,6 +43,11 @@ function setProgress(n: number): void {
 function markMoveSeen(): void {
   moveHintSeen.value = true
   void localStorageStore.set(MOVE_HINT_KEY, '1')
+}
+
+/** Ends the tutorial, e.g. when a progressed save replaced a new game. */
+export function finishTutorial(): void {
+  if (tutorialStep.value < TUTORIAL_DONE) setProgress(TUTORIAL_DONE)
 }
 
 /** Starts the tutorial over, e.g. for a new game. */

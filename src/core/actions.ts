@@ -1,11 +1,14 @@
-import { MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
+import { CROPS, MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
+import { canGrow, collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost, sellPrice } from './farm'
+
+export { collectPen, harvest }
 import { canPrestige, prestigeStarsFor } from './offline'
 import { cleanShopName } from './shopName'
-import { createInitialState } from './state'
+import { createInitialState, starterPantry } from './state'
 import { serve, startCooking } from './tick'
-import type { GameEvent, GameState, StationId, UpgradeId } from './types'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, PlantId, StationId, UpgradeId } from './types'
 
 export function canAfford(s: GameState, cost: Decimal): boolean {
   return s.cash.gte(cost)
@@ -53,6 +56,61 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   return true
 }
 
+/** Sowing: only plants, never animals, and only what an open dish uses; the plot must exist and be empty. */
+export function plant(s: GameState, i: number, crop: PlantId): boolean {
+  const plot = s.farm.plots[i]
+  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop)) return false
+  plot.crop = crop
+  plot.plantedAtSec = s.worldTimeSec
+  return true
+}
+
+export function startPen(s: GameState, a: AnimalId): boolean {
+  const pen = s.farm.pens[a]
+  if (!pen || pen.startedAtSec !== null || !canGrow(s, a)) return false
+  pen.startedAtSec = s.worldTimeSec
+  return true
+}
+
+/** Collects every ripe plot, then every ready pen. */
+export function harvestAll(s: GameState): GameEvent[] {
+  const events: GameEvent[] = []
+  s.farm.plots.forEach((_, i) => events.push(...harvest(s, i)))
+  for (const a of Object.keys(s.farm.pens) as AnimalId[]) events.push(...collectPen(s, a))
+  return events
+}
+
+export function buyPlot(s: GameState): boolean {
+  if (!pay(s, plotCost(s))) return false
+  s.farm.plots.push({ crop: null, plantedAtSec: 0 })
+  return true
+}
+
+export function buyFarmUpgrade(s: GameState, id: FarmUpgradeId): boolean {
+  if (!pay(s, farmUpgradeCost(s, id))) return false
+  s.farm[id] += 1
+  return true
+}
+
+export function hireFarmhand(s: GameState): boolean {
+  if (!pay(s, farmhandCost(s))) return false
+  s.farm.hasFarmhand = true
+  return true
+}
+
+/**
+ * Sells up to `n` units of an ingredient from the pantry. The cash is not counted as earnings, so
+ * selling never adds prestige stars. Returns the cash paid, or null when there was nothing to sell.
+ */
+export function sellIngredient(s: GameState, id: IngredientId, n: number): Decimal | null {
+  const sold = Math.min(Math.floor(n), s.pantry[id])
+  if (sold <= 0) return null
+  const paid = sellPrice(s, id, sold)
+  s.pantry[id] -= sold
+  s.cash = s.cash.add(paid)
+  return paid
+}
+
 /** Player tap: serve a ready dish, otherwise start cooking for a waiting customer. */
 export function tapStation(s: GameState, id: StationId): GameEvent[] {
   if (s.stations[id].readyFor !== null) return serve(s, id)
@@ -77,7 +135,9 @@ export function prestige(s: GameState, nowMs: number): boolean {
     worldTimeSec: s.worldTimeSec,
     shopName: s.shopName,
     eventSeed: s.eventSeed,
+    farm: s.farm,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
+  s.pantry = starterPantry(s.locationIndex)
   return true
 }

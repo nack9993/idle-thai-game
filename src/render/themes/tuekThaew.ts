@@ -1,7 +1,10 @@
 import type { Light } from '../lightmap'
 import { CART_H, CART_W } from '../layout'
-import { hash, INK, type LocationTheme, type Paint, type Stage, shopLights } from './paint'
-import { road, roofSign } from './soi'
+import { SHOP_TUEK_THAEW } from '../../art/farmSprites'
+import { hash, INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
+import { road } from './soi'
+import { TUEK_THAEW_STREET as T } from '../../art/streetArt'
+import { repeatsX, streetTiles, streetUrls, walkTop } from './streetTiles'
 
 /** Shophouse: the ground floor of a row house, shutters folded back, under a sky of tangled wires. */
 const C = {
@@ -15,12 +18,6 @@ const C = {
   concreteDark: 0x9f978b,
   wire: 0x2a2230,
   ac: 0xe6e6e0,
-  tile: 0x3f8a6a,
-  tileLight: 0x5fa886,
-  backTile: 0xcfe0d4,
-  steel: 0xb7bcc2,
-  steelDark: 0x5f676e,
-  wood: 0x6e3f22,
   gold: 0xf2c14e,
   road: 0x7f7b78,
   roadDark: 0x6f6b68,
@@ -29,10 +26,9 @@ const C = {
   lane: 0xf2d16b,
   bulb: 0xffe58a,
   glow: 0xffd56a,
-  chicken: 0xf0c27a,
 } as const
 
-/** Bare bulbs on flex hanging from the lintel. */
+/** The shop art's two bare bulbs hanging from the lintel. */
 const BULBS = [
   { x: 28, y: 29 },
   { x: 84, y: 29 },
@@ -40,18 +36,28 @@ const BULBS = [
 
 const UNIT = 44
 
-/** Where the shophouse row's upper windows are, for their night light. */
-function windows(s: Stage): { x: number; y: number }[] {
-  const out: { x: number; y: number }[] = []
-  for (let i = 0, x = -6; x < s.W; i++, x += UNIT) {
-    const y = s.walkEnd - 46
-    if (y > 2 && hash(i + 5) % 3 !== 0) out.push({ x: x + UNIT / 2, y })
+/** The upper windows in the shophouse art, tile pixels: one per house. */
+const ART_WINDOWS = [
+  { x: 7, y: 8, w: 43, h: 18 },
+  { x: 64, y: 9, w: 43, h: 17 },
+  { x: 122, y: 7, w: 43, h: 18 },
+]
+
+/** The art's upper windows that are lit at night (most of them), world pixels. */
+function windows(s: Stage): { x: number; y: number; w: number; h: number }[] {
+  const top = walkTop(s, T)
+  const out: { x: number; y: number; w: number; h: number }[] = []
+  for (const base of repeatsX(s, T.walk.w)) {
+    ART_WINDOWS.forEach((w, i) => {
+      const y = top + w.y
+      if (y + w.h > 0 && hash(base * 3 + i + 5) % 3 !== 0) out.push({ x: base + w.x, y, w: w.w, h: w.h })
+    })
   }
   return out
 }
 
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, walkEnd, cartX, cartY } = s
+  const { W, walkEnd } = s
 
   // A row of shophouses, one unit every UNIT px.
   for (let i = 0, x = -6; x < W; i++, x += UNIT) {
@@ -111,99 +117,47 @@ function drawBackdrop(p: Paint, s: Stage): void {
     p(r % W, y, 8 + (r % 9), 4 + (r % 3), C.patch)
   }
 
-  p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.22)
+  cartShadow(p, s)
+}
+
+function cartShadow(p: Paint, s: Stage): void {
+  p(s.cartX + 4, s.cartY + CART_H - 6, CART_W - 4, 6, INK, 0.22)
+}
+
+/** Lane lines (their strip's bottom row): level with the cart's counter, and between the queue's rows. */
+function laneYs(s: Stage): number[] {
+  return [s.cartY + CART_H - 22, Math.round((s.row0 + s.row1) / 2) - 8].map((y) => y + T.lane.h - 1)
 }
 
 function drawShop(p: Paint): void {
-  // Back wall: pale green tiles.
-  p(6, 20, 100, 31, C.backTile)
-  for (let x = 8; x < 106; x += 6) p(x, 25, 1, 26, C.facadeB, 0.6)
-  for (let y = 29; y < 51; y += 6) p(6, y, 100, 1, C.facadeB, 0.6)
-  // Soup pot (left) and a glass case of chicken (right).
-  p(10, 36, 20, 14, INK)
-  p(11, 37, 18, 13, C.steel)
-  p(11, 37, 18, 2, C.steelDark)
-  p(78, 33, 26, 17, INK)
-  p(79, 34, 24, 15, 0xcfe6ee)
-  p(79, 34, 24, 1, C.steel)
-  for (const x of [82, 90, 98]) {
-    p(x, 35, 1, 2, INK)
-    p(x - 2, 37, 5, 5, C.chicken)
-    p(x - 1, 42, 3, 1, 0xc8904a)
-  }
-  p(80, 35, 1, 13, 0xffffff, 0.5)
+  paintArt(p, SHOP_TUEK_THAEW, 0, SHOP_COUNTER_TOP)
+}
 
-  // Folded steel gates at either side of the opening.
-  for (const x of [6, 98]) {
-    p(x, 25, 8, 65, INK)
-    for (let k = 0; k < 4; k++) p(x + 1 + k * 2, 25, 1, 65, k % 2 ? C.shutter : C.shutterDark)
-  }
-
-  // Concrete pillars of the unit.
-  for (const x of [0, 105]) {
-    p(x, 10, 7, 92, INK)
-    p(x + 1, 10, 5, 92, C.concrete)
-    p(x + 1, 10, 1, 92, 0xd6d0c6)
-  }
-
-  // Lintel with a ventilation block band.
-  p(1, 11, 110, 14, INK)
-  p(2, 12, 108, 3, C.concrete)
-  p(2, 15, 108, 9, C.concreteDark)
-  for (let x = 4; x < 108; x += 6) {
-    p(x, 16, 4, 7, C.concrete)
-    p(x + 1, 17, 2, 2, INK, 0.7)
-    p(x + 1, 20, 2, 2, INK, 0.7)
-  }
-
-  // Old wooden sign board with gold trim.
-  roofSign(p, C.wood, C.gold)
-  p(21, 1, 70, 1, C.gold)
-
-  // Bare bulbs on flex.
-  for (const b of BULBS) {
-    p(b.x, 25, 1, b.y - 27, INK)
-    p(b.x - 1, b.y - 2, 3, 4, INK)
-    p(b.x, b.y - 1, 1, 2, C.bulb)
-  }
-
-  // Stainless counter.
-  p(1, 49, 110, 5, INK)
-  p(2, 50, 108, 2, 0xe3e7ea)
-  p(2, 52, 108, 1, C.steel)
-  p(1, 53, 110, 24, INK)
-  p(2, 54, 108, 22, C.steelDark)
-  for (let x = 2; x < 110; x += 27) p(x, 54, 1, 22, C.steel, 0.5)
-
-  // Green tiled step and the threshold.
-  p(1, 76, 110, 14, INK)
-  for (let y = 77; y < 89; y += 4) {
-    for (let x = 2; x < 110; x += 4) p(x, y, 4, 4, ((x + y) >> 2) % 2 ? C.tile : C.tileLight)
-  }
-  p(1, 89, 110, 2, C.concreteDark)
-  p(1, 91, 110, 9, C.concrete)
-  p(1, 91, 110, 1, 0xd6d0c6)
-  p(1, 100, 110, 2, INK)
+function drawShopFront(p: Paint): void {
+  paintArt(p, SHOP_TUEK_THAEW, SHOP_COUNTER_TOP, CART_H)
 }
 
 function lights(s: Stage): Light[] {
   return [
     ...shopLights(s, BULBS, { cartW: CART_W, cartH: CART_H, bulbRx: 38 }),
     // Lit rooms upstairs.
-    ...windows(s).map((w) => ({ x: w.x, y: w.y + 7, rx: 16, ry: 12, strength: 0.4 })),
+    ...windows(s)
+      .map((w) => ({ x: w.x + w.w / 2, y: w.y + w.h / 2, rx: 24, ry: 14, strength: 0.4 }))
+      .filter((l) => l.x >= 0 && l.x <= s.W && l.y >= 0),
   ]
 }
 
 export const tuekThaew: LocationTheme = {
   id: 'tuek-thaew',
   drawShop,
+  drawShopFront,
+  traysInArt: true,
   drawBackdrop,
+  tiles: { urls: streetUrls(T), place: (s) => streetTiles(s, T, { laneYs: laneYs(s) }), drawOver: cartShadow },
   lights,
-  // Lit rooms upstairs.
+  // Lit rooms upstairs: a warm wash over the art's windows, its grilles still showing.
   drawNight: (p, s) => {
-    for (const w of windows(s)) {
-      for (const wx of [w.x - 14, w.x + 4]) p(wx + 1, w.y + 1, 10, 12, 0xffd58a, 0.85)
-    }
+    for (const w of windows(s)) p(w.x + 1, w.y + 1, w.w - 2, w.h - 2, 0xffd58a, 0.55)
   },
   glowSpots: BULBS,
   glowColor: C.glow,

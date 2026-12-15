@@ -1,55 +1,48 @@
-/** Dev-only character preview page (sprites.html). Canvas 2D, no Pixi. */
+/** Dev-only sprite preview page (sprites.html): only the art the game draws today. Canvas 2D, no Pixi. */
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './sprites.css'
 import {
-  ANIM_FPS,
-  ANIMS,
   type Anim,
-  CHAR_H,
-  CHAR_SCALE,
-  CHAR_W,
-  CHILD_FPS,
-  CHILD_H,
-  CHILD_OUTFITS,
-  childFrame,
-  childFrameCount,
-  CUSTOMER_OUTFITS,
-  customerFrame,
   EMOTE_BUBBLE,
+  EMOTE_DRAW,
   type Emote,
   EMOTES,
-  fidgetSec,
-  frameCount,
-  type Hair,
-  jumpRows,
-  HAIRS,
-  MOODS,
   type Mood,
   VENDOR_ANIMS,
-  VENDOR_COUNTER_ROW,
   VENDOR_FPS,
   VENDOR_FRAMES,
-  VENDOR_H,
-  VENDOR_W,
   type VendorAnim,
   vendorFrame,
   VIEWS,
   type View,
 } from '../art/characters'
 import { DISH, hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
-import { LOCATIONS, MENUS } from '../core/data'
+import * as FARM from '../art/farm'
+import { GRASS_TILES } from '../art/grassTiles'
+import { PEN_DECOR } from '../art/penDecor'
+import { PEN_KIT } from '../art/penKit'
+import { SHEET_CUSTOMERS, SHEET_IDS, SHEET_IDLE_FRAME, SHEET_WALK_FPS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
 import { DECOR } from '../art/decor'
+import { auntie } from '../art/sheets/auntie'
+import { rim } from '../art/sheets/rim'
 import { ARCHETYPES } from '../core/customers'
-import { ANGRY_SEC, archetypeLook, BORED_SEC, IDLE_STYLES, queueFeeling } from '../render/customerLook'
+import { LOCATIONS, MENUS } from '../core/data'
+import type { BoostId } from '../core/types'
+import { ANGRY_SEC, ARCHETYPE_SHEETS, BORED_SEC, queueFeeling } from '../render/customerLook'
 import { decorPieces, type DecorTiers } from '../render/decor'
 import { CART_H, frame, FRONT_STRIP } from '../render/layout'
 import { bakeLightmap } from '../render/lightmap'
+import { penKitRuns, penLookOf } from '../render/penKitPaint'
 import { type LocationTheme, type Paint, stageOf, themeFor } from '../render/themes'
+import { visitorLook } from '../render/visitorLook'
 
 const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
 
+// ---------- helpers ----------
+
+/** Draws a sprite with its top-left at (x, y) in art pixels. */
 function draw(ctx: CanvasRenderingContext2D, s: Sprite, x: number, y: number, scale: number, swap: Palette = {}): void {
   for (const r of spriteRuns(s, swap)) {
     ctx.fillStyle = hex(r.color)
@@ -66,200 +59,43 @@ function canvas(w: number, h: number, scale: number, label: string): HTMLCanvasE
   return c
 }
 
-// ---------- inspector ----------
-
-const sel = { view: 'front' as View, anim: 'walk' as Anim, mood: 'neutral' as Mood, outfit: 0, hair: 'bowl' as Hair }
-let paused = reduceMotion
-
-function segmented<T extends string | number>(id: string, items: readonly T[], label: (t: T) => string, get: () => T, set: (t: T) => void): void {
-  const root = document.getElementById(id)!
-  const render = () => {
-    root.replaceChildren(
-      ...items.map((item) => {
-        const b = document.createElement('button')
-        b.type = 'button'
-        b.textContent = label(item)
-        b.setAttribute('aria-pressed', String(item === get()))
-        b.onclick = () => {
-          set(item)
-          render()
-          inspectClock = 0
-          renderStrip()
-        }
-        return b
-      }),
-    )
+function figure(c: HTMLCanvasElement, caption: string, note?: string): HTMLElement {
+  const fig = document.createElement('figure')
+  const cap = document.createElement('figcaption')
+  cap.textContent = caption
+  if (note) {
+    const small = document.createElement('small')
+    small.textContent = note
+    cap.append(small)
   }
-  render()
+  fig.append(c, cap)
+  return fig
 }
 
-segmented('view', VIEWS, (v) => v, () => sel.view, (v) => (sel.view = v))
-segmented('anim', ANIMS, (a) => a, () => sel.anim, (a) => (sel.anim = a))
-segmented('mood', MOODS, (m) => m, () => sel.mood, (m) => (sel.mood = m))
-segmented('hair', HAIRS, (h) => h, () => sel.hair, (h) => (sel.hair = h))
-segmented('outfit', CUSTOMER_OUTFITS.map((_, i) => i), (i) => String(i + 1), () => sel.outfit, (i) => (sel.outfit = i))
-
-const pause = document.getElementById('pause') as HTMLInputElement
-pause.checked = paused
-pause.onchange = () => (paused = pause.checked)
-
-const big = document.getElementById('big') as HTMLCanvasElement
-const bigCtx = big.getContext('2d')!
-let inspectClock = 0
-let shownFrame = -1
-
-function currentFrame(): number {
-  return Math.floor(inspectClock * ANIM_FPS[sel.anim]) % frameCount(sel.view, sel.anim)
+/** A labelled row of figures inside a `.menus` list. */
+function labelledRow(root: HTMLElement, label: string): HTMLElement {
+  const row = document.createElement('div')
+  row.className = 'menu-row'
+  const h = document.createElement('h4')
+  h.textContent = label
+  row.append(h)
+  root.append(row)
+  return row
 }
 
-function renderBig(): void {
-  const f = currentFrame()
-  bigCtx.clearRect(0, 0, big.width, big.height)
-  bigCtx.fillStyle = 'rgba(58,36,32,.16)'
-  bigCtx.fillRect(5 * 10, 31 * 10, 14 * 10, 1 * 10)
-  draw(bigCtx, customerFrame({ ...sel, frame: f }), 0, 0, 10, CUSTOMER_OUTFITS[sel.outfit])
-  if (f !== shownFrame) {
-    shownFrame = f
-    document.querySelectorAll('#strip canvas').forEach((c, i) => c.classList.toggle('on', i === f))
-  }
-}
+const $ = (id: string) => document.getElementById(id)!
 
-function renderStrip(): void {
-  const strip = document.getElementById('strip')!
-  const n = frameCount(sel.view, sel.anim)
-  strip.replaceChildren(
-    ...Array.from({ length: n }, (_, frame) => {
-      const c = canvas(CHAR_W, CHAR_H, 4, `Frame ${frame + 1} of ${n}`)
-      draw(c.getContext('2d')!, customerFrame({ ...sel, frame }), 0, 0, 4, CUSTOMER_OUTFITS[sel.outfit])
-      c.onclick = () => {
-        paused = true
-        pause.checked = true
-        inspectClock = (frame + 0.5) / ANIM_FPS[sel.anim]
-      }
-      return c
-    }),
-  )
-  shownFrame = -1
-}
-renderStrip()
+/** Everything animated on the page registers here and is drawn from one clock. */
+const animations: ((clock: number) => void)[] = []
 
-// ---------- moods + emotes ----------
+// ---------- customers: the queue loop ----------
 
-const HEAD_ROWS = 18
-
-// Archetypes: a row of looks each, then their fidgets looping from behind.
-{
-  const root = document.getElementById('archetypes')!
-  const SCALE = 3
-  const VARIANTS = 4
-  const players: (() => void)[] = []
-  for (const a of ARCHETYPES) {
-    const fig = document.createElement('figure')
-    const looks = Array.from({ length: VARIANTS }, (_, i) => archetypeLook(a.id, Math.imul(i + 1, 2654435761) >>> 0))
-    const cellW = CHAR_W + 12
-    const c = canvas(cellW * VARIANTS, CHAR_H * 2 + 2, SCALE, `${a.nameEn}: ${VARIANTS} looks, front and back`)
-    const ctx = c.getContext('2d')!
-    looks.forEach((l, i) => {
-      ;(['front', 'back'] as const).forEach((view, row) => {
-        const y = row * (CHAR_H + 2)
-        draw(ctx, customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', hair: l.hair, gear: l.gear }), i * cellW, y, SCALE, CUSTOMER_OUTFITS[l.outfit])
-        if (l.child)
-          draw(ctx, childFrame({ view, anim: 'idle', frame: 0, mood: 'happy', hair: l.child.hair }), i * cellW + 16, y + CHAR_H - CHILD_H + 1, SCALE, CHILD_OUTFITS[l.child.outfit])
-      })
-    })
-    // Live fidget loop for the first look.
-    const live = canvas(CHAR_W + 12, CHAR_H + 4, SCALE, `${a.nameEn} fidgets`)
-    const lctx = live.getContext('2d')!
-    const l = looks[0]
-    const pool = IDLE_STYLES[a.id].fidgets
-    let t = 0
-    let k = 0
-    let last = performance.now()
-    players.push(() => {
-      const now = performance.now()
-      t += (now - last) / 1000
-      last = now
-      const f = pool[k % pool.length]
-      if (t >= fidgetSec(f)) {
-        t = 0
-        k++
-      }
-      const anim = pool[k % pool.length]
-      const fr = Math.min(frameCount('back', anim) - 1, Math.floor(t * ANIM_FPS[anim]))
-      lctx.clearRect(0, 0, live.width, live.height)
-      draw(lctx, customerFrame({ view: 'back', anim, frame: fr, mood: 'neutral', hair: l.hair, gear: l.gear }), 0, 4 - jumpRows(anim, fr), SCALE, CUSTOMER_OUTFITS[l.outfit])
-      if (l.child) {
-        const ca = anim === 'peek' ? 'peek' : 'idle'
-        const cf = Math.floor(now / 1000 * CHILD_FPS[ca]) % childFrameCount(ca)
-        draw(lctx, childFrame({ view: 'back', anim: ca, frame: cf, mood: 'happy', hair: l.child.hair }), 16, 4 + CHAR_H - CHILD_H + 1, SCALE, CHILD_OUTFITS[l.child.outfit])
-      }
-    })
-    const cap = document.createElement('figcaption')
-    cap.textContent = `${a.nameTh} · ${a.nameEn} · ${pool.filter((f, i) => pool.indexOf(f) === i).join(', ')}`
-    fig.append(c, live, cap)
-    root.append(fig)
-  }
-  const loop = () => {
-    for (const p of players) p()
-    if (!reduceMotion) requestAnimationFrame(loop)
-  }
-  loop()
-}
-
-{
-  const root = document.getElementById('moods')!
-  for (const mood of MOODS) {
-    const fig = document.createElement('figure')
-    const c = canvas(CHAR_W * 2 + 4, HEAD_ROWS, 4, `${mood} face, front and side`)
-    const ctx = c.getContext('2d')!
-    // Heads only: the top rows of the front and right views.
-    const crop = (s: Sprite): Sprite => ({ w: s.w, h: HEAD_ROWS, rows: s.rows.slice(0, HEAD_ROWS) })
-    draw(ctx, crop(customerFrame({ view: 'front', anim: 'idle', frame: 0, mood })), 0, 0, 4, CUSTOMER_OUTFITS[0])
-    draw(ctx, crop(customerFrame({ view: 'right', anim: 'idle', frame: 0, mood })), CHAR_W + 4, 0, 4, CUSTOMER_OUTFITS[0])
-    const cap = document.createElement('figcaption')
-    cap.textContent = mood
-    fig.append(c, cap)
-    root.append(fig)
-  }
-  const hairs = document.getElementById('hairs')!
-  HAIRS.forEach((hair, i) => {
-    const fig = document.createElement('figure')
-    const c = canvas(CHAR_W * 3 + 8, HEAD_ROWS, 4, `${hair} hair, front, side and back`)
-    const ctx = c.getContext('2d')!
-    const crop = (s: Sprite): Sprite => ({ w: s.w, h: HEAD_ROWS, rows: s.rows.slice(0, HEAD_ROWS) })
-    const look = CUSTOMER_OUTFITS[i % CUSTOMER_OUTFITS.length]
-    ;(['front', 'right', 'back'] as const).forEach((view, j) =>
-      draw(ctx, crop(customerFrame({ view, anim: 'idle', frame: 0, mood: 'neutral', hair })), j * (CHAR_W + 4), 0, 4, look),
-    )
-    const cap = document.createElement('figcaption')
-    cap.textContent = hair
-    fig.append(c, cap)
-    hairs.append(fig)
-  })
-  const emotes = document.getElementById('emotes')!
-  for (const [name, e] of Object.entries(EMOTES)) {
-    const fig = document.createElement('figure')
-    const c = canvas(EMOTE_BUBBLE.w, EMOTE_BUBBLE.h, 5, `${name} emote`)
-    const ctx = c.getContext('2d')!
-    if (e.bubble) draw(ctx, EMOTE_BUBBLE, 0, 0, 5)
-    draw(ctx, e.icon, 2, 1, 5)
-    const cap = document.createElement('figcaption')
-    cap.textContent = name
-    fig.append(c, cap)
-    emotes.append(fig)
-  }
-}
-
-// ---------- stage: the queue loop ----------
-
-const STAGE_W = 160
-const STAGE_H = 48
-const SCALE = 4
+const STAGE_W = 200
+const STAGE_H = 64
+const SS = 4
 const SPEEDUP = 4
-const stage = document.getElementById('stage') as HTMLCanvasElement
-stage.width = STAGE_W * SCALE
-stage.height = STAGE_H * SCALE
-const sctx = stage.getContext('2d')!
+const FEET = STAGE_H - 8
+const SPOT = STAGE_W / 2
 
 interface Beat {
   until: number
@@ -270,146 +106,213 @@ interface Beat {
   x: (t: number) => number
 }
 
-const SPOT = STAGE_W / 2
-/** Real seconds per beat, then scaled by SPEEDUP while waiting. */
-const WALK_IN = 1.4
+const WALK_IN = 1.6
 const WAIT = (ANGRY_SEC + 8) / SPEEDUP
 const READY = 1.2
-const EAT = 1.2
-const WALK_OUT = 1.6
+const EAT = 1.4
+const WALK_OUT = 1.8
 const script: Beat[] = (() => {
   let t = 0
   const at = (d: number) => (t += d)
   return [
-    { until: at(WALK_IN), view: 'right', anim: 'walk', mood: 'neutral', emote: null, x: (u) => -16 + (SPOT + 16) * Math.min(1, u / WALK_IN) },
+    { until: at(WALK_IN), view: 'right', anim: 'walk', mood: 'neutral', emote: null, x: (u) => -24 + (SPOT + 24) * Math.min(1, u / WALK_IN) },
     { until: at(WAIT), view: 'back', anim: 'wait', mood: 'neutral', emote: null, x: () => SPOT },
     { until: at(READY), view: 'back', anim: 'wait', mood: 'excited', emote: 'excl', x: () => SPOT },
     { until: at(EAT), view: 'front', anim: 'eat', mood: 'happy', emote: 'heart', x: () => SPOT },
-    { until: at(WALK_OUT), view: 'right', anim: 'walk', mood: 'happy', emote: null, x: (u) => SPOT + (STAGE_W / 2 + 16) * (u / WALK_OUT) },
+    { until: at(WALK_OUT), view: 'right', anim: 'walk', mood: 'happy', emote: null, x: (u) => SPOT + (STAGE_W / 2 + 24) * (u / WALK_OUT) },
   ]
 })()
 const LOOP = script[script.length - 1].until
-let stageClock = WALK_IN * 0.6
 
-function renderStage(): void {
-  const t = stageClock % LOOP
-  let start = 0
-  let beat = script[0]
-  for (const b of script) {
-    beat = b
-    if (t < b.until) break
-    start = b.until
-  }
-  const u = t - start
-  let { mood, emote, view, anim } = beat
-  let label = ''
-  if (beat === script[1]) {
-    const waited = u * SPEEDUP
-    ;({ mood, emote } = queueFeeling(waited, false))
-    // Glance sideways once a cycle so the face shows.
-    if (u % 2.5 > 1.8) {
-      view = 'left'
-      anim = 'idle'
+{
+  const stage = $('stage') as HTMLCanvasElement
+  stage.width = STAGE_W * SS
+  stage.height = STAGE_H * SS
+  const ctx = stage.getContext('2d')!
+  const es = SS * EMOTE_DRAW
+
+  animations.push((clock) => {
+    const id = SHEET_IDS[Math.floor(clock / LOOP) % SHEET_IDS.length]
+    const ch = SHEET_CUSTOMERS[id]
+    const t = clock % LOOP
+    let start = 0
+    let beat = script[0]
+    for (const b of script) {
+      beat = b
+      if (t < b.until) break
+      start = b.until
     }
-    label = `waited ${Math.floor(waited)} s${waited >= ANGRY_SEC ? ' · annoyed' : waited >= BORED_SEC ? ' · bored' : ''}`
-  }
-  const x = Math.round(beat.x(u))
+    const u = t - start
+    let { emote, view, anim } = beat
+    let waitLabel = ''
+    if (beat === script[1]) {
+      const waited = u * SPEEDUP
+      ;({ emote } = queueFeeling(waited, false))
+      // Glance sideways once a cycle so the face shows.
+      if (u % 2.5 > 1.8) {
+        view = 'left'
+        anim = 'idle'
+      }
+      waitLabel = ` · waited ${Math.floor(waited)} s${waited >= ANGRY_SEC ? ', annoyed' : waited >= BORED_SEC ? ', bored' : ''}`
+    }
+    const x = Math.round(beat.x(u))
 
-  sctx.fillStyle = '#e9c9a6'
-  sctx.fillRect(0, 0, stage.width, stage.height)
-  sctx.fillStyle = '#d6b08a'
-  for (let gx = 0; gx < STAGE_W; gx += 16) sctx.fillRect(gx * SCALE, 0, SCALE, STAGE_H * SCALE)
-  sctx.fillRect(0, (STAGE_H - 8) * SCALE, STAGE_W * SCALE, SCALE)
-  sctx.fillStyle = 'rgba(58,36,32,.22)'
-  sctx.fillRect((x - 7) * SCALE, (STAGE_H - 10) * SCALE, 14 * SCALE, 2 * SCALE)
+    // Sidewalk tiles and the kerb.
+    ctx.fillStyle = '#e9c9a6'
+    ctx.fillRect(0, 0, stage.width, stage.height)
+    ctx.fillStyle = '#d6b08a'
+    for (let gx = 0; gx < STAGE_W; gx += 16) ctx.fillRect(gx * SS, 0, SS, STAGE_H * SS)
+    ctx.fillRect(0, (STAGE_H - 4) * SS, STAGE_W * SS, SS)
+    ctx.fillStyle = 'rgba(58,36,32,.22)'
+    ctx.fillRect((x - 7) * SS, (FEET - 1) * SS, 14 * SS, 2 * SS)
 
-  const fps = ANIM_FPS[anim]
-  const frame = Math.floor(u * fps) % frameCount(view, anim)
-  const top = STAGE_H - 10 - 31
-  // Characters are drawn at half an art pixel: twice the position, half the scale.
-  draw(sctx, customerFrame({ view, anim, frame, mood }), (x - 12) / CHAR_SCALE, top / CHAR_SCALE, SCALE * CHAR_SCALE, CUSTOMER_OUTFITS[0])
-  if (emote) {
-    const e = EMOTES[emote]
-    const ey = top + 7 - (Math.floor(stageClock * 3) % 2)
-    if (e.bubble) draw(sctx, EMOTE_BUBBLE, x + 7, ey - 10, SCALE)
-    draw(sctx, e.icon, x + 9, ey - 9, SCALE)
+    const sf = sheetFrameIndex(id, view, anim, u)
+    draw(ctx, sheetSprite(id, view, sf), x - ch.cell / 2, FEET - ch.footRow, SS, ch.palette)
+    if (emote) {
+      // Same spot as in game: (-8, -33) from the feet, drawn at EMOTE_DRAW.
+      const bob = Math.floor(clock * 3) % 2
+      const ox = (x - 8) * SS
+      const oy = (FEET - 33 - bob) * SS
+      ctx.save()
+      ctx.translate(ox, oy)
+      if (EMOTES[emote].bubble) draw(ctx, EMOTE_BUBBLE, 0, 0, es)
+      draw(ctx, EMOTES[emote].icon, 0, 0, es)
+      ctx.restore()
+    }
+    ctx.fillStyle = '#3a2420'
+    ctx.font = `${6 * SS}px "Jersey 10", monospace`
+    ctx.fillText(`${id}${waitLabel}`, 4 * SS, 8 * SS)
+  })
+}
+
+// ---------- customers: sheet roster ----------
+
+{
+  const SCALE = 2
+  const root = $('sheets')
+  const archetypesOf = (id: SheetId) =>
+    ARCHETYPES.filter((a) => ARCHETYPE_SHEETS[a.id]?.ids.includes(id)).map((a) => a.nameTh)
+
+  for (const id of SHEET_IDS) {
+    const ch = SHEET_CUSTOMERS[id]
+    const card = document.createElement('figure')
+    card.className = 'sheet-card'
+    const rows = ch.idle ? 2 : 1
+    const c = canvas(ch.cell * VIEWS.length, ch.cell * rows, SCALE, `${id}: walk in four views${ch.idle ? ' and standing pose' : ''}`)
+    const ctx = c.getContext('2d')!
+    animations.push((clock) => {
+      ctx.clearRect(0, 0, c.width, c.height)
+      VIEWS.forEach((view, i) => {
+        const f = Math.floor(clock * SHEET_WALK_FPS) % ch.walk[view].length
+        draw(ctx, sheetSprite(id, view, f), i * ch.cell, 0, SCALE, ch.palette)
+        if (ch.idle) draw(ctx, sheetSprite(id, view, SHEET_IDLE_FRAME), i * ch.cell, ch.cell, SCALE, ch.palette)
+      })
+    })
+    const cap = document.createElement('figcaption')
+    const name = document.createElement('b')
+    name.textContent = id
+    const meta = document.createElement('small')
+    meta.textContent = `${ch.cell}×${ch.cell} · ${archetypesOf(id).join(', ') || 'not used'}${ch.idle ? '' : ' · no standing pose'}`
+    cap.append(name, meta)
+    card.append(c, cap)
+    root.append(card)
   }
-  sctx.fillStyle = '#3a2420'
-  sctx.font = `${7 * SCALE}px "Jersey 10", monospace`
-  sctx.fillText(label, 4 * SCALE, 9 * SCALE)
+}
+
+// ---------- customers: visitors ----------
+
+{
+  const SCALE = 3
+  const NAMES: Record<BoostId, string> = { income: 'reviewer · income', rush: 'guide · rush', speed: 'auntie · speed', cash: 'rider · cash' }
+  const root = $('visitors')
+  for (const boost of Object.keys(NAMES) as BoostId[]) {
+    const look = visitorLook(boost)
+    const ch = SHEET_CUSTOMERS[look.sheet]
+    const c = canvas(ch.cell * 2, ch.cell, SCALE, `${NAMES[boost]} visitor, standing and walking`)
+    const ctx = c.getContext('2d')!
+    animations.push((clock) => {
+      ctx.clearRect(0, 0, c.width, c.height)
+      // Standing at the cart, then walking off; the prop is part of the sheet.
+      draw(ctx, sheetSprite(look.sheet, 'front', sheetFrameIndex(look.sheet, 'front', 'idle', clock)), 0, 0, SCALE, ch.palette)
+      draw(ctx, sheetSprite(look.sheet, 'right', sheetFrameIndex(look.sheet, 'right', 'walk', clock)), ch.cell, 0, SCALE, ch.palette)
+    })
+    root.append(figure(c, NAMES[boost], `${look.sheet} · ${ch.cell}×${ch.cell}`))
+  }
 }
 
 // ---------- vendor ----------
 
-const VENDOR_WHEN: Record<VendorAnim, string> = {
-  idle: 'Nothing to do and customers are queuing',
-  walk: 'Moving to another station',
-  cook: 'Standing at a station that is cooking',
-  serve: 'Handing over a dish, 0.5 s',
-  cheer: 'A new menu was just opened, 1.4 s',
-  wave: 'No customers: calls out to passers-by every 6 s',
-}
-const VS = 6
-const vendorCanvases = VENDOR_ANIMS.map((anim) => {
-  const fig = document.createElement('figure')
-  const c = canvas(VENDOR_W, VENDOR_H, VS, `Vendor ${anim} animation`)
-  const cap = document.createElement('figcaption')
-  cap.innerHTML = `${anim}<small>${VENDOR_WHEN[anim]}</small>`
-  fig.append(c, cap)
-  document.getElementById('vendor')!.append(fig)
-  return { anim, ctx: c.getContext('2d')!, c }
-})
-
-function renderVendor(): void {
-  for (const { anim, ctx, c } of vendorCanvases) {
-    const frame = Math.floor(stageClock * VENDOR_FPS[anim]) % VENDOR_FRAMES
-    const s = vendorFrame({ anim, frame })
-    ctx.clearRect(0, 0, c.width, c.height)
-    draw(ctx, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) }, 0, 0, VS)
-    ctx.fillStyle = '#8a5230'
-    ctx.fillRect(0, VENDOR_COUNTER_ROW * VS, c.width, (VENDOR_H - VENDOR_COUNTER_ROW) * VS)
-    if (anim === 'cook' || anim === 'idle') {
-      // Faint ghost of the hidden part, so the full pose can be checked.
-      ctx.globalAlpha = 0.25
-      draw(ctx, { w: s.w, h: VENDOR_H - VENDOR_COUNTER_ROW, rows: s.rows.slice(VENDOR_COUNTER_ROW) }, 0, VENDOR_COUNTER_ROW, VS)
-      ctx.globalAlpha = 1
+{
+  const VS = 4
+  const WHEN: Record<VendorAnim, string> = {
+    idle: 'Nothing to do, customers queuing',
+    walk: 'Moving to another station',
+    cook: 'At a station that is cooking',
+    serve: 'Handing over a dish, 0.5 s',
+    cheer: 'A new menu just opened, 1.4 s',
+    wave: 'No customers: calls out every 6 s',
+  }
+  const root = $('vendors')
+  for (const [who, label, sheet] of [['vendor', 'ริม · Rim', rim], ['auntie', 'ป้า · auntie', auntie]] as const) {
+    const row = labelledRow(root, label)
+    for (const anim of VENDOR_ANIMS) {
+      const s0 = vendorFrame({ anim, frame: 0, who })
+      const c = canvas(s0.w, s0.h, VS, `${label} ${anim} animation`)
+      const ctx = c.getContext('2d')!
+      const cut = sheet.counterRow
+      animations.push((clock) => {
+        const s = vendorFrame({ anim, frame: Math.floor(clock * VENDOR_FPS[anim]) % VENDOR_FRAMES, who })
+        ctx.clearRect(0, 0, c.width, c.height)
+        draw(ctx, { ...s, h: cut, rows: s.rows.slice(0, cut) }, 0, 0, VS)
+        ctx.fillStyle = '#8a5230'
+        ctx.fillRect(0, cut * VS, c.width, (s.h - cut) * VS)
+        if (anim === 'cook' || anim === 'idle') {
+          // Faint ghost of the hidden part, so the full pose can be checked.
+          ctx.globalAlpha = 0.25
+          draw(ctx, { ...s, h: s.h - cut, rows: s.rows.slice(cut) }, 0, cut, VS)
+          ctx.globalAlpha = 1
+        }
+      })
+      row.append(figure(c, anim, WHEN[anim]))
     }
+  }
+}
+
+// ---------- emotes ----------
+
+{
+  const ES = 4
+  const root = $('emote-list')
+  for (const [name, e] of Object.entries(EMOTES)) {
+    const c = canvas(EMOTE_BUBBLE.w, EMOTE_BUBBLE.h, ES, `${name} emote`)
+    const ctx = c.getContext('2d')!
+    if (e.bubble) draw(ctx, EMOTE_BUBBLE, 0, 0, ES)
+    draw(ctx, e.icon, 0, 0, ES)
+    root.append(figure(c, name, e.bubble ? undefined : 'no bubble'))
   }
 }
 
 // ---------- menus ----------
 
 for (const loc of LOCATIONS) {
-  const row = document.createElement('div')
-  row.className = 'menu-row'
-  const name = document.createElement('h3')
-  name.textContent = `${loc.nameTh} · ${loc.nameEn}`
-  row.append(name)
+  const row = labelledRow($('menu-list'), `${loc.nameTh} · ${loc.nameEn}`)
   for (const d of Object.values(MENUS[loc.id])) {
-    const fig = document.createElement('figure')
-    const c = canvas(12, 12, 5, d.nameEn)
-    draw(c.getContext('2d')!, DISH[d.id], 0, 0, 5)
-    const cap = document.createElement('figcaption')
-    cap.textContent = d.nameTh
-    fig.append(c, cap)
-    row.append(fig)
+    const s = DISH[d.id]
+    const c = canvas(s.w, s.h, 3, d.nameEn)
+    draw(c.getContext('2d')!, s, 0, 0, 3)
+    row.append(figure(c, d.nameTh))
   }
-  document.getElementById('menus')!.append(row)
 }
 
 // ---------- decor ----------
 
 {
   const DS = 4
-  const pieces = document.getElementById('decor-pieces')!
+  const pieces = $('decor-pieces')
   for (const [name, s] of Object.entries(DECOR)) {
-    const fig = document.createElement('figure')
     const c = canvas(s.w, s.h, DS, `${name} decor`)
     draw(c.getContext('2d')!, s, 0, 0, DS)
-    const cap = document.createElement('figcaption')
-    cap.textContent = `${name} · ${s.w}×${s.h}`
-    fig.append(c, cap)
-    pieces.append(fig)
+    pieces.append(figure(c, name, `${s.w}×${s.h}`))
   }
 
   // Same frame as the game on an iPhone 14, cropped to the cart's lower half and the decor strip in front of it.
@@ -451,25 +354,13 @@ for (const loc of LOCATIONS) {
     return c
   }
 
-  const tiersRoot = document.getElementById('decor-tiers')!
   const rows: [string, DecorTiers[]][] = [
     ...(Object.keys(NONE) as (keyof DecorTiers)[]).map((id): [string, DecorTiers[]] => [NAMES[id], [1, 2, 3].map((t) => ({ ...NONE, [id]: t }))]),
     ['ทุกชิ้น · all items', [1, 2, 3].map((t) => ({ seats: t, promo: t, tips: t, shade: t }))],
   ]
   for (const [name, list] of rows) {
-    const row = document.createElement('div')
-    row.className = 'menu-row'
-    const h = document.createElement('h3')
-    h.textContent = name
-    row.append(h)
-    list.forEach((tiers, i) => {
-      const fig = document.createElement('figure')
-      const cap = document.createElement('figcaption')
-      cap.textContent = `Tier ${i + 1}`
-      fig.append(scene(tiers, `${name} tier ${i + 1}`), cap)
-      row.append(fig)
-    })
-    tiersRoot.append(row)
+    const row = labelledRow($('decor-tiers'), name)
+    list.forEach((tiers, i) => row.append(figure(scene(tiers, `${name} tier ${i + 1}`), `Tier ${i + 1}`)))
   }
 }
 
@@ -512,39 +403,122 @@ for (const loc of LOCATIONS) {
     return c
   }
 
-  const root = document.getElementById('locations')!
   LOCATIONS.forEach((loc, i) => {
     const theme = themeFor(i)
-    const row = document.createElement('div')
-    row.className = 'menu-row'
-    const h = document.createElement('h3')
-    h.textContent = `${loc.nameTh} · ${loc.nameEn}`
-    row.append(h)
-    for (const night of [false, true]) {
-      const fig = document.createElement('figure')
-      const cap = document.createElement('figcaption')
-      cap.textContent = night ? 'กลางคืน' : 'กลางวัน'
-      fig.append(scene(theme, night, `${loc.nameEn}, ${night ? 'night' : 'day'}`), cap)
-      row.append(fig)
-    }
-    root.append(row)
+    const row = labelledRow($('location-list'), `${loc.nameTh} · ${loc.nameEn}`)
+    for (const night of [false, true]) row.append(figure(scene(theme, night, `${loc.nameEn}, ${night ? 'night' : 'day'}`), night ? 'กลางคืน' : 'กลางวัน'))
   })
 }
 
-// ---------- loop ----------
+// ---------- farm ----------
 
+const GRASS = ['#8fc05a', '#84b550']
+
+function grass(ctx: CanvasRenderingContext2D, w: number, h: number, scale: number): void {
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      ctx.fillStyle = GRASS[(Math.floor(x / 4) + Math.floor(y / 4)) % 2]
+      ctx.fillRect(x * scale, y * scale, scale, scale)
+    }
+}
+
+/** A sprite on a checkered grass patch with a pixel of margin, like the farm scene. */
+function onGrass(s: Sprite, scale: number, label: string): { c: HTMLCanvasElement; ctx: CanvasRenderingContext2D } {
+  const c = canvas(s.w + 2, s.h + 2, scale, label)
+  const ctx = c.getContext('2d')!
+  grass(ctx, s.w + 2, s.h + 2, scale)
+  draw(ctx, s, 1, 1, scale)
+  return { c, ctx }
+}
+
+{
+  const FS = 4
+
+  for (const scale of [1, 2]) {
+    const row = labelledRow($('farm-icons'), `${scale}×`)
+    for (const [id, s] of Object.entries(FARM.INGREDIENT)) row.append(figure(onGrass(s, scale, id).c, id, scale === 2 ? `${s.w}×${s.h}` : undefined))
+  }
+
+  const STAGES = ['seed', 'sprout', 'growing', 'ripe']
+  for (const [id, stages] of Object.entries(FARM.PLANT_STAGES)) {
+    const row = labelledRow($('farm-crops'), `${id} · ${stages[0].w}×${stages[0].h}`)
+    stages.forEach((s, i) => row.append(figure(onGrass(s, FS, `${id} ${STAGES[i]}`).c, STAGES[i])))
+  }
+
+  const animals = $('farm-animals')
+  for (const id of Object.keys(FARM.ANIMAL) as (keyof typeof FARM.ANIMAL)[]) {
+    const frames = [FARM.ANIMAL[id], FARM.ANIMAL_STEP[id]]
+    const group = document.createElement('div')
+    group.className = 'group'
+    group.append(
+      figure(onGrass(frames[0], FS, `${id} frame 1`).c, id, `${frames[0].w}×${frames[0].h}`),
+      figure(onGrass(frames[1], FS, `${id} step`).c, 'step'),
+    )
+    const live = onGrass(frames[0], FS, `${id} walking`)
+    animations.push((clock) => {
+      const s = frames[Math.floor(clock * 4) % frames.length]
+      grass(live.ctx, s.w + 2, s.h + 2, FS)
+      draw(live.ctx, s, 1, 1, FS)
+    })
+    group.append(figure(live.c, 'walking'))
+    animals.append(group)
+  }
+
+  // Pen sizes the farm uses: two pens and three pens on a phone, one wide pen on desktop.
+  const PEN_SIZES: [number, number, string][] = [
+    [75, 48, 'phone, 2 pens'],
+    [49, 48, 'phone, 3 pens'],
+    [248, 38, 'desktop'],
+  ]
+  const PS = 3
+  for (const [id, decor] of Object.entries(PEN_DECOR)) {
+    const look = penLookOf(PEN_KIT.crab!, decor, GRASS_TILES[0])
+    const row = labelledRow($('farm-pens'), id)
+    for (const [w, h, label] of PEN_SIZES) {
+      const c = canvas(w, h, PS, `${id} pen, ${label}`)
+      const ctx = c.getContext('2d')!
+      for (const r of penKitRuns(look, w, h, id.length * 31)) {
+        ctx.fillStyle = hex(r.color)
+        ctx.fillRect(r.x * PS, r.y * PS, r.len * PS, PS)
+      }
+      row.append(figure(c, label, `${w}×${h}`))
+    }
+  }
+
+  const objects: [string, Sprite][] = [
+    ['tree', FARM.TREE],
+    ['tree fruit', FARM.TREE_FRUIT],
+    ['barn', FARM.BARN],
+    ['compost', FARM.COMPOST],
+    ['price sign', FARM.PRICE_SIGN],
+    ['hire sign', FARM.HIRE_SIGN],
+    ['farmhand', FARM.FARMHAND],
+  ]
+  for (const [name, s] of objects) $('farm-objects').append(figure(onGrass(s, FS, name).c, name, `${s.w}×${s.h}`))
+}
+
+// ---------- one clock ----------
+
+const pause = $('pause') as HTMLButtonElement
+let paused = reduceMotion
+const showPause = () => {
+  pause.setAttribute('aria-pressed', String(paused))
+  pause.textContent = paused ? 'Play' : 'Pause'
+}
+showPause()
+pause.onclick = () => {
+  paused = !paused
+  showPause()
+}
+
+let clock = WALK_IN * 0.6
 let last = performance.now()
 function tick(now: number): void {
   // The first rAF timestamp can precede `last`; a negative step would pick frame -1.
   const dt = Math.max(0, Math.min(0.1, (now - last) / 1000))
   last = now
-  if (!paused) {
-    inspectClock += dt
-    stageClock += dt
-  }
-  renderBig()
-  renderStage()
-  renderVendor()
+  if (!paused) clock += dt
+  for (const a of animations) a(clock)
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)

@@ -1,8 +1,11 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import type { Resolution } from '../app/saveSync'
+import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
-import type { GameState, StationId } from '../core/types'
+import type { GameState, PlantId, StationId } from '../core/types'
+import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
 export const version = signal(0)
@@ -10,8 +13,15 @@ export const bump = () => {
   version.value++
 }
 
-export type Tab = 'shop' | 'staff' | 'upgrades' | null
+export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | 'pantry' | null
 export const openTab = signal<Tab>(null)
+/** Seed the farm's empty plots are sown with. */
+export const selectedSeed = signal<PlantId>('papaya')
+/** Farm object whose upgrade popover is open (tapped in the farm scene). */
+export type FarmObject = 'barn' | 'compost' | 'sign'
+export const farmPopover = signal<FarmObject | null>(null)
+/** Safe-area insets (screen CSS px); main measures them at boot and on resize. */
+export const safeInsets = signal<Insets>(NO_INSETS)
 export const offlineReward = signal<Decimal | null>(null)
 /** Location map: where the player looks ahead and moves the shop. */
 export const mapOpen = signal(false)
@@ -39,6 +49,30 @@ export const storyOpen = signal<'new' | 'replay' | null>(null)
 /** Shop name dialog: 'start' names a new shop before its first sale, 'rename' edits it later. */
 export const nameDialog = signal<'start' | 'rename' | null>(null)
 
+/** Signed-in cloud account (anonymous until linked); null while signed out or offline. */
+export const account = signal<Account | null>(null)
+/** Local and cloud saves both have progress: the player must pick one for account `uid`. */
+export type SavePick = Extract<Resolution, { kind: 'ask' }> & { cloudBlob: string; uid: string }
+export const savePick = signal<SavePick | null>(null)
+/** When the save last reached the cloud (epoch ms). */
+export const lastSync = signal<number | null>(null)
+/** The cloud save was written by a newer app version; this one will not touch it. */
+export const cloudTooNew = signal(false)
+/** Runs after a successful prestige; main points it at an immediate cloud upload. */
+export const onPrestige = signal<(() => void) | null>(null)
+
+/** Account actions; set by main only when Firebase is configured, so null hides the Account row. */
+export interface CloudActions {
+  /** Resolves 'failed' on a real error; a cancelled sign-in counts as 'done'. */
+  link(p: Provider): Promise<'done' | 'failed'>
+  signOut(): Promise<void>
+  /** Applies the player's pick for the open `savePick`, then closes it. */
+  pick(which: 'local' | 'cloud'): Promise<void>
+  /** Erases progress; also erases the cloud save while the sync is armed. */
+  reset(): Promise<void>
+}
+export const cloudActions = signal<CloudActions | null>(null)
+
 /** Offline earnings held back until the player leaves Home. */
 export const pendingOffline = signal<Decimal | null>(null)
 
@@ -52,6 +86,7 @@ export function creditOffline(earned: Decimal): void {
 /** Back to the title screen from the game: closes any open panel and saves first. */
 export function goHome(): void {
   openTab.value = null
+  farmPopover.value = null
   unlockPrompt.value = null
   mapOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.

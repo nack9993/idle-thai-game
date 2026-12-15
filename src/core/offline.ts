@@ -1,7 +1,8 @@
 import { expireBoosts } from './boosts'
-import { BASE_OFFLINE_CAP_SEC, LOCATIONS } from './data'
+import { BASE_OFFLINE_CAP_SEC, LOCATIONS, MARKET_SHARE, STATION_BY_ID, STATIONS } from './data'
 import { D, Decimal } from './decimal'
-import { steadyIncomePerSec } from './economy'
+import { globalMultiplier, profitPerDish, steadyIncomePerSec } from './economy'
+import { drawForDishes, farmhandOffline } from './farm'
 import type { GameState } from './types'
 
 export function offlineIncomePerSec(s: GameState): Decimal {
@@ -12,14 +13,30 @@ export function offlineCapSec(_s: GameState): number {
   return BASE_OFFLINE_CAP_SEC
 }
 
+/** Draws the pantry units the gross income's dishes needed; returns the covered fraction. */
+function drawIngredientsFor(s: GameState, plain: GameState, gross: Decimal): number {
+  const chefs = STATIONS.filter(({ id }) => s.stations[id].level > 0 && s.stations[id].hasChef)
+  if (chefs.length === 0) return 1
+  const payout = chefs
+    .reduce((sum, def) => sum.add(profitPerDish(STATION_BY_ID[def.id], s.stations[def.id].level)), D(0))
+    .div(chefs.length)
+    .mul(globalMultiplier(plain))
+  return drawForDishes(s, gross.div(payout).toNumber())
+}
+
 export function applyOffline(s: GameState, nowMs: number): { seconds: number; earned: Decimal } {
   const elapsed = (nowMs - s.lastSavedAt) / 1000
   s.lastSavedAt = nowMs
-  // The clock keeps running for the whole gap; only income is capped.
-  if (elapsed > 0) s.worldTimeSec += elapsed
+  // The clock and the farmhand run for the whole gap; only income is capped.
+  if (elapsed > 0) {
+    if (s.farm.hasFarmhand) farmhandOffline(s, elapsed)
+    s.worldTimeSec += elapsed
+  }
   const seconds = elapsed > 0 ? Math.min(elapsed, offlineCapSec(s)) : 0
   // Boosts are for active play; offline earns at the plain rate.
-  const earned = offlineIncomePerSec({ ...s, boosts: {} }).mul(seconds)
+  const plain = { ...s, boosts: {} }
+  const gross = offlineIncomePerSec(plain).mul(seconds)
+  const earned = gross.mul(1 - MARKET_SHARE * (1 - drawIngredientsFor(s, plain, gross)))
   expireBoosts(s, Math.max(0, elapsed))
   s.cash = s.cash.add(earned)
   s.lifetimeEarned = s.lifetimeEarned.add(earned)

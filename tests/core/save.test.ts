@@ -162,4 +162,77 @@ describe('save', () => {
     expect(tampered((d) => (d.visitorTimerSec = -3))).toBeNull()
     expect(tampered((d) => (d.eventSeed = 1.5))).toBeNull()
   })
+
+  it('round-trips farm and pantry', () => {
+    const s = createInitialState(0)
+    s.farm.plots.push({ crop: 'rice', plantedAtSec: 12.5 })
+    s.farm.pens.pork.startedAtSec = 30
+    s.farm.fertilizer = 2
+    s.farm.barn = 1
+    s.farm.hasFarmhand = true
+    s.pantry.pork = 3.5
+    s.pantry.tea = 7
+    const back = deserialize(serialize(s))!
+    expect(back.farm).toEqual(s.farm)
+    expect(back.pantry).toEqual(s.pantry)
+  })
+
+  it('migrates a pre-farm save mid-cook', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    delete obj.data.farm
+    delete obj.data.pantry
+    for (const st of Object.values(obj.data.stations) as Record<string, unknown>[]) delete st.readyMarketUnits
+    obj.data.stations['moo-ping'].cooking = { customerId: 4, remainingSec: 2.5 }
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect(s.farm).toEqual(createInitialState(0).farm)
+    // An old save is past the start: its pantry migrates empty, without starter stock.
+    expect(Object.values(s.pantry).every((n) => n === 0)).toBe(true)
+    expect(s.stations['moo-ping'].cooking).toEqual({ customerId: 4, remainingSec: 2.5, marketUnits: 0 })
+    expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
+  })
+
+  it('fills ingredients and pens added after the save was made', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    obj.data.pantry.pork = 9
+    delete obj.data.pantry.tea
+    delete obj.data.farm.pens.shrimp
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect(s.pantry.pork).toBe(9)
+    expect(s.pantry.tea).toBe(0)
+    expect(s.farm.pens.shrimp).toEqual({ startedAtSec: null })
+  })
+
+  it('migrates the old broad ingredients', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    const d = obj.data
+    d.pantry = { pork: 3, poultry: 0, seafood: 7, rice: 0, flour: 0, herb: 5, fruit: 9, papaya: 0, tea: 0 }
+    d.farm.pens = { pork: { startedAtSec: null }, poultry: { startedAtSec: null }, seafood: { startedAtSec: 12 } }
+    d.farm.plots = [{ crop: 'herb', plantedAtSec: 4 }, { crop: 'fruit', plantedAtSec: 4 }]
+    obj.sum = checksum(JSON.stringify(d))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect([s.pantry.basil, s.pantry.shrimp, s.pantry.pork]).toEqual([5, 7, 3])
+    expect('herb' in s.pantry || 'fruit' in s.pantry || 'seafood' in s.pantry).toBe(false)
+    expect(s.farm.pens.shrimp).toEqual({ startedAtSec: 12 })
+    expect('seafood' in s.farm.pens).toBe(false)
+    expect(s.farm.pens.crab).toEqual({ startedAtSec: null })
+    expect(s.farm.plots).toEqual([{ crop: 'basil', plantedAtSec: 4 }, { crop: null, plantedAtSec: 0 }])
+  })
+
+  it('rejects a bad farm', () => {
+    const farm = (d: Record<string, unknown>) => d.farm as ReturnType<typeof createInitialState>['farm']
+    expect(tampered((d) => (farm(d).plots = Array.from({ length: 10 }, () => ({ crop: null, plantedAtSec: 0 }))))).toBeNull()
+    expect(tampered((d) => (farm(d).plots[0].crop = 'pork' as never))).toBeNull()
+    expect(tampered((d) => ((farm(d).pens as Record<string, unknown>).shrimp = 'x'))).toBeNull()
+    expect(tampered((d) => ((d.pantry as Record<string, number>).pork = -1))).toBeNull()
+    expect(tampered((d) => (farm(d).fertilizer = 99))).toBeNull()
+    expect(tampered((d) => (farm(d).hasFarmhand = 1 as never))).toBeNull()
+    expect(tampered((d) => (farm(d).plots[0].plantedAtSec = -1))).toBeNull()
+    expect(tampered((d) => (farm(d).pens.pork.startedAtSec = -5))).toBeNull()
+    expect(tampered((d) => ((d.stations as Record<string, { readyMarketUnits: number }>)['moo-ping'].readyMarketUnits = -2))).toBeNull()
+  })
 })

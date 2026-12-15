@@ -3,7 +3,7 @@
  * Pure functions, no Pixi, so the rules can be tested.
  */
 import { CHILD_HAIRS, CHILD_OUTFITS, type ChildHair, type Emote, type Fidget, type Gear, type Hair, type Mood, type View } from '../art/characters'
-import type { SheetId } from '../art/sheetCustomers'
+import { SHEETS_WITH_CHILD, type SheetId } from '../art/sheetCustomers'
 import type { ArchetypeId } from '../core/customers'
 import { BASE_PATIENCE_SEC } from '../core/data'
 
@@ -109,8 +109,8 @@ interface LookSet {
 export const ARCHETYPE_LOOKS: Record<ArchetypeId, LookSet> = {
   office: { outfits: [1, 6, 7, 8], hairs: ['short', 'ponytail', 'long'], gears: ['tie'] },
   student: { outfits: [9, 10, 11], hairs: ['bowl', 'short', 'ponytail'], gears: ['backpack'] },
-  local: { outfits: [2, 12, 13], hairs: ['short', 'long', 'cap', 'bowl'], gears: ['plain'] },
-  foodie: { outfits: [0, 3, 4, 5], hairs: ['cap', 'ponytail', 'bowl', 'long'], gears: ['backpack', 'plain'] },
+  local: { outfits: [2, 12, 13], hairs: ['short', 'long', 'bowl'], gears: ['plain'] },
+  foodie: { outfits: [0, 3, 4, 5], hairs: ['ponytail', 'bowl', 'long'], gears: ['backpack', 'plain'] },
   family: { outfits: [14, 15, 2], hairs: ['long', 'short', 'ponytail'], gears: ['plain'] },
 }
 
@@ -126,7 +126,14 @@ export interface CustomerLook {
 
 /** Sheet characters an archetype can show up as, and how often (1 in `every` visits). */
 export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly SheetId[]; every: number }>> = {
-  student: { ids: ['uniGirl'], every: 3 },
+  // Every office worker is drawn from the sheet; the code-drawn office looks are no longer used.
+  office: { ids: ['officeMan'], every: 1 },
+  // Every student comes from a sheet too: a schoolboy, a schoolgirl or one of the two university students.
+  student: { ids: ['schoolBoy', 'schoolGirl', 'uniGirl', 'uniBoy'], every: 1 },
+  // Locals, foodies and families are all sheet characters as well; no code-drawn customer is left.
+  local: { ids: ['grandma', 'capGuy'], every: 1 },
+  foodie: { ids: ['capGuy', 'thaiGirl'], every: 1 },
+  family: { ids: ['momKid'], every: 1 },
 }
 
 /** How a customer looks for this visit: picked from their archetype by their appearance seed. */
@@ -134,12 +141,14 @@ export function archetypeLook(archetype: ArchetypeId, appearanceSeed: number): C
   const set = ARCHETYPE_LOOKS[archetype]
   const h = mixHash(appearanceSeed)
   const pick = <T,>(xs: readonly T[], shift: number): T => xs[(h >>> shift) % xs.length]
+  const sheet = sheetFor(archetype, appearanceSeed)
+  const withKid = archetype === 'family' && !(sheet && SHEETS_WITH_CHILD.has(sheet))
   return {
     outfit: set.outfits[appearanceSeed % set.outfits.length],
     hair: pick(set.hairs, 0),
     gear: pick(set.gears, 11),
-    child: archetype === 'family' ? { outfit: (h >>> 7) % CHILD_OUTFITS.length, hair: pick(CHILD_HAIRS, 19) } : null,
-    sheet: sheetFor(archetype, appearanceSeed),
+    child: withKid ? { outfit: (h >>> 7) % CHILD_OUTFITS.length, hair: pick(CHILD_HAIRS, 19) } : null,
+    sheet,
   }
 }
 

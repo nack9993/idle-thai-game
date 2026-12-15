@@ -115,8 +115,9 @@ describe('archetype looks', () => {
   it('brings a child only with families', () => {
     for (const id of ARCHETYPE_IDS) {
       for (let i = 0; i < 20; i++) {
-        const { child } = archetypeLook(id, i * 7919)
-        if (id === 'family') expect(CHILD_OUTFITS[child!.outfit]).toBeDefined()
+        const { child, sheet } = archetypeLook(id, i * 7919)
+        if (id === 'family' && sheet === 'momKid') expect(child).toBeNull() // the sheet already carries the kid
+        else if (id === 'family') expect(CHILD_OUTFITS[child!.outfit]).toBeDefined()
         else expect(child).toBeNull()
       }
     }

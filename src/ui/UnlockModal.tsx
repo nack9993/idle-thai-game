@@ -35,7 +35,7 @@ export function UnlockModal() {
         </h2>
         <div class="panel-body">
           <p class="big unlock-dish">
-            <span class="slot"><PixelIcon sprite={DISH[view.dish.id]} scale={4} /></span>
+            <span class="slot"><PixelIcon sprite={DISH[view.dish.id]} scale={2} /></span>
           </p>
           <p>
             <b>{t('unlockAsk')}</b>

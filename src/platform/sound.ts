@@ -19,9 +19,13 @@ export interface Note {
   wave?: OscillatorType
   /** 0..1 before the master volume. */
   gain: number
+  /** Dies away from the start (a ring or a sizzle) instead of holding level. */
+  fade?: boolean
 }
 
+const A4 = 440
 const C5 = 523.25
+const D5 = 587.33
 const E5 = 659.25
 const G5 = 783.99
 const B5 = 987.77
@@ -32,9 +36,12 @@ const G6 = 1567.98
 /** What each cue sounds like. Short and bright, so a busy shop doesn't turn into noise. */
 export const SCORE: Record<Cue, readonly Note[]> = {
   tap: [{ at: 0, dur: 0.04, freq: 880, to: 660, wave: 'square', gain: 0.25 }],
+  // A spatula ticking the pan twice, then the sizzle of food hitting hot oil.
   cookStart: [
-    { at: 0, dur: 0.16, freq: null, gain: 0.35 },
-    { at: 0, dur: 0.06, freq: 220, to: 160, wave: 'triangle', gain: 0.4 },
+    { at: 0, dur: 0.09, freq: 1760, wave: 'triangle', gain: 0.4, fade: true },
+    { at: 0, dur: 0.05, freq: 2637, wave: 'square', gain: 0.08, fade: true },
+    { at: 0.08, dur: 0.09, freq: 1976, wave: 'triangle', gain: 0.35, fade: true },
+    { at: 0.06, dur: 0.4, freq: null, gain: 0.22, fade: true },
   ],
   dishReady: [
     { at: 0, dur: 0.07, freq: E6, wave: 'triangle', gain: 0.4 },
@@ -73,6 +80,52 @@ export const SCORE: Record<Cue, readonly Note[]> = {
     { at: 0.05, dur: 0.05, freq: C6, wave: 'square', gain: 0.2 },
     { at: 0.1, dur: 0.05, freq: E6, wave: 'square', gain: 0.2 },
     { at: 0.15, dur: 0.25, freq: G6, to: 2093, wave: 'square', gain: 0.2 },
+  ],
+  // A soft "pluck" out of the soil, then a bright pop as it lands in the basket.
+  harvest: [
+    { at: 0, dur: 0.06, freq: null, gain: 0.2 },
+    { at: 0, dur: 0.08, freq: 330, to: 660, wave: 'triangle', gain: 0.4 },
+    { at: 0.08, dur: 0.12, freq: E6, wave: 'square', gain: 0.22 },
+  ],
+  // A seed pressed into soil: a dull thump and a tiny rising sprout.
+  plant: [
+    { at: 0, dur: 0.05, freq: null, gain: 0.15 },
+    { at: 0, dur: 0.07, freq: 180, to: 110, wave: 'triangle', gain: 0.45 },
+    { at: 0.07, dur: 0.08, freq: 660, to: 990, wave: 'triangle', gain: 0.25 },
+  ],
+  // Feed poured into a trough: a quick patter of grain.
+  feed: [
+    { at: 0, dur: 0.04, freq: null, gain: 0.2 },
+    { at: 0.06, dur: 0.04, freq: null, gain: 0.16 },
+    { at: 0.12, dur: 0.04, freq: null, gain: 0.12 },
+    { at: 0, dur: 0.1, freq: 392, to: 523, wave: 'triangle', gain: 0.3 },
+  ],
+  // A panel sliding up, and back down.
+  open: [
+    { at: 0, dur: 0.05, freq: G5, wave: 'triangle', gain: 0.3 },
+    { at: 0.04, dur: 0.06, freq: C6, wave: 'triangle', gain: 0.3 },
+  ],
+  close: [
+    { at: 0, dur: 0.05, freq: C6, wave: 'triangle', gain: 0.26 },
+    { at: 0.04, dur: 0.06, freq: G5, wave: 'triangle', gain: 0.26 },
+  ],
+  // Coins into the till: two bright clinks and a shimmer.
+  coins: [
+    { at: 0, dur: 0.05, freq: B5, wave: 'square', gain: 0.22 },
+    { at: 0.05, dur: 0.05, freq: E6, wave: 'square', gain: 0.22 },
+    { at: 0.1, dur: 0.05, freq: B5, wave: 'square', gain: 0.18 },
+    { at: 0.15, dur: 0.2, freq: E6, to: G6, wave: 'triangle', gain: 0.3 },
+  ],
+  // Not now: a low double buzz.
+  deny: [
+    { at: 0, dur: 0.07, freq: 196, wave: 'square', gain: 0.2 },
+    { at: 0.09, dur: 0.1, freq: 165, wave: 'square', gain: 0.2 },
+  ],
+  // A boost wearing off: the power-up run, falling.
+  boostEnd: [
+    { at: 0, dur: 0.07, freq: E5, wave: 'triangle', gain: 0.35 },
+    { at: 0.07, dur: 0.07, freq: D5, wave: 'triangle', gain: 0.35 },
+    { at: 0.14, dur: 0.2, freq: A4, to: 330, wave: 'triangle', gain: 0.35 },
   ],
 }
 
@@ -146,8 +199,12 @@ function play(ac: AudioContext, out: AudioNode, n: Note, t0: number): void {
   env.gain.setValueAtTime(0, start)
   const peak = n.gain * sfxLevel
   env.gain.linearRampToValueAtTime(peak, start + ATTACK)
-  env.gain.setValueAtTime(peak, Math.max(start + ATTACK, end - RELEASE))
-  env.gain.linearRampToValueAtTime(0, end)
+  if (n.fade) {
+    env.gain.exponentialRampToValueAtTime(0.001, end)
+  } else {
+    env.gain.setValueAtTime(peak, Math.max(start + ATTACK, end - RELEASE))
+    env.gain.linearRampToValueAtTime(0, end)
+  }
   env.connect(out)
 
   let src: AudioScheduledSourceNode

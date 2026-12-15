@@ -5,7 +5,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { historyUpTo, lineAt, parseSave, serializeSave, STORY_SAVE_KEY } from '../../app/dialogue'
 import { feedback } from '../../app/feedback'
-import { setMusicMood, startMusic, stopMusic } from '../../platform/music'
+import { setMusicMood, startMusic } from '../../platform/music'
 import { localStorageStore } from '../../platform/storage'
 import { allStoryArt } from '../../story/assets'
 import { OPENING } from '../../story/opening'
@@ -51,11 +51,10 @@ export function StoryPlayer({ story, leaving, onDone }: { story: Story; leaving:
   const scene = story.scenes[d.pos.scene]
   const line = lineAt(story, d.pos)!
 
-  // Art loads and the tune starts with the story; the tune fades as it ends.
+  // Art loads and the tune starts with the story; when it ends, the game's own tune takes over at the next bar.
   useEffect(() => {
     for (const url of allStoryArt()) new Image().src = url
     startMusic(story.scenes[0].mood ?? 'warm')
-    return () => stopMusic()
   }, [])
   useEffect(() => setMusicMood(scene.mood ?? 'warm'), [scene.mood])
 

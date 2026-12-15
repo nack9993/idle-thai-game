@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LOCATIONS } from '../../src/core/data'
 import { CART_H, CART_W, frame, SLOT, slotX } from '../../src/render/layout'
 import { type LocationTheme, type Paint, stageOf, THEMES, themeFor } from '../../src/render/themes'
+import { SOI_COUNTER_TOP, soi } from '../../src/render/themes/soi'
 
 interface Rect {
   x: number
@@ -30,6 +31,12 @@ function colorAt(rects: Rect[], x: number, y: number): number | undefined {
 
 const luma = (c: number) => 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255)
 
+/** The whole shop: its back, then the counter painted over the vendor. */
+const shop = (theme: LocationTheme) => record((p) => {
+  theme.drawShop(p)
+  theme.drawShopFront?.(p)
+})
+
 const themes = LOCATIONS.map((l) => [l.id, THEMES[l.id]] as [string, LocationTheme])
 
 describe('location themes', () => {
@@ -40,22 +47,28 @@ describe('location themes', () => {
   })
 
   it.each(themes)('%s: the shop stays inside its footprint, on whole pixels', (_, theme) => {
-    for (const r of record((p) => theme.drawShop(p))) {
-      expect(r.x).toBeGreaterThanOrEqual(0)
+    const eaves = theme.eaves ?? 0
+    for (const r of shop(theme)) {
+      expect(r.x).toBeGreaterThanOrEqual(-eaves)
       expect(r.y).toBeGreaterThanOrEqual(0)
-      expect(r.x + r.w).toBeLessThanOrEqual(CART_W)
+      expect(r.x + r.w).toBeLessThanOrEqual(CART_W + eaves)
       expect(r.y + r.h).toBeLessThanOrEqual(CART_H)
       for (const v of [r.x, r.y, r.w, r.h]) expect(Number.isInteger(v)).toBe(true)
     }
   })
 
   it.each(themes)('%s: the price under each tray sits on a dark enough panel to read', (_, theme) => {
-    const rects = record((p) => theme.drawShop(p))
+    const rects = shop(theme)
     for (let i = 0; i < 5; i++) {
-      const c = colorAt(rects, slotX(i) + SLOT.w / 2, SLOT.trayY + 18)
-      expect(c, `slot ${i}`).toBeDefined()
+      // Average across the label's width: painted art has thin seams and specks.
+      let sum = 0
+      for (let dx = -4; dx <= 4; dx++) {
+        const c = colorAt(rects, slotX(i) + SLOT.w / 2 + dx, SLOT.trayY + 18)
+        expect(c, `slot ${i}`).toBeDefined()
+        sum += luma(c!)
+      }
       // Cream and gold labels need a mid-dark ground.
-      expect(luma(c!), `slot ${i}`).toBeLessThan(150)
+      expect(sum / 9, `slot ${i}`).toBeLessThan(150)
     }
   })
 
@@ -87,7 +100,12 @@ describe('location themes', () => {
     for (const [id, theme] of themes) expect(theme.indoor > 0, id).toBe(id === 'hang')
   })
 
-  it('keeps the home alley cart as it was', () => {
-    expect(record((p) => themeFor(0).drawShop(p))).toMatchSnapshot()
+  it('splits the home alley cart at the counter: back behind the vendor, counter in front', () => {
+    const back = record((p) => soi.drawShop(p))
+    const front = record((p) => soi.drawShopFront!(p))
+    expect(back.length).toBeGreaterThan(0)
+    expect(front.length).toBeGreaterThan(0)
+    for (const r of back) expect(r.y).toBeLessThan(SOI_COUNTER_TOP)
+    for (const r of front) expect(r.y).toBeGreaterThanOrEqual(SOI_COUNTER_TOP)
   })
 })
