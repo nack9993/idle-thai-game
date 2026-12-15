@@ -106,9 +106,9 @@ describe('CloudSync', () => {
     const s = new CloudSync(backend, raw, 'dev', () => 5)
     s.uid = 'u1'
     const p1 = s.flush()
+    // Registered before the follow-up exists, so it runs first when p1 settles.
+    const p3 = p1.then(() => s.flush())
     const p2 = s.flush()
-    await p1
-    const p3 = s.flush()
     await Promise.all([p2, p3])
     expect(stats.maxActive).toBe(1)
   })
