@@ -1,4 +1,4 @@
-import { doc, getDocFromServer, setDoc, type Firestore } from 'firebase/firestore'
+import { deleteDoc, doc, getDocFromServer, setDoc, type Firestore } from 'firebase/firestore'
 import type { CloudBackend, CloudDoc } from '../app/cloudSync'
 
 /** Maps CloudBackend onto the `saves/{uid}` Firestore document. */
@@ -11,6 +11,9 @@ export function createFirestoreBackend(db: Firestore): CloudBackend {
     },
     async push(uid, d) {
       await setDoc(doc(db, 'saves', uid), d)
+    },
+    async remove(uid) {
+      await deleteDoc(doc(db, 'saves', uid))
     },
   }
 }

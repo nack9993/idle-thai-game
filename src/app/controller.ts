@@ -138,6 +138,13 @@ export class GameController {
     }
   }
 
+  /** Erases everything on this device: a fresh game, no synced base, and no backup of the old save. */
+  async eraseAll(): Promise<void> {
+    await this.reset()
+    // KeyValueStore has no remove; an empty string holds no save.
+    await this.store.set(REPLACED_KEY, '')
+  }
+
   /** Forgets the synced base, so the next reconcile cannot treat the local save as descending. Best effort. */
   async clearCloudBase(): Promise<void> {
     try {

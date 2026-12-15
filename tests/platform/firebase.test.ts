@@ -35,3 +35,16 @@ describe('createAuthPort restore handling', () => {
     expect(await createAuthPort(fake as never).ready()).toBeNull()
   })
 })
+
+describe('createAuthPort account deletion', () => {
+  it('reauthenticate and deleteUser reject when nobody is signed in', async () => {
+    const port = createAuthPort({ currentUser: null, authStateReady: async () => {} } as never)
+    await expect(port.reauthenticate()).rejects.toThrow()
+    await expect(port.deleteUser()).rejects.toThrow()
+  })
+  it('reauthenticate rejects for a guest, who has no provider to sign in with', async () => {
+    const guest = { uid: 'g', isAnonymous: true, email: null, providerData: [] }
+    const port = createAuthPort({ currentUser: guest, authStateReady: async () => {} } as never)
+    await expect(port.reauthenticate()).rejects.toThrow(/provider/)
+  })
+})

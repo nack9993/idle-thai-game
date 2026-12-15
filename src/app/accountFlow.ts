@@ -161,3 +161,29 @@ export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutc
     return keep(account.uid)
   }
 }
+
+/**
+ * Deletes the signed-in, linked account and all its progress. Order matters: re-authenticate first
+ * (deleting a user needs a recent sign-in), stop uploads, remove the cloud save while the rules still
+ * allow it, delete the user, and only then erase this device's save. Rejects, with the local save
+ * untouched, if any step up to deleting the user fails. Ends signed in as a fresh guest when online.
+ */
+export async function deleteAccount(deps: SyncDeps): Promise<void> {
+  const { auth, backend, controller, sync } = deps
+  const a = auth.current()
+  if (!a || a.anonymous) throw new Error('no linked account to delete')
+  await auth.reauthenticate()
+  // Bump the arm epoch: no push may reach this account again, and one in flight records no base.
+  sync.uid = null
+  const uploading = sync.settled()
+  if (uploading) await withTimeout(uploading).catch(() => undefined)
+  await withTimeout(backend.remove(a.uid))
+  await auth.deleteUser()
+  await controller.eraseAll()
+  try {
+    await auth.signInAnon()
+    await reconcile(deps)
+  } catch {
+    // Offline: the boot retry signs in and reconciles once the network is back.
+  }
+}

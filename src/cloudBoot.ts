@@ -1,4 +1,4 @@
-import { choose, linkAccount, reconcile, resetGame, type SyncDeps, type SyncOutcome } from './app/accountFlow'
+import { choose, deleteAccount, linkAccount, reconcile, resetGame, type SyncDeps, type SyncOutcome } from './app/accountFlow'
 import { CloudSync, type CloudBackend } from './app/cloudSync'
 import type { GameController } from './app/controller'
 import type { AuthPort } from './platform/firebase'
@@ -136,6 +136,18 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
       if (savePick.value === p) savePick.value = null
     },
     reset: () => resetGame(deps),
+    deleteAccount: async () => {
+      savePick.value = null
+      try {
+        await deleteAccount(deps)
+        cloudTooNew.value = false
+        return 'done'
+      } catch (e) {
+        return isCancel(e) ? 'cancelled' : 'failed'
+      } finally {
+        account.value = auth.current()
+      }
+    },
   }
 
   void connect()

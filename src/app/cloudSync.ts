@@ -11,6 +11,8 @@ export interface CloudDoc {
 export interface CloudBackend {
   fetch(uid: string): Promise<CloudDoc | null>
   push(uid: string, doc: CloudDoc): Promise<void>
+  /** Deletes the account's cloud save; resolves when there was none. */
+  remove(uid: string): Promise<void>
 }
 
 export function createMemoryBackend(): CloudBackend & { docs: Map<string, CloudDoc> } {
@@ -20,6 +22,9 @@ export function createMemoryBackend(): CloudBackend & { docs: Map<string, CloudD
     fetch: async (uid) => docs.get(uid) ?? null,
     push: async (uid, doc) => {
       docs.set(uid, doc)
+    },
+    remove: async (uid) => {
+      docs.delete(uid)
     },
   }
 }

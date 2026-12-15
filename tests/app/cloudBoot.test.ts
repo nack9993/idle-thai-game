@@ -32,6 +32,10 @@ function fakeAuth(net: { online: boolean }, start: Account | null) {
       cur = null
       return signInAnon()
     },
+    reauthenticate: async () => {},
+    deleteUser: async () => {
+      cur = null
+    },
   }
   return auth
 }
@@ -42,6 +46,7 @@ function offlineBackend(net: { online: boolean }): CloudBackend & { docs: Map<st
     docs: base.docs,
     fetch: (uid) => (net.online ? base.fetch(uid) : Promise.reject(new Error('offline'))),
     push: (uid, doc) => (net.online ? base.push(uid, doc) : Promise.reject(new Error('offline'))),
+    remove: (uid) => (net.online ? base.remove(uid) : Promise.reject(new Error('offline'))),
   }
 }
 

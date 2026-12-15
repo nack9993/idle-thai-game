@@ -70,6 +70,8 @@ export interface CloudActions {
   pick(which: 'local' | 'cloud'): Promise<void>
   /** Erases progress; also erases the cloud save while the sync is armed. */
   reset(): Promise<void>
+  /** Deletes the linked account, its cloud save and this device's save. 'cancelled' = re-sign-in dismissed. */
+  deleteAccount(): Promise<'done' | 'cancelled' | 'failed'>
 }
 export const cloudActions = signal<CloudActions | null>(null)
 

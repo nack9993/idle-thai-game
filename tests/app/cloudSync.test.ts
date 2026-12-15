@@ -6,6 +6,7 @@ import { createInitialState } from '../../src/core/state'
 function countingBackend(opts: { fail?: () => boolean; delayMs?: number } = {}) {
   const stats = { pushes: 0, active: 0, maxActive: 0, blobs: [] as string[] }
   const backend: CloudBackend = {
+    remove: async () => {},
     fetch: async () => null,
     push: async (_u, d) => {
       stats.pushes++
@@ -147,6 +148,7 @@ describe('CloudSync', () => {
   it('coalesces concurrent flushes into one follow-up push of the newest save', async () => {
     const pushed: string[] = []
     const backend: CloudBackend = {
+      remove: async () => {},
       fetch: async () => null,
       push: async (_u, d) => { pushed.push(d.blob); await new Promise((r) => setTimeout(r, 5)) },
     }
@@ -172,6 +174,7 @@ describe('CloudSync account switch during a push', () => {
       const gate = new Promise<void>((r) => (release = r))
       const b = createMemoryBackend()
       const backend: CloudBackend = {
+        remove: async () => {},
         fetch: b.fetch,
         push: async (u, d) => {
           await gate
@@ -197,6 +200,7 @@ describe('CloudSync arm epoch', () => {
     const gate = new Promise<void>((r) => (release = r))
     const b = createMemoryBackend()
     const backend: CloudBackend = {
+      remove: async () => {},
       fetch: b.fetch,
       push: async (u, d) => {
         await gate
@@ -247,5 +251,15 @@ describe('CloudSync arm epoch', () => {
     g.release()
     await w
     expect(done).toBe(true)
+  })
+})
+
+describe('createMemoryBackend.remove', () => {
+  it('deletes the doc and is a no-op when it is missing', async () => {
+    const b = createMemoryBackend()
+    b.docs.set('u1', toDoc(serialize(createInitialState(1, 1)), 'dev'))
+    await b.remove('u1')
+    await b.remove('u1')
+    expect(b.docs.has('u1')).toBe(false)
   })
 })
