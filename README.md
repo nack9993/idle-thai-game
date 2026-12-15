@@ -1,4 +1,4 @@
-# Street Food Idle (ชื่อเกมยังไม่ตั้ง)
+# Rimtang
 
 เกม idle ร้านสตรีทฟู้ดไทยสำหรับ iOS + Android เริ่มจากรถเข็นหมูปิ้งในซอย แล้วขยายเป็นร้านใหญ่
 ทำเพื่อขายจริง หาเงินจาก rewarded ads + IAP ตลาดแรกคือไทย/SEA
@@ -42,7 +42,7 @@ npm run dev        # เปิด URL ที่ Vite พิมพ์ (ปกต�
 
 ## ลงเครื่อง iPhone
 
-ใช้ Capacitor 9 (Xcode project อยู่ใน `ios/`, bundle id `com.streetfoodidle.game`)
+ใช้ Capacitor 9 (Xcode project อยู่ใน `ios/`, bundle id `com.rimtang.game`)
 
 ```bash
 npm run ios        # build → cap sync ios → เปิด Xcode
