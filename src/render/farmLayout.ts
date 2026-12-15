@@ -4,7 +4,7 @@
  * Pure, so the scene (art) and the overlay (labels) can share it.
  */
 import type { AnimalId } from '../core/types'
-import type { Rect } from './layout'
+import { type Rect, uiZoom } from './layout'
 
 export interface FarmLayout {
   pens: Record<AnimalId, Rect>
@@ -17,10 +17,40 @@ export interface FarmLayout {
   field: Rect
 }
 
-/** Room for the overlay's cash bar and pantry board. */
-export const FARM_TOP = 124
-/** Room for the overlay's seed bar and the hotbar. */
-export const FARM_BOTTOM = 184
+/** Safe-area insets in CSS pixels (notch, home indicator). */
+export interface Insets {
+  top: number
+  bottom: number
+}
+
+export const NO_INSETS: Insets = { top: 0, bottom: 0 }
+
+/**
+ * Where FarmHud puts its pantry board and seed bar, in HUD units (CSS px before the HUD's
+ * `--ui-zoom` scale), measured from the safe-area edges. FarmHud styles both boxes from these,
+ * so the scene's reserved bands and the overlay can't drift apart.
+ */
+export const FARM_OVERLAY = {
+  pantryTop: 68,
+  pantryH: 66,
+  seedBarBottom: 108,
+  seedBarH: 56,
+} as const
+
+/** Clear space between the pantry board and the pens. */
+const TOP_GAP = 8
+/** Clear space between the building labels and the seed bar. */
+const BOTTOM_GAP = 36
+
+/** Screen bands (CSS px) the overlay covers at the top and bottom; the farm is laid out between them. */
+export function overlayBands(w: number, h: number, insets: Insets = NO_INSETS): { top: number; bottom: number } {
+  const z = uiZoom(w, h)
+  return {
+    top: insets.top + (FARM_OVERLAY.pantryTop + FARM_OVERLAY.pantryH) * z,
+    bottom: insets.bottom + (FARM_OVERLAY.seedBarBottom + FARM_OVERLAY.seedBarH) * z,
+  }
+}
+
 const SIDE = 14
 const COL_GAP = 10
 /** Between the pens and the field: the harvest-all button sits here. */
@@ -38,9 +68,10 @@ function columns(w: number, y: number, h: number): Rect[] {
   return [0, 1, 2].map((i) => ({ x: x0 + i * (colW + COL_GAP), y, w: colW, h }))
 }
 
-export function farmLayout(w: number, h: number): FarmLayout {
-  const top = FARM_TOP
-  const bottom = h - FARM_BOTTOM
+export function farmLayout(w: number, h: number, insets: Insets = NO_INSETS): FarmLayout {
+  const bands = overlayBands(w, h, insets)
+  const top = Math.ceil(bands.top + TOP_GAP)
+  const bottom = Math.floor(h - bands.bottom - BOTTOM_GAP)
   const avail = bottom - top
   const penH = Math.round(clamp(avail * 0.21, 96, 132))
   const objH = Math.round(clamp(avail * 0.2, 96, 124))

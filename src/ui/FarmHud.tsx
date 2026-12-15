@@ -7,12 +7,12 @@ import type { Decimal } from '../core/decimal'
 import { cropYield, farmhandCost, farmUpgradeCost, isInDemand, pantryCap, ripeCount } from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
-import { farmLayout } from '../render/farmLayout'
+import { FARM_OVERLAY, farmLayout } from '../render/farmLayout'
 import { type Rect, uiZoom } from '../render/layout'
 import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
-import { act, actCue, controller, type FarmObject, farmPopover, selectedSeed, version } from './store'
+import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
 
 const PANTRY_ORDER: readonly IngredientId[] = ['pork', 'poultry', 'seafood', 'rice', 'flour', 'herb', 'fruit', 'tea']
 const SEEDS: readonly PlantId[] = ['rice', 'flour', 'herb', 'fruit', 'tea']
@@ -46,7 +46,7 @@ export function FarmHud() {
   void version.value
   const s = controller().state
   const { w, h } = useViewport()
-  const L = farmLayout(w, h)
+  const L = farmLayout(w, h, safeInsets.value)
   const z = uiZoom(w, h)
   // Scene rects are CSS pixels; the HUD is laid out at 1/zoom and scaled down.
   const at = (r: Rect) => ({ left: `${r.x / z}px`, top: `${r.y / z}px`, width: `${r.w / z}px`, height: `${r.h / z}px` })
@@ -103,7 +103,11 @@ export function FarmHud() {
 function PantryBoard({ s }: { s: GameState }) {
   const cap = pantryCap(s)
   return (
-    <ul class="pantry" aria-label={t('farmTitle')}>
+    <ul
+      class="pantry"
+      aria-label={t('farmTitle')}
+      style={{ top: `calc(var(--safe-top) + ${FARM_OVERLAY.pantryTop}px)`, height: `${FARM_OVERLAY.pantryH}px` }}
+    >
       {PANTRY_ORDER.map((id) => {
         const n = s.pantry[id]
         const short = n === 0 && isInDemand(s, id)
@@ -122,7 +126,7 @@ function PantryBoard({ s }: { s: GameState }) {
 function SeedBar({ s }: { s: GameState }) {
   const seed = selectedSeed.value
   return (
-    <div class="seed-bar">
+    <div class="seed-bar" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.seedBarBottom}px)`, height: `${FARM_OVERLAY.seedBarH}px` }}>
       <div class="seeds">
         {SEEDS.map((id) => (
           <button

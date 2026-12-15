@@ -8,7 +8,7 @@ import { isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/f
 import type { AnimalId, GameEvent, GameState } from '../core/types'
 import { CashText } from './cashText'
 import { type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
-import { farmLayout, type FarmLayout } from './farmLayout'
+import { farmLayout, type FarmLayout, type Insets, NO_INSETS } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
@@ -170,9 +170,10 @@ export class FarmScene {
     return { x: Math.round(r.x / px), y: Math.round(r.y / px), w: Math.round(r.w / px), h: Math.round(r.h / px) }
   }
 
-  resize(w: number, h: number): void {
+  /** `insets` are the screen's safe-area insets, so the farm stays clear of the overlay on notched phones. */
+  resize(w: number, h: number, insets: Insets = NO_INSETS): void {
     this.f = frame(w, h, this.dpr)
-    this.layout = farmLayout(w, h)
+    this.layout = farmLayout(w, h, insets)
     const { px } = this.f
     this.world.scale.set(px)
     this.drawBackground()

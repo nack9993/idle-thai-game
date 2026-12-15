@@ -16,13 +16,14 @@ import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
 import { formatCash } from './ui/format'
 import { Hud } from './ui/Hud'
+import { measureSafeInsets } from './ui/safeInsets'
 import { LANG_KEY, parseLang, setLang } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, homeOpen, isNewGame, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -121,12 +122,17 @@ async function boot() {
   })
   farm.onObjectTap((id) => (farmPopover.value = id))
 
-  const fitHud = () => document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+  const fitHud = () => {
+    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+    safeInsets.value = measureSafeInsets()
+  }
   fitHud()
+  // The farm keeps clear of the overlay, which sits inside the safe area.
+  effect(() => farm.resize(app.screen.width, app.screen.height, safeInsets.value))
   window.addEventListener('resize', () => {
     fitHud()
     scene.resize(app.screen.width, app.screen.height)
-    farm.resize(app.screen.width, app.screen.height)
+    farm.resize(app.screen.width, app.screen.height, safeInsets.value)
   })
 
   // Dev tools only exist in `npm run dev`; the import is dropped from production builds.

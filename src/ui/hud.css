@@ -772,7 +772,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 /* Wooden pantry board: one cell per ingredient, the count under its icon. */
 .pantry {
-  position: absolute; left: 14px; right: 14px; top: calc(var(--safe-top) + 68px); max-width: 492px; margin: 0 auto;
+  /* top and height come from FARM_OVERLAY (render/farmLayout.ts), which the scene reserves room for. */
+  position: absolute; left: 14px; right: 14px; max-width: 492px; margin: 0 auto;
   list-style: none; padding: 4px 6px 6px; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 2px;
   background: #b9773f; box-shadow: var(--edge), inset 0 -4px 0 0 #8a5228, inset 0 3px 0 0 #d99a5e;
 }
@@ -806,7 +807,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 
 /* Seed bar: five seed slots, then what tapping an empty plot will plant. */
 .seed-bar {
-  position: absolute; left: 10px; right: 10px; bottom: calc(var(--safe-bottom) + 108px);
+  /* bottom and height come from FARM_OVERLAY (render/farmLayout.ts). */
+  position: absolute; left: 10px; right: 10px;
   max-width: 500px; margin: 0 auto; display: flex; align-items: center; gap: 8px;
 }
 .seeds { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }

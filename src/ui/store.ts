@@ -3,6 +3,7 @@ import type { GameController } from '../app/controller'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import type { GameState, PlantId, StationId } from '../core/types'
+import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
 export const version = signal(0)
@@ -17,6 +18,8 @@ export const selectedSeed = signal<PlantId>('herb')
 /** Farm object whose upgrade popover is open (tapped in the farm scene). */
 export type FarmObject = 'barn' | 'compost' | 'sign'
 export const farmPopover = signal<FarmObject | null>(null)
+/** Safe-area insets (screen CSS px); main measures them at boot and on resize. */
+export const safeInsets = signal<Insets>(NO_INSETS)
 export const offlineReward = signal<Decimal | null>(null)
 /** Location map: where the player looks ahead and moves the shop. */
 export const mapOpen = signal(false)
