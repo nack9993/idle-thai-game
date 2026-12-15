@@ -16,6 +16,10 @@ import { schoolGirl } from './sheets/schoolGirl'
 import { thaiGirl } from './sheets/thaiGirl'
 import { uniBoy } from './sheets/uniBoy'
 import { uniGirl } from './sheets/uniGirl'
+import { visitorAuntie } from './sheets/visitorAuntie'
+import { visitorGuide } from './sheets/visitorGuide'
+import { visitorReviewer } from './sheets/visitorReviewer'
+import { visitorRider } from './sheets/visitorRider'
 
 export interface SheetCharacter {
   /** Width and height of every frame. */
@@ -31,13 +35,30 @@ export interface SheetCharacter {
   idle?: Record<View, readonly string[]>
 }
 
+/** Sheets that walk in as customers. */
 export const SHEET_IDS = ['uniGirl', 'uniBoy', 'grandma', 'officeMan', 'schoolBoy', 'schoolGirl', 'momKid', 'capGuy', 'thaiGirl'] as const
-export type SheetId = (typeof SHEET_IDS)[number]
+/** Sheets for the boost visitors, one per boost (see src/render/visitorLook.ts). */
+export const VISITOR_SHEET_IDS = ['visitorReviewer', 'visitorGuide', 'visitorAuntie', 'visitorRider'] as const
+export type SheetId = (typeof SHEET_IDS)[number] | (typeof VISITOR_SHEET_IDS)[number]
 
 /** Sheets whose frames already show a child walking along, so no code-drawn kid is added. */
 export const SHEETS_WITH_CHILD: ReadonlySet<SheetId> = new Set<SheetId>(['momKid'])
 
-export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = { uniGirl, uniBoy, grandma, officeMan, schoolBoy, schoolGirl, momKid, capGuy, thaiGirl }
+export const SHEET_CUSTOMERS: Record<SheetId, SheetCharacter> = {
+  uniGirl,
+  uniBoy,
+  grandma,
+  officeMan,
+  schoolBoy,
+  schoolGirl,
+  momKid,
+  capGuy,
+  thaiGirl,
+  visitorReviewer,
+  visitorGuide,
+  visitorAuntie,
+  visitorRider,
+}
 
 /** Frames per second of the walk cycle. */
 export const SHEET_WALK_FPS = 10

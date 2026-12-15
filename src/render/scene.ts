@@ -1,4 +1,4 @@
-import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture } from 'pixi.js'
+import { Application, Assets, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture, TilingSprite } from 'pixi.js'
 import { darkness, hourOfDay } from '../core/daytime'
 import { bakeLightmap, characterTint, type Light, lightAt, NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
 import { type LocationTheme, type Paint, stageOf, themeFor } from './themes'
@@ -6,7 +6,6 @@ import { RIM_CHAR, rimOf } from './rimLight'
 import { easeDarkness, nightLook } from './nightLook'
 import {
   ANIM_FPS,
-  AUNTIE_SWAP,
   type Anim,
   CHAR_SCALE,
   CHILD_FPS,
@@ -21,8 +20,10 @@ import {
   type Hair,
   customerFrame,
   EMOTE_BUBBLE,
+  EMOTE_DRAW,
   type Emote,
   EMOTES,
+  ORDER_BUBBLE,
   type Fidget,
   fidgetSec,
   frameCount,
@@ -30,7 +31,7 @@ import {
   type Mood,
   type View,
   VENDOR_COUNTER_ROW,
-  VISITOR_PROPS,
+  VENDOR_SHEET,
   VENDOR_FPS,
   VENDOR_FRAMES,
   type VendorAnim,
@@ -180,31 +181,9 @@ function dishContextOf(key: string, s: Sprite, swap: Palette = {}): GraphicsCont
   return ctx
 }
 
-/** Order bubble: a pixel ellipse with an ink edge, coloured ring and a tail. */
+/** Order bubble: the drawn ORDER_BUBBLE, its ring recoloured. Drawn at EMOTE_DRAW. */
 function bubbleContext(ring: number = C.bubbleRing): GraphicsContext {
-  const key = `bubble:${ring}`
-  const cached = contexts.get(key)
-  if (cached) return cached
-  const ctx = new GraphicsContext()
-  const W = 16
-  const H = 15
-  const cx = (W - 1) / 2
-  const cy = (H - 1) / 2
-  const inside = (x: number, y: number, shrink: number) =>
-    ((x - cx) / (cx + 0.5 - shrink)) ** 2 + ((y - cy) / (cy + 0.5 - shrink)) ** 2 <= 1
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      if (!inside(x, y, 0)) continue
-      const color = !inside(x, y, 1) ? INK : !inside(x, y, 2) ? ring : C.cream
-      ctx.rect(x, y, 1, 1).fill(color)
-    }
-  }
-  ctx.rect(6, H - 1, 4, 1).fill(ring)
-  ctx.rect(6, H, 4, 1).fill(INK)
-  ctx.rect(7, H, 2, 1).fill(ring)
-  ctx.rect(7, H + 1, 2, 1).fill(INK)
-  contexts.set(key, ctx)
-  return ctx
+  return spriteContext(`bubble:${ring}`, ORDER_BUBBLE, ring === C.bubbleRing ? {} : { o: ring })
 }
 
 /** How long a blink keeps the eyes shut. */
@@ -245,7 +224,6 @@ interface StationView {
 interface VisitorView {
   root: Container
   body: Graphics
-  prop: Graphics
   emote: Container
   boost: BoostId
   fromX: number
@@ -377,6 +355,8 @@ export class ShopScene {
   /** The visitor by the cart was tapped. */
   onVisitorTap: () => void = () => {}
   private readonly world = new Container()
+  /** The location's street art tiles, under the painted backdrop. */
+  private readonly bgTiles = new Container()
   private readonly bg = new Graphics()
   private readonly cart = new Container()
   private readonly cartArt = new Graphics()
@@ -487,7 +467,7 @@ export class ShopScene {
     }
     this.boostGlow.alpha = 0
     // Customers stand above the night tint and are lit one by one, so the light can fall on them.
-    this.world.addChild(this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
+    this.world.addChild(this.bgTiles, this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
       text: DEFAULT_SHOP_NAME,
@@ -609,7 +589,23 @@ export class ShopScene {
 
   private drawBackground(): void {
     const stage = stageOf(this.f)
-    this.theme.drawBackdrop(painter(this.bg.clear()), stage)
+    const p = painter(this.bg.clear())
+    for (const c of this.bgTiles.removeChildren()) c.destroy()
+    const tiles = this.theme.tiles
+    if (tiles && tiles.urls.every((u) => Assets.cache.has(u))) {
+      for (const t of tiles.place(stage)) {
+        if (t.w <= 0 || t.h <= 0) continue
+        const s = new TilingSprite({ texture: Assets.get<Texture>(t.url), width: t.w, height: t.h })
+        s.position.set(t.x, t.y)
+        s.tilePosition.set(t.offsetX ?? 0, t.offsetY ?? 0)
+        this.bgTiles.addChild(s)
+      }
+      tiles.drawOver(p, stage)
+    } else {
+      this.theme.drawBackdrop(p, stage)
+      // Swap the painted fallback for the art once it has loaded.
+      if (tiles) void this.loadTiles(tiles.urls)
+    }
     const sky = this.skyNight.clear()
     const [r, g, b] = NIGHT_RGB
     for (const w of this.theme.sky(stage)) sky.rect(w.x, w.y, w.w, w.h).fill((r << 16) | (g << 8) | b)
@@ -617,6 +613,16 @@ export class ShopScene {
     const lit = this.nightLit.clear()
     this.theme.drawNight?.(painter(lit), stage)
     lit.visible = false
+  }
+
+  private async loadTiles(urls: readonly string[]): Promise<void> {
+    try {
+      const loaded = await Assets.load<Texture>([...urls])
+      for (const tex of Object.values(loaded)) tex.source.scaleMode = 'nearest'
+    } catch {
+      return // Keep the painted backdrop.
+    }
+    if (this.theme.tiles?.urls === urls) this.drawBackground()
   }
 
   /** Paints the current location's shop and its sign color. */
@@ -630,16 +636,16 @@ export class ShopScene {
 
   /** Builds the vendor rig on the shop; done once, the shop art is redrawn under it. */
   private setupVendor(): void {
-    this.vendorEmoteIcon.position.set(2, 1)
     this.vendorEmote.addChild(this.vendorEmoteBubble, this.vendorEmoteIcon)
-    this.vendorEmote.position.set(19, 0)
+    this.vendorEmote.scale.set(EMOTE_DRAW)
+    this.vendorEmote.position.set(17 + VENDOR_SHEET.dx, -4)
     this.vendorEmote.visible = false
     this.vendorBody.scale.set(CHAR_SCALE)
-    this.wok.position.x = WOK_X
+    this.wok.position.x = WOK_X + VENDOR_SHEET.dx
     this.wok.visible = false
     this.vendorRig.addChild(this.wok, this.vendorBody)
     this.vendor.addChild(this.vendorRig, this.vendorEmote)
-    this.vendor.y = COUNTER_Y - VENDOR_COUNTER_ROW * CHAR_SCALE
+    this.vendor.y = COUNTER_Y - VENDOR_SHEET.counterRow * CHAR_SCALE
     this.auntie.y = this.vendor.y
   }
 
@@ -814,19 +820,16 @@ export class ShopScene {
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 })
     const body = new Graphics()
-    body.position.set(-12, -31)
-    body.scale.set(CHAR_SCALE)
-    const propSprite = VISITOR_PROPS[look.prop]
-    const prop = new Graphics(spriteContext(`visitor-prop:${look.prop}`, propSprite))
-    // Held out in front at hand height.
-    prop.position.set(4, -16 - propSprite.h / 2)
+    // Feet on the root's y; the prop is drawn into the sheet.
+    const sheet = SHEET_CUSTOMERS[look.sheet]
+    body.position.set(-sheet.cell / 2, -sheet.footRow)
     const emote = new Container()
     const bubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
     const icon = new Graphics(spriteContext('emote:excl', EMOTES.excl.icon))
-    icon.position.set(2, 1)
     emote.addChild(bubble, icon)
-    emote.position.set(-6, -44)
-    root.addChild(shadow, body, prop, emote)
+    emote.scale.set(EMOTE_DRAW)
+    emote.position.set(-8, -48)
+    root.addChild(shadow, body, emote)
     const spot = visitorSpotArt(this.f)
     root.position.set(this.f.artW + OFFSCREEN, spot.y)
     root.eventMode = 'static'
@@ -835,7 +838,7 @@ export class ShopScene {
     root.hitArea = { contains: (x: number, y: number) => x >= -14 && x < 14 && y >= -46 && y < 3 }
     root.on('pointertap', () => this.onVisitorTap())
     this.people.addChild(root)
-    const v: VisitorView = { root, body, prop, emote, boost, fromX: root.x, toX: root.x, t: 1, dur: 1, leaving: false, clock: 0, key: '' }
+    const v: VisitorView = { root, body, emote, boost, fromX: root.x, toX: root.x, t: 1, dur: 1, leaving: false, clock: 0, key: '' }
     this.visitorLeg(v, spot.x)
     return v
   }
@@ -860,20 +863,16 @@ export class ShopScene {
         v.root.destroy({ children: true })
         this.visitor = null
       } else {
-        const look = visitorLook(v.boost)
+        const id = visitorLook(v.boost).sheet
         const view: View = walking ? (v.toX < v.fromX ? 'left' : 'right') : 'front'
-        const anim: Anim = walking ? 'walk' : 'idle'
-        const frame = Math.floor(v.clock * ANIM_FPS[anim]) % frameCount(view, anim)
-        const key = `visitor:${v.boost}:${view}:${anim}:${frame}`
+        const sf = sheetFrameIndex(id, view, walking ? 'walk' : 'idle', v.clock)
+        const key = `sheet:${id}:${view}:${sf}`
         if (key !== v.key) {
           v.key = key
-          const spec = { view, anim, frame, mood: 'happy' as Mood, hair: look.hair, gear: look.gear }
-          v.body.context = spriteContext(key, customerFrame(spec), look.outfit)
+          v.body.context = spriteContext(key, sheetSprite(id, view, sf), SHEET_CUSTOMERS[id].palette)
         }
-        v.body.y = -31 - jumpRows(anim, frame)
-        v.prop.visible = !walking || view !== 'left'
         v.emote.visible = !walking && !v.leaving
-        v.emote.y = -44 - (Math.floor(this.clock * 3) % 2)
+        v.emote.y = -48 - (Math.floor(this.clock * 3) % 2)
       }
     }
     // A slow warm pulse over the cart while a boost runs.
@@ -928,19 +927,21 @@ export class ShopScene {
     rim.blendMode = 'add'
     const orderBox = new Container()
     const bubble = new Graphics(bubbleContext())
-    bubble.position.set(-8, -48)
+    bubble.scale.set(EMOTE_DRAW)
+    bubble.position.set(-9, -51)
     const dish = new Graphics(this.dishContext(order))
-    dish.position.set(-6, -46)
+    // Centred on the bubble's cream middle (12, 10 in bubble pixels).
+    dish.position.set(-6, -49.5)
     const patience = new Graphics()
-    patience.position.set(-8, -53)
+    patience.position.set(-8, -56)
     orderBox.addChild(bubble, dish, patience)
     const emote = new Container()
     const emoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
     const emoteIcon = new Graphics()
-    emoteIcon.position.set(2, 1)
     emote.addChild(emoteBubble, emoteIcon)
+    emote.scale.set(EMOTE_DRAW)
     // Sits on top of the hair, just under the order bubble.
-    emote.position.set(-6, -32)
+    emote.position.set(-8, -33)
     emote.visible = false
     root.addChild(shadow, body, rim)
     let child: ChildView | null = null
@@ -1070,7 +1071,7 @@ export class ShopScene {
         v.emoteIcon.context = spriteContext(`emote:${emote}`, EMOTES[emote].icon)
       }
     }
-    v.emote.y = -32 - (Math.floor(this.clock * 3 + v.seed) % 2)
+    v.emote.y = -33 - (Math.floor(this.clock * 3 + v.seed) % 2)
   }
 
   /** The kid copies the parent: walks when they walk, peeks when they peek, else just breathes. */
@@ -1126,9 +1127,9 @@ export class ShopScene {
       this.vendorKey = key
       const s = vendorFrame({ anim: look.anim, frame, mood: look.mood })
       // Only what shows above the counter.
-      this.vendorBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) })
+      this.vendorBody.context = spriteContext(key, { ...s, h: VENDOR_SHEET.counterRow, rows: s.rows.slice(0, VENDOR_SHEET.counterRow) })
     }
-    this.vendor.x = Math.round(this.vendorX) - 12
+    this.vendor.x = Math.round(this.vendorX) - VENDOR_SHEET.w / 2
     const cooking = look.anim === 'cook'
     this.wok.visible = cooking
     if (cooking) {
@@ -1136,13 +1137,13 @@ export class ShopScene {
       if (side !== this.wokSide) {
         this.wokSide = side
         this.vendorRig.scale.x = side
-        this.vendorRig.x = side < 0 ? VENDOR_W : 0
+        this.vendorRig.x = side < 0 ? VENDOR_SHEET.w : 0
       }
       if (frame !== this.wokKey) {
         this.wokKey = frame
         const w = wokFrame(frame)
         this.wok.context = spriteContext(`wok:${frame}`, w.sprite)
-        this.wok.y = w.y
+        this.wok.y = w.y + VENDOR_SHEET.dy
       }
       this.emitSmoke(dtSec, frame)
     } else {
@@ -1161,7 +1162,7 @@ export class ShopScene {
         this.vendorEmoteIcon.context = spriteContext(`emote:${look.emote}`, EMOTES[look.emote].icon)
       }
     }
-    this.vendorEmote.y = 2 - (Math.floor(this.clock * 3) % 2)
+    this.vendorEmote.y = -2 - (Math.floor(this.clock * 3) % 2)
   }
 
   private updateAuntie(dtSec: number): void {
@@ -1207,9 +1208,9 @@ export class ShopScene {
     if (key !== this.auntieKey) {
       this.auntieKey = key
       const s = vendorFrame({ anim: look.anim, frame, mood: look.mood, who: 'auntie' })
-      this.auntieBody.context = spriteContext(key, { w: s.w, h: VENDOR_COUNTER_ROW, rows: s.rows.slice(0, VENDOR_COUNTER_ROW) }, AUNTIE_SWAP)
+      this.auntieBody.context = spriteContext(key, { ...s, h: VENDOR_SHEET.counterRow, rows: s.rows.slice(0, VENDOR_SHEET.counterRow) })
     }
-    this.auntie.x = Math.round(this.auntieX) - 12
+    this.auntie.x = Math.round(this.auntieX) - VENDOR_SHEET.w / 2
   }
 
   /** Puffs of smoke off the wok, rising from its rim. */
@@ -1219,9 +1220,10 @@ export class ShopScene {
       this.smokeClock -= SMOKE_EVERY
       const r = hash(Math.floor(this.clock * 1000) + 977)
       const g = new Graphics()
-      const wokX = this.wokSide > 0 ? WOK_CX : VENDOR_W - WOK_CX
+      const wokCx = WOK_CX + VENDOR_SHEET.dx
+      const wokX = this.wokSide > 0 ? wokCx : VENDOR_SHEET.w - wokCx
       const x = this.f.cartX + this.vendor.x + wokX - 3 + (r % 7)
-      const y = this.f.cartY + this.vendor.y + wokFrame(frame).rimY - 1
+      const y = this.f.cartY + this.vendor.y + wokFrame(frame).rimY + VENDOR_SHEET.dy - 1
       g.position.set(x, y)
       this.fx.addChild(g)
       // Drift away from the vendor's face.

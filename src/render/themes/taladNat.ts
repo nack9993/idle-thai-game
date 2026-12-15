@@ -3,6 +3,8 @@ import { CART_H, CART_W } from '../layout'
 import { SHOP_TALAD_NAT } from '../../art/farmSprites'
 import { hash, INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
 import { road } from './soi'
+import { TALAD_NAT_STREET as T } from '../../art/streetArt'
+import { streetTiles, streetUrls } from './streetTiles'
 
 /** Night market: a canvas tent and a folding table in a parking lot full of other stalls. */
 const C = {
@@ -44,7 +46,7 @@ function bulbString(p: Paint, s: Stage): void {
 }
 
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, H, walkEnd, cartX, cartY } = s
+  const { W, H, walkEnd } = s
   p(0, 0, W, walkEnd + 2, C.lotDark)
   for (let i = 0; i < (W * walkEnd) / 50; i++) {
     const r = hash(i + 313)
@@ -52,7 +54,7 @@ function drawBackdrop(p: Paint, s: Stage): void {
   }
 
   // A row of other stalls: striped peaked canopies over tables of goods.
-  const { base, wire } = tentRow(s)
+  const { base } = tentRow(s)
   for (let i = 0, x = -10; x < W; i++, x += 30) {
     const col = TENTS[hash(i + 17) % TENTS.length]
     const top = base - 22
@@ -74,9 +76,7 @@ function drawBackdrop(p: Paint, s: Stage): void {
     }
   }
 
-  // A string of bulbs sagging across the lot.
-  for (let x = 0; x < W; x++) p(x, sag(wire, x), 1, 1, INK)
-  bulbString(p, s)
+  drawWire(p, s)
 
   // Painted kerb along the lot edge, then the lot the queue stands in.
   p(0, walkEnd, W, 1, INK)
@@ -89,14 +89,39 @@ function drawBackdrop(p: Paint, s: Stage): void {
     walkEnd + 3,
   )
   // Parking bays: a long line with ticks, near the shop and between the queue's rows.
-  for (const y of [cartY + CART_H + 2, Math.round((s.row0 + s.row1) / 2) - 8]) {
+  for (const y of bayYs(s)) {
     if (y >= H - 16) continue
     p(0, y, W, 1, C.line)
     for (let x = 6; x < W; x += 26) p(x, y + 1, 1, 6, C.line)
   }
 
-  p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.25)
+  cartShadow(p, s)
 }
+
+/** Parking-bay lines: one just in front of the shop, one between the queue's first two rows. */
+function bayYs(s: Stage): number[] {
+  return [s.cartY + CART_H + 2, Math.round((s.row0 + s.row1) / 2) - 8]
+}
+
+/** A string of bulbs sagging across the lot. */
+function drawWire(p: Paint, s: Stage): void {
+  const { wire } = tentRow(s)
+  for (let x = 0; x < s.W; x++) p(x, sag(wire, x), 1, 1, INK)
+  bulbString(p, s)
+}
+
+function cartShadow(p: Paint, s: Stage): void {
+  p(s.cartX + 4, s.cartY + CART_H - 6, CART_W - 4, 6, INK, 0.25)
+}
+
+/** Over the street art: the bulb string and the shop's shadow. */
+function drawOver(p: Paint, s: Stage): void {
+  drawWire(p, s)
+  cartShadow(p, s)
+}
+
+/** Rows of plain lot under the stalls in the art, hidden under the kerb strip. */
+const WALK_TRIM = 41
 
 /** The stall's back: sign, canopy, tube light and the tarp wall the vendor stands against. */
 function drawShop(p: Paint): void {
@@ -122,6 +147,12 @@ export const taladNat: LocationTheme = {
   drawShopFront,
   traysInArt: true,
   drawBackdrop,
+  tiles: {
+    urls: streetUrls(T),
+    // The bay line's paint is its strip's bottom 3 rows; ticks rise from it.
+    place: (s) => streetTiles(s, T, { laneYs: bayYs(s).filter((y) => y < s.H - 16).map((y) => y + 2), walkTrim: WALK_TRIM }),
+    drawOver,
+  },
   lights,
   drawNight: bulbString,
   glowSpots: TUBES,

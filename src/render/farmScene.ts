@@ -1,6 +1,7 @@
 import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import { GRASS_TILES } from '../art/grassTiles'
+import { PEN_KIT } from '../art/penKit'
 import { hex, spriteRuns, type Sprite } from '../art/pixels'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
@@ -14,6 +15,7 @@ import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
 import { bakeLightmap } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
+import { penKitRuns } from './penKitPaint'
 import { spriteContext } from './scene'
 
 export type FarmObjectId = 'barn' | 'compost' | 'sign'
@@ -337,13 +339,18 @@ export class FarmScene {
     place(TREE_FRUIT, 'farm:tree-fruit', fl.x + fl.w - 4, fl.y + fl.h - TREE.h + 6)
   }
 
-  /** Pen floors and fences; drawn into the background, under the animals. */
+  /** Pen floors and fences; drawn into the background, under the animals. Pens with an art kit tile it. */
   private drawPenFloors(): void {
     const g = this.bg
     for (const a of this.penIds) {
       const r = this.pens.get(a)!.rect
       const look = PEN_LOOK[a]
       g.rect(r.x - 1, r.y - 1, r.w + 2, r.h + 2).fill(INK)
+      const kit = PEN_KIT[a]
+      if (kit) {
+        for (const run of penKitRuns(kit, r.w, r.h, a.length * 31)) g.rect(r.x + run.x, r.y + run.y, run.len, 1).fill(run.color)
+        continue
+      }
       g.rect(r.x, r.y, r.w, r.h).fill(look.floor)
       // Speckles (mud, ripples or straw).
       const rand = seededRandom(a.length * 31)

@@ -1,4 +1,4 @@
-import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN } from '../art/pixels'
+import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
@@ -29,11 +29,11 @@ type SheetTab = Exclude<PanelTab, 'farm'>
 
 /** Each panel is a different object from the stall: the menu is the chalkboard. */
 const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
-  shop: { icon: ICON.cart, label: 'tabShop', skin: 'board' },
-  staff: { icon: ICON.chef, label: 'tabStaff', skin: 'clip' },
-  upgrades: { icon: ICON.up, label: 'tabUpgrades', skin: 'card' },
-  farm: { icon: ICON.farm, label: 'tabFarm', skin: '' },
-  pantry: { icon: ICON.crate, label: 'tabPantry', skin: 'crate' },
+  shop: { icon: TAB_ICON.cart, label: 'tabShop', skin: 'board' },
+  staff: { icon: TAB_ICON.chef, label: 'tabStaff', skin: 'clip' },
+  upgrades: { icon: TAB_ICON.up, label: 'tabUpgrades', skin: 'card' },
+  farm: { icon: TAB_ICON.farm, label: 'tabFarm', skin: '' },
+  pantry: { icon: TAB_ICON.crate, label: 'tabPantry', skin: 'crate' },
 }
 
 /** Round pixel badge that holds the icon at the left end of a meter bar. */
@@ -56,7 +56,7 @@ function TabButton({ id }: { id: PanelTab }) {
       aria-pressed={open}
       onClick={() => (openTab.value = open ? null : id)}
     >
-      <PixelIcon sprite={TABS[id].icon} scale={3} />
+      <PixelIcon sprite={TABS[id].icon} scale={1.5} />
       <span class="slot-label">{t(TABS[id].label)}</span>
     </button>
   )
@@ -192,7 +192,7 @@ function HudBody() {
         >
           <h2 class="panel-title">
             <span key={shown} class="title-swap">
-              <PixelIcon sprite={TABS[shown].icon} scale={2} />
+              <PixelIcon sprite={TABS[shown].icon} scale={1} />
               {t(TABS[shown].label)}
             </span>
             <button class="close" aria-label={t('close')} onClick={() => (openTab.value = null)}>

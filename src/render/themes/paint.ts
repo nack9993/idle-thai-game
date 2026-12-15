@@ -31,6 +31,26 @@ export interface GlowSpot {
   y: number
 }
 
+/** A repeating art tile filling a box of the backdrop, world art pixels. */
+export interface BackdropTile {
+  url: string
+  x: number
+  y: number
+  w: number
+  h: number
+  /** Where the tile's top-left corner falls, relative to the box: lines a band's art up to its edge. */
+  offsetX?: number
+  offsetY?: number
+}
+
+/** Image tiles that stand in for drawBackdrop once their textures have loaded. */
+export interface BackdropTiles {
+  urls: readonly string[]
+  place(s: Stage): BackdropTile[]
+  /** Painted over the tiles: banners, the cart's shadow. */
+  drawOver(p: Paint, s: Stage): void
+}
+
 export interface LocationTheme {
   id: string
   /** The shop, cart-relative, inside CART_W × CART_H. */
@@ -43,6 +63,8 @@ export interface LocationTheme {
   eaves?: number
   /** Everything around the shop, world art pixels, edge to edge. */
   drawBackdrop(p: Paint, s: Stage): void
+  /** Image art for the backdrop; drawBackdrop is the fallback until it loads. */
+  tiles?: BackdropTiles
   /** Where light falls at night, world art pixels. */
   lights(s: Stage): Light[]
   glowSpots: readonly GlowSpot[]

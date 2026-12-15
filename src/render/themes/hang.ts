@@ -3,6 +3,8 @@ import { CART_H, CART_W } from '../layout'
 import type { Sprite } from '../../art/pixels'
 import { SHOP_HANG } from '../../art/farmSprites'
 import { INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
+import { HANG_STREET as T } from '../../art/streetArt'
+import { streetTiles, streetUrls, walkTop } from './streetTiles'
 
 /** Mall: a food court kiosk on polished tiles, glass shopfronts behind, the sky only through the windows. */
 const C = {
@@ -34,14 +36,22 @@ const LEDS = [44, 64].map((x) => ({ x, y: 26 }))
 
 const TILE = 16
 
-/** The clerestory window across the top of the hall. */
+/** The clerestory window across the top of the hall (the code-drawn one: the fallback backdrop). */
 function windowBand(s: Stage): { x: number; y: number; w: number; h: number } {
   const h = Math.max(0, s.walkEnd - 34)
   return { x: 0, y: 0, w: s.W, h }
 }
 
+/** The clerestory window in the hall art, clipped to the stage; empty when it is above the top. */
+function artWindow(s: Stage): { x: number; y: number; w: number; h: number }[] {
+  const y = walkTop(s, T, WALK_TRIM) + ART_WINDOW.y
+  const top = Math.max(0, y)
+  const h = y + ART_WINDOW.h - top
+  return h > 0 ? [{ x: 0, y: top, w: s.W, h }] : []
+}
+
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, H, walkEnd, cartX, cartY } = s
+  const { W, H, walkEnd } = s
   // Clerestory window: sky and a far skyline, behind mullions.
   const win = windowBand(s)
   if (win.h > 0) {
@@ -88,8 +98,22 @@ function drawBackdrop(p: Paint, s: Stage): void {
   for (let x = 20; x < W; x += 48) {
     for (let y = walkEnd + 8; y < H; y += 40) p(x, y, 3, 10, C.shine, 0.45)
   }
+  drawOver(p, s)
+}
 
-  p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.15)
+/** The kiosk's shadow; the floor art has its own shine. */
+function drawOver(p: Paint, s: Stage): void {
+  p(s.cartX + 4, s.cartY + CART_H - 6, CART_W - 4, 6, INK, 0.15)
+}
+
+/** Rows of floor under the shopfronts in the art, hidden under the baseboard strip. */
+const WALK_TRIM = 23
+/** The clerestory window's rows in the hall art, tile pixels. */
+const ART_WINDOW = { y: 7, h: 14 }
+
+/** The tile border across the floor, between the queue's first two rows (its bottom row). */
+function laneYs(s: Stage): number[] {
+  return [Math.round((s.row0 + s.row1) / 2) - 14 + T.lane.h - 1]
 }
 
 /** The kiosk art stops 13 rows short of CART_H: repeat a plain row of its teal counter front to reach the floor. */
@@ -127,14 +151,13 @@ export const hang: LocationTheme = {
   traysInArt: true,
   eaves: ART.overhang,
   drawBackdrop,
+  tiles: { urls: streetUrls(T), place: (s) => streetTiles(s, T, { laneYs: laneYs(s), walkTrim: WALK_TRIM }), drawOver },
   lights,
   glowSpots: LEDS,
   glowColor: C.glow,
   bulbColor: C.bulb,
   signInk: C.brandDark,
   indoor: 0.65,
-  sky: (s) => {
-    const w = windowBand(s)
-    return w.h > 0 ? [w] : []
-  },
+  // The sky shows through the art's window; the night tint must darken that patch, not the code-drawn one.
+  sky: artWindow,
 }

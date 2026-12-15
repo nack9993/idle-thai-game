@@ -2,9 +2,11 @@ import type { Light } from '../lightmap'
 import { CART_H, CART_W } from '../layout'
 import { SHOP_YAOWARAT } from '../../art/farmSprites'
 import { hash, INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
+import { YAOWARAT_STREET as T } from '../../art/streetArt'
+import { repeatsX, streetTiles, streetUrls, walkTop } from './streetTiles'
 import { road } from './soi'
 
-/** Yaowarat: a red-lacquer shopfront under upturned eaves, old buildings hung with neon signs. */
+/** Yaowarat: a red-lacquer shopfront under upturned eaves on Chinatown's busy main road. */
 const C = {
   lacquerDark: 0x7e1d1d,
   gold: 0xe8b33a,
@@ -21,8 +23,6 @@ const C = {
   bulb: 0xffc04a,
 } as const
 
-const NEON = [0xff4f7a, 0xffd23f, 0x4fe0ff, 0xff8a3d] as const
-
 /** The shop art's four red lanterns under the eaves. */
 const LANTERNS = [
   { x: 11, y: 30 },
@@ -31,47 +31,36 @@ const LANTERNS = [
   { x: 102, y: 30 },
 ]
 
-interface Sign {
-  x: number
-  y: number
-  w: number
-  h: number
-  neon: number
-  seed: number
-}
+/** What lights up in the street art at night, tile pixels: signboards, lit shop interiors, lanterns. */
+const ART_GLOWS = [
+  // Gold shop: the big red-and-gold signboard and the glittering display inside.
+  { x: 1, y: 136, w: 53, h: 19, color: 0xff6a3d, alpha: 0.3 },
+  { x: 27, y: 164, w: 22, h: 14, color: 0xffd56a, alpha: 0.3 },
+  // Herbal shop sign, kitchen sign and menu board, the fruit stall's awning.
+  { x: 70, y: 156, w: 28, h: 7, color: 0xff6a3d, alpha: 0.3 },
+  { x: 132, y: 157, w: 20, h: 6, color: 0xffb04a, alpha: 0.35 },
+  { x: 139, y: 165, w: 25, h: 5, color: 0xfff1d6, alpha: 0.35 },
+  { x: 172, y: 156, w: 46, h: 11, color: 0xffb04a, alpha: 0.25 },
+] as const
 
-/** Vertical neon signs jutting from the buildings, placed from the stage so lights can find them. */
-function signs(s: Stage): Sign[] {
-  const out: Sign[] = []
-  for (let i = 0, x = 2; x < s.W - 8; i++) {
-    const r = hash(i + 808)
-    const h = 26 + (r % 14)
-    const y = Math.max(1, s.walkEnd - 18 - h - ((r >>> 6) % 8))
-    out.push({ x, y, w: 10, h, neon: NEON[(r >>> 3) % NEON.length], seed: r })
-    x += 18 + ((r >>> 10) % 16)
+/** The herbal shop's two red lanterns in the art, tile pixels (centres). */
+const ART_LAMPS = [
+  { x: 64, y: 159 },
+  { x: 105, y: 159 },
+] as const
+
+/** Every repeat of the art's glows and lamps that falls on the stage, world pixels. */
+function artGlows(s: Stage) {
+  const top = walkTop(s, T)
+  const xs = repeatsX(s, T.walk.w)
+  return {
+    glows: xs.flatMap((x0) => ART_GLOWS.map((g) => ({ ...g, x: x0 + g.x, y: top + g.y }))).filter((g) => g.y + g.h > 0),
+    lamps: xs.flatMap((x0) => ART_LAMPS.map((l) => ({ x: x0 + l.x, y: top + l.y }))),
   }
-  return out
-}
-
-/** Blocky made-up glyphs: shapes that read as a sign, never real words. */
-function glyphs(p: Paint, g: Sign): void {
-  for (let row = 0, y = g.y + 3; y + 6 <= g.y + g.h - 3; row++, y += 7) {
-    const r = hash(g.seed + row * 131)
-    for (let k = 0; k < 9; k++) if ((r >>> k) & 1) p(g.x + 2 + (k % 3) * 2, y + Math.floor(k / 3) * 2, 2, 2, g.neon)
-  }
-}
-
-/** The neon itself: a border and the glyphs. */
-function tubes(p: Paint, g: Sign): void {
-  p(g.x + 1, g.y + 1, g.w - 2, 1, g.neon)
-  p(g.x + 1, g.y + g.h - 2, g.w - 2, 1, g.neon)
-  p(g.x + 1, g.y + 1, 1, g.h - 2, g.neon)
-  p(g.x + g.w - 2, g.y + 1, 1, g.h - 2, g.neon)
-  glyphs(p, g)
 }
 
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, walkEnd, cartX, cartY } = s
+  const { W, walkEnd } = s
   // Old buildings, stained, with dark windows.
   p(0, 0, W, walkEnd, C.wall)
   for (let x = 0; x < W; x += 36) {
@@ -92,15 +81,6 @@ function drawBackdrop(p: Paint, s: Stage): void {
   p(0, walkEnd - 12, W, 12, C.lacquerDark)
   for (let x = 0; x < W; x += 3) p(x, walkEnd - 12, 1, 12, C.board, 0.5)
 
-  for (const g of signs(s)) {
-    // Bracket back to the wall.
-    p(g.x + g.w, g.y + 4, 4, 1, INK)
-    p(g.x + g.w, g.y + g.h - 5, 4, 1, INK)
-    p(g.x, g.y, g.w, g.h, INK)
-    p(g.x + 1, g.y + 1, g.w - 2, g.h - 2, C.board)
-    tubes(p, g)
-  }
-
   // Narrow pavement, then the busy road.
   p(0, walkEnd, W, 1, INK)
   p(0, walkEnd + 1, W, 3, C.stoneDark)
@@ -113,7 +93,17 @@ function drawBackdrop(p: Paint, s: Stage): void {
     walkEnd + 5,
   )
 
-  p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.25)
+  drawOver(p, s)
+}
+
+/** The shop's shadow on the road. */
+function drawOver(p: Paint, s: Stage): void {
+  p(s.cartX + 4, s.cartY + CART_H - 6, CART_W - 4, 6, INK, 0.25)
+}
+
+/** The lane line (its strip's bottom row): level with the counter, and between the queue's rows. */
+function laneYs(s: Stage): number[] {
+  return [s.cartY + CART_H - 22, Math.round((s.row0 + s.row1) / 2) - 8].map((y) => y + T.lane.h - 1)
 }
 
 /** The Chinatown art's body sits 7px in from its eave tips and one row below its trimmed sign top. */
@@ -130,7 +120,11 @@ function drawShopFront(p: Paint): void {
 function lights(s: Stage): Light[] {
   return [
     ...shopLights(s, LANTERNS, { cartW: CART_W, cartH: CART_H }),
-    ...signs(s).map((g) => ({ x: g.x + g.w / 2, y: g.y + g.h / 2, rx: 14, ry: g.h * 0.7, strength: 0.75 })),
+    // Light spilling from the art's shopfronts and lanterns onto the pavement.
+    ...artGlows(s)
+      .glows.map((g) => ({ x: g.x + g.w / 2, y: g.y + g.h, rx: Math.max(14, g.w / 2), ry: 14, strength: 0.6 }))
+      .concat(artGlows(s).lamps.map((l) => ({ x: l.x, y: l.y, rx: 10, ry: 10, strength: 0.7 })))
+      .filter((l) => l.x >= 0 && l.x <= s.W && l.y >= 0 && l.y <= s.H),
   ]
 }
 
@@ -141,9 +135,13 @@ export const yaowarat: LocationTheme = {
   traysInArt: true,
   eaves: ART.overhang,
   drawBackdrop,
+  tiles: { urls: streetUrls(T), place: (s) => streetTiles(s, T, { laneYs: laneYs(s) }), drawOver },
   lights,
+  // The art's signboards and shop interiors glow, its lanterns light up.
   drawNight: (p, s) => {
-    for (const g of signs(s)) tubes(p, g)
+    const { glows, lamps } = artGlows(s)
+    for (const g of glows) p(g.x, g.y, g.w, g.h, g.color, g.alpha)
+    for (const l of lamps) p(l.x - 1, l.y - 2, 3, 4, 0xff6a3d)
   },
   glowSpots: LANTERNS,
   glowColor: C.glow,

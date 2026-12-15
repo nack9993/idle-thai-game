@@ -1,20 +1,20 @@
-import { type Gear, type Hair, VISITOR_OUTFITS, type VisitorProp } from '../art/characters'
-import type { Palette } from '../art/pixels'
+import type { VisitorProp } from '../art/characters'
+import type { SheetId } from '../art/sheetCustomers'
 import type { BoostId } from '../core/types'
 
-/** How a visitor looks: one fixed look per boost, so players learn who brings what. */
+/** How a visitor looks: one fixed sheet character per boost, so players learn who brings what. */
 export interface VisitorLook {
-  outfit: Palette
-  hair: Hair
-  gear: Gear
+  /** The sprite sheet they are drawn from; their prop is part of the drawing. */
+  sheet: SheetId
+  /** The boost's icon in the UI (chips, the visitor card). */
   prop: VisitorProp
 }
 
 const LOOKS: Record<BoostId, VisitorLook> = {
-  income: { outfit: VISITOR_OUTFITS.reviewer, hair: 'short', gear: 'plain', prop: 'camera' },
-  rush: { outfit: VISITOR_OUTFITS.guide, hair: 'cap', gear: 'plain', prop: 'flag' },
-  speed: { outfit: VISITOR_OUTFITS.auntie, hair: 'bowl', gear: 'plain', prop: 'ladle' },
-  cash: { outfit: VISITOR_OUTFITS.rider, hair: 'cap', gear: 'backpack', prop: 'box' },
+  income: { sheet: 'visitorReviewer', prop: 'camera' },
+  rush: { sheet: 'visitorGuide', prop: 'flag' },
+  speed: { sheet: 'visitorAuntie', prop: 'ladle' },
+  cash: { sheet: 'visitorRider', prop: 'box' },
 }
 
 export function visitorLook(boost: BoostId): VisitorLook {

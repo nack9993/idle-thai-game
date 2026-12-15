@@ -5,9 +5,9 @@ import { CART_H, frame, queueSlotArt, visitorSpotArt } from '../../src/render/la
 import { visitorLook } from '../../src/render/visitorLook'
 
 describe('visitorLook', () => {
-  it('gives each boost a distinct outfit and prop', () => {
+  it('gives each boost a distinct sheet and prop', () => {
     const looks = BOOST_IDS.map(visitorLook)
-    expect(new Set(looks.map((l) => JSON.stringify(l.outfit))).size).toBe(BOOST_IDS.length)
+    expect(new Set(looks.map((l) => l.sheet)).size).toBe(BOOST_IDS.length)
     expect(new Set(looks.map((l) => l.prop)).size).toBe(BOOST_IDS.length)
   })
 

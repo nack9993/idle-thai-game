@@ -1,5 +1,7 @@
 import { CART_H, CART_W } from '../layout'
 import { SHOP_SOI } from '../../art/farmSprites'
+import { SOI_STREET as T } from '../../art/streetArt'
+import { streetTiles, streetUrls } from './streetTiles'
 import { hash, INK, type LocationTheme, type Paint, paintArt, SHOP_COUNTER_TOP, type Stage, shopLights } from './paint'
 
 /** Home alley: a wooden push cart on a quiet soi in front of the house. */
@@ -53,7 +55,7 @@ export function road(
 }
 
 function drawBackdrop(p: Paint, s: Stage): void {
-  const { W, walkEnd, cartX, cartY } = s
+  const { W, walkEnd } = s
   const grassEnd = walkEnd + 10
 
   p(0, 0, W, walkEnd, C.sidewalk)
@@ -80,7 +82,12 @@ function drawBackdrop(p: Paint, s: Stage): void {
     grassEnd,
   )
 
-  // Shop banners on the far sidewalk, either side of the cart.
+  drawOver(p, s)
+}
+
+/** Shop banners on the far sidewalk either side of the cart, and the cart's shadow on the road. */
+function drawOver(p: Paint, s: Stage): void {
+  const { walkEnd, cartX, cartY } = s
   for (const bx of banners(s)) {
     const top = Math.max(2, walkEnd - 34)
     p(bx + 1, top, 2, walkEnd - top + 2, INK)
@@ -91,9 +98,12 @@ function drawBackdrop(p: Paint, s: Stage): void {
     p(bx + 1, top + 10, 2, 4, C.cream)
     p(bx - 1, top + 19, 6, 2, C.gold)
   }
-
-  // Cart shadow on the road.
   p(cartX + 4, cartY + CART_H - 6, CART_W - 4, 6, INK, 0.22)
+}
+
+/** Lane lines (their bottom row): one level with the cart's counter, one between the queue's first two rows. */
+function laneYs(s: Stage): number[] {
+  return [s.cartY + CART_H - 22, Math.round((s.row0 + s.row1) / 2) - 8].map((y) => y + T.lane.h - 1)
 }
 
 function banners(s: Stage): number[] {
@@ -119,6 +129,7 @@ export const soi: LocationTheme = {
   drawShopFront,
   traysInArt: true,
   drawBackdrop,
+  tiles: { urls: streetUrls(T), place: (s) => streetTiles(s, T, { laneYs: laneYs(s) }), drawOver },
   lights: (s) => [
     ...shopLights(s, SOI_LANTERNS, { cartW: CART_W, cartH: CART_H }),
     // Shop banners across the street glow faintly.

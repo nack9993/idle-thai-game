@@ -24,6 +24,8 @@ import {
   VENDOR_COUNTER_ROW,
   VENDOR_FRAMES,
   VENDOR_H,
+  VENDOR_SHEET,
+  AUNTIE_SHEET,
   VENDOR_W,
   vendorFrame,
   WOK_X,
@@ -36,7 +38,7 @@ function valid(s: Sprite): void {
   expect(s.rows.length).toBe(s.h)
   for (const row of s.rows) {
     expect(row.length).toBe(s.w)
-    for (const ch of row) expect(ch === '.' || ch in PAL, `char ${ch}`).toBe(true)
+    for (const ch of row) expect(ch === '.' || ch in (s.pal ?? PAL), `char ${ch}`).toBe(true)
   }
 }
 
@@ -253,7 +255,7 @@ describe('vendor frames', () => {
       for (let frame = 0; frame < VENDOR_FRAMES; frame++)
         for (const mood of [undefined, ...MOODS]) {
           const s = vendorFrame({ anim, frame, mood })
-          expect([s.w, s.h]).toEqual([VENDOR_W, VENDOR_H])
+          expect([s.w, s.h]).toEqual([VENDOR_SHEET.w, VENDOR_SHEET.h])
           valid(s)
         }
   })
@@ -279,26 +281,29 @@ describe('vendor frames', () => {
       const body = vendorFrame({ anim: 'cook', frame: f })
       const w = wokFrame(f)
       const handleRow = w.y + w.sprite.rows.findIndex((r) => r.includes('T'))
-      const near = [handleRow - 1, handleRow, handleRow + 1].some((y) => 'sS'.includes(body.rows[y]?.[WOK_X + 1] ?? '.'))
+      // The drawn sheet sits VENDOR_SHEET.dx/dy off the code-drawn frame the wok was laid out for.
+      const x = WOK_X + 1 + VENDOR_SHEET.dx
+      const near = [-1, 0, 1, 2].some((d) => [x - 1, x, x + 1].some((cx) => (body.rows[handleRow + VENDOR_SHEET.dy + d]?.[cx] ?? '.') !== '.'))
       expect(near, `frame ${f}`).toBe(true)
     }
   })
 
-  it('draws the auntie: same size, green apron, flower in her bun, not the vendor', () => {
+  it('draws the auntie from her own sheet, the same size as the vendor, not the vendor', () => {
     for (const anim of VENDOR_ANIMS)
       for (let frame = 0; frame < VENDOR_FRAMES; frame++) {
         const a = vendorFrame({ anim, frame, who: 'auntie' })
-        expect([a.w, a.h]).toEqual([VENDOR_W, VENDOR_H])
+        expect([a.w, a.h]).toEqual([VENDOR_SHEET.w, VENDOR_SHEET.h])
+        expect(a.pal).toBe(AUNTIE_SHEET.palette)
         valid(a)
         expect(a.rows.join()).not.toBe(vendorFrame({ anim, frame }).rows.join())
       }
-    const above = vendorFrame({ anim: 'idle', frame: 0, who: 'auntie' }).rows.slice(0, VENDOR_COUNTER_ROW).join('')
-    expect(above).toMatch(/g/)
-    expect(above.slice(0, VENDOR_W * 5)).toMatch(/r/)
   })
 
   it('shows the head above the counter row', () => {
     const s = vendorFrame({ anim: 'idle', frame: 0 })
-    expect(s.rows.slice(0, VENDOR_COUNTER_ROW).join('')).toMatch(/s/)
+    // Most of the drawing, the whole head included, is above the counter.
+    const above = s.rows.slice(0, VENDOR_SHEET.counterRow).join('').replace(/\./g, '').length
+    const all = s.rows.join('').replace(/\./g, '').length
+    expect(above / all).toBeGreaterThan(0.85)
   })
 })

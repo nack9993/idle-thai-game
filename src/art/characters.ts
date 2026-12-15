@@ -7,6 +7,8 @@
  */
 import { DRAWN_HEADS } from './drawnHeads'
 import type { Palette, Sprite } from './pixels'
+import { auntie as auntieSheet } from './sheets/auntie'
+import { rim } from './sheets/rim'
 
 export const CHAR_W = 24
 export const CHAR_H = 32
@@ -1005,31 +1007,209 @@ export const VISITOR_PROPS: Record<VisitorProp, Sprite> = {
 
 // ---------- emotes ----------
 
-/** Speech-bubble backing for emotes, 11×10 with a tail. Icons sit at (2, 1). Art pixels, not character pixels. */
+/** Speech bubble behind the boxed emotes; drawn at EMOTE_DRAW. */
 export const EMOTE_BUBBLE: Sprite = sprite([
-  '.kkkkkkkkk.',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  'kwwwwwwwwwk',
-  '.kkkwwkkkk.',
-  '...kwk.....',
-  '....k......',
+  '....kkkkkkkkkk....',
+  '..kkwwwwwwwwwwkk..',
+  '.kwwwwwwwwwwwwwwk.',
+  '.kwwwwwwwwwwwwwwk.',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  'kwwwwwwwwwwwwwwwwk',
+  '.kwwwwwwwwwwwwwwk.',
+  '.kwwwwwwwwwwwwwwk.',
+  '..kkwwwwwwwwwwkk..',
+  '....kkkkwwkkkk....',
+  '.......kwwk.......',
+  '.......kwk........',
+  '.......kk.........',
 ])
+
+/** Emotes are hand-drawn at about 1.6x the old 11px bubble, so they are drawn at this scale. */
+export const EMOTE_DRAW = 0.75
 
 export type Emote = 'dots' | 'heart' | 'excl' | 'note' | 'anger' | 'sweat'
 
+/** Each icon is a full EMOTE_BUBBLE-sized frame, drawn at 0,0 over the bubble (when it has one). */
 export const EMOTES: Record<Emote, { icon: Sprite; bubble: boolean }> = {
-  dots: { bubble: true, icon: sprite(['.......', '.......', '.......', 'k.k.k..', '.......', '.......', '.......']) },
-  heart: { bubble: true, icon: sprite(['.......', '.rr.rr.', 'rwrrrrr', 'rrrrrrR', '.rrrrR.', '..rrR..', '...R...']) },
-  excl: { bubble: true, icon: sprite(['...r...', '...r...', '...r...', '...r...', '...R...', '.......', '...r...']) },
-  note: { bubble: true, icon: sprite(['...kkk.', '...k.k.', '...k.k.', '...k.k.', '.kkk.k.', 'kkkkkk.', '.kk....']) },
-  anger: { bubble: false, icon: sprite(['.r...r.', 'rr...rr', '.......', '.......', '.......', 'rr...rr', '.r...r.']) },
-  sweat: { bubble: false, icon: sprite(['...u...', '..uu...', '.uuuu..', '.uwuu..', '.uuuU..', '..UU...', '.......']) },
+  dots: {
+    bubble: true,
+    icon: sprite([
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '....kk..kk..kk....',
+      '....kk..kk..kk....',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
+  heart: {
+    bubble: true,
+    icon: sprite([
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '......kk..kk......',
+      '.....krrkkrrk.....',
+      '....kr.rrrrrrk....',
+      '....krrrrrrrrk....',
+      '....krrrrrrrrk....',
+      '.....krrrrrrk.....',
+      '......krrrrk......',
+      '.......krrk.......',
+      '........kk........',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
+  excl: {
+    bubble: true,
+    icon: sprite([
+      '..................',
+      '..................',
+      '..................',
+      '........kk........',
+      '.......krrk.......',
+      '.......krrk.......',
+      '.......krrk.......',
+      '.......krrk.......',
+      '.......krrk.......',
+      '........kk........',
+      '........kk........',
+      '.......krrk.......',
+      '........kk........',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
+  note: {
+    bubble: true,
+    icon: sprite([
+      '..................',
+      '..................',
+      '..................',
+      '.........k........',
+      '.........kk.......',
+      '.........kkk......',
+      '.........k.kk.....',
+      '.........k..k.....',
+      '.........k..k.....',
+      '......kkkk........',
+      '.....kkkkk........',
+      '.....kkkkk........',
+      '......kkk.........',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
+  anger: {
+    bubble: false,
+    icon: sprite([
+      '.....k....kk......',
+      '....krk..krk......',
+      '....kRrk.krk......',
+      '.....krk.krR..kk..',
+      '.....krk.krrkkRrk.',
+      '.kkkRrrk..krrrrk..',
+      '.krrrrk....kkkk...',
+      '..kkkk............',
+      '............kkkk..',
+      '...kkkk....krrrrk.',
+      '..krrrrk..krrRkkk.',
+      '.krRkkrrk.krk.....',
+      '..kk..Rrk.krk.....',
+      '......krk.krRk....',
+      '......krk..krk....',
+      '......kk....k.....',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
+  sweat: {
+    bubble: false,
+    icon: sprite([
+      '.........k........',
+      '........kk........',
+      '.......kuuk.......',
+      '.......kuuk.......',
+      '......kuuuuk......',
+      '......kuuuuk......',
+      '.....kuwuuuuk.....',
+      '.....kuwuuuuk.....',
+      '....kuwuuuuuUk....',
+      '....kuwuuuuuUk....',
+      '....kuuuuuuuUk....',
+      '....kUuuuuwuUk....',
+      '.....kUuuuuUk.....',
+      '......kUUUUk......',
+      '.......kkkk.......',
+      '..................',
+      '..................',
+      '..................',
+      '..................',
+    ]),
+  },
 }
+
+/** Order bubble over a waiting customer; 'o' is the ring, recoloured while their dish cooks. */
+export const ORDER_BUBBLE: Sprite = sprite([
+  '........kkkkkkkk........',
+  '......kkooooooookk......',
+  '....kkooooooooooookk....',
+  '...kooooowwwwwwoooook...',
+  '..kooowwwwwwwwwwwwoook..',
+  '.kooowwwwwwwwwwwwwwoook.',
+  '.koowwwwwwwwwwwwwwwwook.',
+  'kooowwwwwwwwwwwwwwwwoook',
+  'koowwwwwwwwwwwwwwwwwwook',
+  'koowwwwwwwwwwwwwwwwwwook',
+  'koowwwwwwwwwwwwwwwwwwook',
+  'koowwwwwwwwwwwwwwwwwwook',
+  'koowwwwwwwwwwwwwwwwwwook',
+  'kooowwwwwwwwwwwwwwwwoook',
+  '.koowwwwwwwwwwwwwwwwook.',
+  '.kooowwwwwwwwwwwwwwoook.',
+  '..kooowwwwwwwwwwwwoook..',
+  '...koooowwwwwwwwooook...',
+  '....kkooooooooooookk....',
+  '......kooooooooook......',
+  '.......kkkkoookkk.......',
+  '..........kook..........',
+  '..........kok...........',
+  '..........kk............',
+])
 
 function sprite(r: readonly string[]): Sprite {
   return { w: r[0].length, h: r.length, rows: r }
@@ -1047,6 +1227,9 @@ export type VendorAnim = 'idle' | 'walk' | 'cook' | 'serve' | 'cheer' | 'wave'
 export const VENDOR_ANIMS: readonly VendorAnim[] = ['idle', 'walk', 'cook', 'serve', 'cheer', 'wave']
 export const VENDOR_FPS: Record<VendorAnim, number> = { idle: 3, walk: 8, cook: 6, serve: 8, cheer: 8, wave: 6 }
 export const VENDOR_FRAMES = 4
+/** The vendor's drawn sheet: its own size, counter row and offset from the code-drawn frame. */
+export const VENDOR_SHEET = rim
+export const AUNTIE_SHEET = auntieSheet
 
 /** Point-in-triangle mask, tested at pixel centres. */
 const tri =
@@ -1373,6 +1556,16 @@ export function vendorFrame(spec: VendorSpec): Sprite {
   const key = `${spec.who ?? 'vendor'}:${spec.anim}:${spec.frame % VENDOR_FRAMES}:${spec.mood ?? ''}`
   const hit = vendorCache.get(key)
   if (hit) return hit
+  {
+    // Both are drawn sheets (VENDOR_SHEET, AUNTIE_SHEET); faces are drawn in, so the mood is not used.
+    const sheet = auntie ? auntieSheet : rim
+    const f = spec.frame % VENDOR_FRAMES
+    const blink = (auntie ? auntiePose('idle', f) : vendorPose('idle', f)).blink
+    const col = spec.anim === 'idle' && blink ? 'blink' : spec.anim
+    const s: Sprite = { w: sheet.w, h: sheet.h, rows: sheet.frames[col][f], pal: sheet.palette }
+    vendorCache.set(key, s)
+    return s
+  }
   const p = auntie ? auntiePose(spec.anim, spec.frame) : vendorPose(spec.anim, spec.frame)
   const upper = blank(VENDOR_W, VENDOR_H + 1)
 
