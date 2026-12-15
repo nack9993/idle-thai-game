@@ -18,6 +18,7 @@ import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { SavePickModal } from './SavePickModal'
 import { ShopNameModal } from './ShopNameModal'
 import { VNPlayer } from './vn/VNPlayer'
 
@@ -133,6 +134,7 @@ export function Hud() {
       <Home />
       <VNPlayer />
       <ShopNameModal />
+      <SavePickModal />
     </>
   )
 }

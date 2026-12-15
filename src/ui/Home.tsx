@@ -1,8 +1,11 @@
+import { Capacitor } from '@capacitor/core'
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { COIN, MOON, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { feedback } from '../app/feedback'
+import type { SaveSummary } from '../app/saveSync'
 import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
 import { setSoundEnabled, SOUND_KEY, soundEnabled } from '../platform/sound'
 import { localStorageStore } from '../platform/storage'
@@ -11,7 +14,7 @@ import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { restartTutorial } from './Tutorial'
-import { bump, controller, homeOpen, isNewGame, nameDialog, pendingOffline, startPlaying, storyOpen, version } from './store'
+import { account, bump, type CloudActions, cloudActions, cloudTooNew, controller, homeOpen, lastSync, isNewGame, nameDialog, pendingOffline, startPlaying, storyOpen, version } from './store'
 import { shopNameOrDefault } from '../core/shopName'
 import logoUrl from '../assets/logo.webp'
 
@@ -53,39 +56,111 @@ function Sign() {
   )
 }
 
-/** The saved game as a receipt: where the shop stands, with cash as the total. */
-function Receipt() {
-  const s = controller().state
-  const loc = LOCATIONS[s.locationIndex]
-  const night = isNight(hourOfDay(s.worldTimeSec))
+/** A save as receipt paper: where the shop stands, with cash as the total. `head` fills the top line. */
+export function ReceiptPaper({ summary, head }: { summary: Pick<SaveSummary, 'locationIndex' | 'stars' | 'cash'>; head?: ComponentChildren }) {
+  const loc = LOCATIONS[summary.locationIndex]
   const th = getLang() === 'th'
   return (
+    <div class="home-receipt-paper">
+      <div class="home-receipt-head">{head}</div>
+      <b class="home-receipt-loc">{th ? loc.nameTh : loc.nameEn}</b>
+      <small class="home-receipt-alt">{th ? loc.nameEn : loc.nameTh}</small>
+      <div class="home-receipt-total">
+        <span class="home-receipt-stars" aria-label={`${summary.stars} ${t('stars')}`}>
+          <PixelIcon sprite={STAR} scale={2} />
+          {summary.stars}
+        </span>
+        <span class="home-receipt-cash">
+          <PixelIcon sprite={COIN} scale={2} />
+          {formatCash(summary.cash)}
+        </span>
+      </div>
+    </div>
+  )
+}
+
+/** The saved game as a receipt, with the shop name and day on top. */
+function Receipt() {
+  const s = controller().state
+  const night = isNight(hourOfDay(s.worldTimeSec))
+  return (
     <div class="home-receipt">
-      <div class="home-receipt-paper">
-        <div class="home-receipt-head">
-          <span class="home-receipt-name">
-            {shopNameOrDefault(s.shopName)}
-            <button class="home-rename" onClick={() => (nameDialog.value = 'rename')}>
-              {t('rename')}
-            </button>
-          </span>
-          <span class="home-receipt-day">
-            <PixelIcon sprite={night ? MOON : SUN} scale={2} />
-            {t('day')} {dayNumber(s.worldTimeSec)}
-          </span>
-        </div>
-        <b class="home-receipt-loc">{th ? loc.nameTh : loc.nameEn}</b>
-        <small class="home-receipt-alt">{th ? loc.nameEn : loc.nameTh}</small>
-        <div class="home-receipt-total">
-          <span class="home-receipt-stars" aria-label={`${s.stars} ${t('stars')}`}>
-            <PixelIcon sprite={STAR} scale={2} />
-            {s.stars}
-          </span>
-          <span class="home-receipt-cash">
-            <PixelIcon sprite={COIN} scale={2} />
-            {formatCash(s.cash)}
-          </span>
-        </div>
+      <ReceiptPaper
+        summary={s}
+        head={
+          <>
+            <span class="home-receipt-name">
+              {shopNameOrDefault(s.shopName)}
+              <button class="home-rename" onClick={() => (nameDialog.value = 'rename')}>
+                {t('rename')}
+              </button>
+            </span>
+            <span class="home-receipt-day">
+              <PixelIcon sprite={night ? MOON : SUN} scale={2} />
+              {t('day')} {dayNumber(s.worldTimeSec)}
+            </span>
+          </>
+        }
+      />
+    </div>
+  )
+}
+
+/** Sign in with Apple is offered on iOS and the web, not on Android. */
+const APPLE_SHOWN = Capacitor.getPlatform() !== 'android'
+
+function syncTime(ms: number): string {
+  return new Date(ms).toLocaleTimeString(getLang() === 'th' ? 'th-TH' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+}
+
+/** Who is signed in, when the save last reached the cloud, and link or sign-out buttons. */
+function AccountRow({ actions }: { actions: CloudActions }) {
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const a = account.value
+  const synced = lastSync.value
+  const run = async (fn: () => Promise<'done' | 'failed' | void>) => {
+    setBusy(true)
+    setFailed(false)
+    try {
+      setFailed((await fn()) === 'failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+  const who = !a || a.anonymous ? t('guest') : (a.email ?? (a.provider === 'apple' ? 'Apple' : 'Google'))
+  return (
+    <div class="settings-row account-row">
+      <span>{t('account')}</span>
+      <div class="account-side">
+        <span class="account-who">{who}</span>
+        {synced !== null && (
+          <small class="account-note">
+            {t('lastSync')} {syncTime(synced)}
+          </small>
+        )}
+        {a && (
+          <div class="account-btns">
+            {a.anonymous ? (
+              <>
+                {APPLE_SHOWN && (
+                  <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.link('apple'))}>
+                    <span class="btn-verb">{t('linkApple')}</span>
+                  </button>
+                )}
+                <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.link('google'))}>
+                  <span class="btn-verb">{t('linkGoogle')}</span>
+                </button>
+              </>
+            ) : (
+              <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.signOut())}>
+                <span class="btn-verb">{t('signOut')}</span>
+              </button>
+            )}
+          </div>
+        )}
+        {failed && <small class="account-note warn">{t('linkFailed')}</small>}
+        {cloudTooNew.value && <small class="account-note warn">{t('updateApp')}</small>}
       </div>
     </div>
   )
@@ -161,6 +236,7 @@ function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => vo
   }, [open, onClose])
   if (!shown) return null
   const lang = getLang()
+  const actions = cloudActions.value
   return (
     <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="panel modal settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -184,6 +260,7 @@ function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => vo
             <span>{t('haptics')}</span>
             <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
           </div>
+          {actions && <AccountRow actions={actions} />}
           <div class="settings-row">
             <span>{t('storyLabel')}</span>
             <button class="btn settings-story" onClick={replay}>

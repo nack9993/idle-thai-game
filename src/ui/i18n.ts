@@ -130,6 +130,18 @@ export const th = {
   vnMusicVol: 'เสียงเพลง',
   vnSfxVol: 'เสียงเอฟเฟกต์',
   vnInstant: 'ทันที',
+  account: 'บัญชี',
+  guest: 'ผู้เล่นทั่วไป',
+  linkApple: 'ผูกบัญชี Apple',
+  linkGoogle: 'ผูกบัญชี Google',
+  signOut: 'ออกจากระบบ',
+  lastSync: 'ซิงก์ล่าสุด',
+  pickSave: 'เลือก save ที่จะใช้',
+  thisDevice: 'ในเครื่องนี้',
+  cloud: 'บน cloud',
+  recommended: 'แนะนำ',
+  linkFailed: 'ผูกบัญชีไม่สำเร็จ ลองใหม่อีกครั้ง',
+  updateApp: 'save บน cloud มาจากแอปเวอร์ชันใหม่กว่า กรุณาอัปเดตแอป',
 } as const
 
 export type I18nKey = keyof typeof th
@@ -266,6 +278,18 @@ export const en: Record<I18nKey, string> = {
   vnMusicVol: 'Music',
   vnSfxVol: 'Sound effects',
   vnInstant: 'Instant',
+  account: 'Account',
+  guest: 'Guest',
+  linkApple: 'Link Apple',
+  linkGoogle: 'Link Google',
+  signOut: 'Sign out',
+  lastSync: 'Last synced',
+  pickSave: 'Choose a save',
+  thisDevice: 'This device',
+  cloud: 'Cloud',
+  recommended: 'Recommended',
+  linkFailed: "Couldn't link. Try again.",
+  updateApp: 'Your cloud save is from a newer version. Please update the app.',
 }
 
 export type Lang = 'th' | 'en'

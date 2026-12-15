@@ -1,6 +1,7 @@
 import { Application } from 'pixi.js'
 import { h, render } from 'preact'
 import { GameController } from './app/controller'
+import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
 import { tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
@@ -95,9 +96,13 @@ async function boot() {
   let devTick: ((dtSec: number) => void) | null = null
   if (import.meta.env.DEV) devTick = (await import('./ui/dev/DevPanel')).mountDevPanel()
 
+  // Set once the cloud save is wired up; stays null for guests without Firebase config.
+  let cloud: CloudHooks | null = null
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000
     devTick?.(dt)
+    cloud?.tick(dt)
     const before = controller.stepCount
     const events = controller.frame(dt)
     scene.play(events)
@@ -111,9 +116,11 @@ async function boot() {
     if (document.hidden) {
       suspendAudio()
       void controller.save()
+      cloud?.hidden()
       return
     }
     unlockAudio()
+    cloud?.visible()
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
     creditOffline(r.earned)
@@ -121,6 +128,19 @@ async function boot() {
   })
 
   render(h(Hud, {}), document.getElementById('hud')!)
+
+  // The cloud save loads after Home is up and never blocks play; without config no Firebase code loads.
+  if (import.meta.env.VITE_FIREBASE_API_KEY) {
+    void (async () => {
+      try {
+        const [{ initFirebase }, { startCloud }] = await Promise.all([import('./platform/firebase'), import('./cloudBoot')])
+        const fb = initFirebase()
+        if (fb) cloud = startCloud(fb, controller)
+      } catch (e) {
+        console.warn('cloud save unavailable', e)
+      }
+    })()
+  }
 }
 
 void boot()
