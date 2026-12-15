@@ -327,7 +327,7 @@ function StuckShelves({ s }: { s: GameState }) {
               <button
                 class="btn buy"
                 aria-label={`${t('sell')} ${ingName(id)} ${k}`}
-                onClick={() => actCue('serve', (x) => sellIngredient(x, id, k) !== null)}
+                onClick={() => actCue('coins', (x) => sellIngredient(x, id, k) !== null)}
               >
                 <span class="btn-verb">
                   {t('sell')} {k}

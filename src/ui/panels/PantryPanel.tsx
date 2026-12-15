@@ -62,7 +62,7 @@ export function PantryPanel() {
                 class="btn buy"
                 disabled={n === 0}
                 aria-label={`${t('sell')} ${ingName(id)} ${k}`}
-                onClick={() => actCue('serve', (x) => sellIngredient(x, id, SELL_STEP) !== null)}
+                onClick={() => actCue('coins', (x) => sellIngredient(x, id, SELL_STEP) !== null)}
               >
                 <span class="btn-verb">{t('sell')} {k}</span>
                 <span class="btn-price">{formatCashFine(sellPrice(s, id, k))}</span>

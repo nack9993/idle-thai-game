@@ -1,3 +1,4 @@
+import { feedback } from '../app/feedback'
 import { COIN, HOME, ICON, MOON, type Sprite, STAR, SUN, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
@@ -54,7 +55,10 @@ function TabButton({ id }: { id: PanelTab }) {
       class={`slot-btn${open ? ' pressed' : ''}`}
       data-tut={`tab-${id}`}
       aria-pressed={open}
-      onClick={() => (openTab.value = open ? null : id)}
+      onClick={() => {
+        feedback.emit(open ? 'close' : 'open')
+        openTab.value = open ? null : id
+      }}
     >
       <PixelIcon sprite={TABS[id].icon} scale={1.5} />
       <span class="slot-label">{t(TABS[id].label)}</span>
@@ -74,7 +78,10 @@ function MoveButton() {
       class={`slot-btn move${ready ? ' ready' : ''}`}
       data-tut="move"
       aria-haspopup="dialog"
-      onClick={() => (mapOpen.value = true)}
+      onClick={() => {
+        feedback.emit('open')
+        mapOpen.value = true
+      }}
       aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
     >
       <PixelIcon sprite={ICON.truck} scale={3} />
@@ -195,7 +202,10 @@ function HudBody() {
               <PixelIcon sprite={TABS[shown].icon} scale={1} />
               {t(TABS[shown].label)}
             </span>
-            <button class="close" aria-label={t('close')} onClick={() => (openTab.value = null)}>
+            <button class="close" aria-label={t('close')} onClick={() => {
+              feedback.emit('close')
+              openTab.value = null
+            }}>
               <PixelIcon sprite={ICON.close} scale={2} />
             </button>
           </h2>

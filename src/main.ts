@@ -10,6 +10,10 @@ import { applyOffline } from './core/offline'
 import type { GameEvent, GameState } from './core/types'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
+import { playMusic, resumeMusic, setMusicQuiet } from './platform/music'
+import { trackFor } from './app/musicTrack'
+import { LOCATIONS } from './core/data'
+import { hourOfDay, isNight } from './core/daytime'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
 import { FarmScene } from './render/farmScene'
@@ -23,7 +27,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -41,7 +45,11 @@ async function boot() {
   feedback.add(soundSink)
   await loadVnPrefs()
   // Audio may only start from a gesture; every tap also wakes a context iOS suspended.
-  window.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true })
+  const wake = () => {
+    unlockAudio()
+    resumeMusic()
+  }
+  window.addEventListener('pointerdown', wake, { capture: true, passive: true })
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
@@ -111,15 +119,19 @@ async function boot() {
     const s = controller.state
     const plot = s.farm.plots[i]
     if (!plot) {
-      if (i === s.farm.plots.length) actCue('buy', buyPlot)
+      if (i === s.farm.plots.length && !actCue('buy', buyPlot)) feedback.emit('deny')
       return
     }
-    if (plot.crop === null) actCue('tap', (x) => plant(x, i, selectedSeed.value))
+    if (plot.crop === null) {
+      if (!actCue('plant', (x) => plant(x, i, selectedSeed.value))) feedback.emit('deny')
+    }
     else if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
   })
   farm.onPenTap((a) => {
     const s = controller.state
-    if (s.farm.pens[a].startedAtSec === null) actCue('tap', (x) => startPen(x, a))
+    if (s.farm.pens[a].startedAtSec === null) {
+      if (!actCue('feed', (x) => startPen(x, a))) feedback.emit('deny')
+    }
     else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
   })
   farm.onObjectTap((id) => (farmPopover.value = id))
@@ -153,6 +165,21 @@ async function boot() {
     scene.update(dt)
     farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()
+  })
+
+  // Background music follows the screen: the title tune, the farm, or the current location's
+  // tune, quieter at night. `version` re-runs this as the game state moves on.
+  effect(() => {
+    version.value
+    const s = controller.state
+    setMusicQuiet(isNight(hourOfDay(s.worldTimeSec)))
+    const track = trackFor({
+      story: storyOpen.value !== null,
+      home: homeOpen.value,
+      farm: openTab.value === 'farm',
+      locationId: LOCATIONS[s.locationIndex].id,
+    })
+    if (track) playMusic(track)
   })
 
   document.addEventListener('visibilitychange', () => {

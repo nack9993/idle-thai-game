@@ -1,3 +1,4 @@
+import { feedback } from '../app/feedback'
 import { COIN } from '../art/pixels'
 import { formatCash } from './format'
 import { t } from './i18n'
@@ -18,7 +19,10 @@ export function OfflineModal() {
             <PixelIcon sprite={COIN} scale={4} /> {formatCash(reward)}
           </p>
           <div class="actions">
-            <button class="btn go" onClick={() => (offlineReward.value = null)}>{t('collect')}</button>
+            <button class="btn go" onClick={() => {
+              feedback.emit('coins')
+              offlineReward.value = null
+            }}>{t('collect')}</button>
           </div>
         </div>
       </div>

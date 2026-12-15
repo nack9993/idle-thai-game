@@ -26,11 +26,18 @@ function play(cue: Cue): Promise<void> {
   switch (cue) {
     case 'tap':
     case 'dishReady':
+    case 'open':
+    case 'close':
+    case 'deny':
       return Haptics.selectionChanged()
     case 'cookStart':
     case 'serve':
     case 'visitor':
     case 'harvest':
+    case 'plant':
+    case 'feed':
+    case 'coins':
+    case 'boostEnd':
       return Haptics.impact({ style: ImpactStyle.Light })
     case 'buy':
       return Haptics.impact({ style: ImpactStyle.Medium })
