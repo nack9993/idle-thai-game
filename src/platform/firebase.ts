@@ -108,8 +108,9 @@ export function createAuthPort(auth: Auth): AuthPort {
       return { account: toAccount(res.user), switched: false }
     } catch (e) {
       if (errorCode(e) !== 'auth/credential-already-in-use') throw e
-      // The identity already belongs to another account: sign in to it instead.
-      const existing = cred ?? credentialFromError(p, e)
+      // The identity already belongs to another account: sign in to it instead. Prefer the
+      // credential from the error: an Apple credential is single-use, so `cred` may be spent.
+      const existing = credentialFromError(p, e) ?? cred
       if (!existing) throw e
       const res = await signInWithCredential(auth, existing)
       return { account: toAccount(res.user), switched: true }
