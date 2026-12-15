@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { STATION_BY_ID, VISITOR_MIN_SEC } from '../../src/core/data'
+import { CROPS, STATION_BY_ID, VISITOR_MIN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { globalMultiplier, profitPerDish } from '../../src/core/economy'
 import { applyOffline, offlineIncomePerSec } from '../../src/core/offline'
@@ -130,18 +130,34 @@ describe('offline ingredients and farm', () => {
     const s = emptyPantryState(0)
     s.hasManager = false // no income, so nothing is drawn from the harvest
     s.farm.hasFarmhand = true
-    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    s.stations['som-tam'].level = 1 // som-tam uses herb; moo-ping uses pork
+    s.farm.plots[0] = { crop: 'herb', plantedAtSec: 0 }
     s.farm.pens.pork.startedAtSec = 0
     applyOffline(s, 2 * HOUR)
-    expect(s.pantry.rice).toBe(pantryCap(s))
+    expect(s.pantry.herb).toBe(pantryCap(s))
     expect(s.pantry.pork).toBe(pantryCap(s))
     const now = s.worldTimeSec
-    expect(s.farm.plots[0].crop).toBe('rice')
+    expect(s.farm.plots[0].crop).toBe('herb')
     expect(now - s.farm.plots[0].plantedAtSec).toBeGreaterThanOrEqual(0)
-    expect(now - s.farm.plots[0].plantedAtSec).toBeLessThan(90)
+    expect(now - s.farm.plots[0].plantedAtSec).toBeLessThan(CROPS.herb.growSec)
     expect(now - s.farm.pens.pork.startedAtSec!).toBeGreaterThanOrEqual(0)
-    expect(now - s.farm.pens.pork.startedAtSec!).toBeLessThan(180)
+    expect(now - s.farm.pens.pork.startedAtSec!).toBeLessThan(CROPS.pork.growSec)
     for (const n of Object.values(s.pantry)) expect(Number.isNaN(n)).toBe(false)
+  })
+
+  it('farmhand leaves a plot empty when no open dish uses its crop', () => {
+    const s = emptyPantryState(0)
+    s.hasManager = false // no income, so nothing is drawn from the harvest
+    s.farm.hasFarmhand = true // soi with only moo-ping open: pork is used, rice and seafood are not
+    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    s.farm.pens.seafood.startedAtSec = 0
+    s.farm.pens.pork.startedAtSec = 0
+    applyOffline(s, 2 * HOUR)
+    expect(s.pantry.rice).toBe(CROPS.rice.yield) // first cycle only
+    expect(s.farm.plots[0].crop).toBeNull()
+    expect(s.pantry.seafood).toBe(CROPS.seafood.yield)
+    expect(s.farm.pens.seafood.startedAtSec).toBeNull()
+    expect(s.farm.pens.pork.startedAtSec).not.toBeNull()
   })
 
   it('without a farmhand, crops ripen offline but are not harvested', () => {

@@ -276,16 +276,29 @@ describe('ingredients and the market', () => {
   it('farmhand harvests and replants ripe plots and restarts ready pens', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
-    plant(s, 0, 'rice')
-    run(s, CROPS.rice.growSec + 1)
-    expect(s.pantry.rice).toBe(CROPS.rice.yield)
-    expect(s.farm.plots[0].crop).toBe('rice')
-    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.rice.growSec, 0)
+    s.stations['som-tam'].level = 1 // som-tam uses herb; moo-ping uses pork
+    plant(s, 0, 'herb')
+    run(s, CROPS.herb.growSec + 1)
+    expect(s.pantry.herb).toBe(CROPS.herb.yield)
+    expect(s.farm.plots[0].crop).toBe('herb')
+    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.herb.growSec, 0)
     const start = s.worldTimeSec
     startPen(s, 'pork')
     run(s, CROPS.pork.growSec + 1)
     expect(s.pantry.pork).toBe(CROPS.pork.yield)
     expect(s.farm.pens.pork.startedAtSec).toBeCloseTo(start + CROPS.pork.growSec, 0)
+  })
+
+  it('farmhand leaves a plot empty when no open dish uses its crop', () => {
+    const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and seafood are not
+    s.farm.hasFarmhand = true
+    plant(s, 0, 'rice')
+    startPen(s, 'seafood')
+    run(s, Math.max(CROPS.rice.growSec, CROPS.seafood.growSec) + 1)
+    expect(s.pantry.rice).toBe(CROPS.rice.yield)
+    expect(s.farm.plots[0].crop).toBeNull()
+    expect(s.pantry.seafood).toBe(CROPS.seafood.yield)
+    expect(s.farm.pens.seafood.startedAtSec).toBeNull()
   })
 
   it('farmhand skips a plot whose ingredient is at the pantry cap', () => {

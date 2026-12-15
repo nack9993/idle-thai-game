@@ -107,7 +107,15 @@ export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
   return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
 }
 
-/** The farmhand: collects every ripe plot (replanting it) and ready pen (restarting it), unless the shelf is full. */
+/** Whether a recipe of an open station at the current location uses this ingredient. */
+export function isInDemand(s: GameState, id: IngredientId): boolean {
+  return STATIONS.some((def) => s.stations[def.id].level > 0 && (recipeFor(s, def.id)[id] ?? 0) > 0)
+}
+
+/**
+ * The farmhand: collects every ripe plot and ready pen, unless the shelf is full. It replants (restarts)
+ * only what an open dish uses; anything else is left empty for the player to choose.
+ */
 export function farmhandPass(s: GameState): GameEvent[] {
   if (!s.farm.hasFarmhand) return []
   const events: GameEvent[] = []
@@ -116,13 +124,14 @@ export function farmhandPass(s: GameState): GameEvent[] {
     const crop = plot.crop
     if (!crop || !isRipe(s, i) || !hasRoom(crop)) return
     events.push(...harvest(s, i))
+    if (!isInDemand(s, crop)) return
     plot.crop = crop
     plot.plantedAtSec = s.worldTimeSec
   })
   for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
     if (!penReady(s, a) || !hasRoom(a)) continue
     events.push(...collectPen(s, a))
-    s.farm.pens[a].startedAtSec = s.worldTimeSec
+    if (isInDemand(s, a)) s.farm.pens[a].startedAtSec = s.worldTimeSec
   }
   return events
 }
@@ -149,18 +158,27 @@ export function drawForDishes(s: GameState, dishes: number): number {
   return needed === 0 ? 1 : drawn / needed
 }
 
-/** The farmhand's work over a closed-game gap: whole cycles of every planted plot and running pen. */
+/**
+ * The farmhand's work over a closed-game gap: whole cycles of every planted plot and running pen.
+ * A crop no open dish uses gives its first cycle only, then the plot (pen) is left empty.
+ */
 export function farmhandOffline(s: GameState, elapsedSec: number): void {
   if (!s.farm.hasFarmhand || elapsedSec <= 0) return
   const end = s.worldTimeSec + elapsedSec
-  const run = (crop: IngredientId, startedAtSec: number): number => {
-    const cycles = Math.floor((end - startedAtSec) / CROPS[crop].growSec)
-    if (cycles < 1) return startedAtSec
+  /** Harvests the finished cycles; returns the new start time, or null when it is left empty. */
+  const run = (crop: IngredientId, startedAtSec: number): number | null => {
+    const finished = Math.floor((end - startedAtSec) / CROPS[crop].growSec)
+    if (finished < 1) return startedAtSec
+    const keep = isInDemand(s, crop)
+    const cycles = keep ? finished : 1
     addToPantry(s, crop, cycles * cropYield(s, crop))
-    return startedAtSec + cycles * CROPS[crop].growSec
+    return keep ? startedAtSec + cycles * CROPS[crop].growSec : null
   }
   for (const plot of s.farm.plots) {
-    if (plot.crop) plot.plantedAtSec = run(plot.crop, plot.plantedAtSec)
+    if (!plot.crop) continue
+    const next = run(plot.crop, plot.plantedAtSec)
+    if (next === null) plot.crop = null
+    else plot.plantedAtSec = next
   }
   for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
     const pen = s.farm.pens[a]
