@@ -38,7 +38,8 @@ import {
   VIEWS,
   type View,
 } from '../art/characters'
-import { DISH, hex, type Palette, type Sprite, spriteRuns } from '../art/pixels'
+import { DISH, hex, ICON, type Palette, type Sprite, spriteRuns } from '../art/pixels'
+import * as FARM from '../art/farm'
 import { LOCATIONS, MENUS } from '../core/data'
 import { DECOR } from '../art/decor'
 import { ARCHETYPES } from '../core/customers'
@@ -473,6 +474,104 @@ for (const loc of LOCATIONS) {
   }
 }
 
+// ---------- farm ----------
+
+const GRASS = ['#8fc05a', '#84b550']
+
+/** A sprite on a checkered grass patch with a pixel of margin, like the farm scene. */
+function farmFig(s: Sprite, scale: number, caption: string): { fig: HTMLElement; ctx: CanvasRenderingContext2D } {
+  const fig = document.createElement('figure')
+  const c = canvas(s.w + 2, s.h + 2, scale, caption)
+  const ctx = c.getContext('2d')!
+  for (let y = 0; y < s.h + 2; y++) for (let x = 0; x < s.w + 2; x++) {
+    ctx.fillStyle = GRASS[(Math.floor(x / 4) + Math.floor(y / 4)) % 2]
+    ctx.fillRect(x * scale, y * scale, scale, scale)
+  }
+  draw(ctx, s, 1, 1, scale)
+  const cap = document.createElement('figcaption')
+  cap.textContent = caption
+  fig.append(c, cap)
+  return { fig, ctx }
+}
+
+/** Frames that loop on one canvas, for walk cycles and the harvest. */
+const farmLoops: { ctx: CanvasRenderingContext2D; frames: readonly Sprite[]; fps: number; scale: number }[] = []
+
+{
+  const FS = 4
+  const icons = document.getElementById('farm-icons')!
+  for (const scale of [1, 2, 4]) {
+    const row = document.createElement('div')
+    row.className = 'menu-row'
+    const h = document.createElement('h3')
+    h.textContent = `${scale}×`
+    row.append(h)
+    for (const [id, s] of [...Object.entries(FARM.INGREDIENT), ['farm (hotbar)', ICON.farm] as const]) row.append(farmFig(s, scale, scale === 4 ? `${id} · ${s.w}×${s.h}` : id).fig)
+    icons.append(row)
+  }
+
+  const STAGES = ['seed', 'sprout', 'growing', 'ripe']
+  const crops = document.getElementById('farm-crops')!
+  for (const [id, stages] of Object.entries(FARM.PLANT_STAGES)) {
+    const row = document.createElement('div')
+    row.className = 'menu-row'
+    const h = document.createElement('h3')
+    h.textContent = `${id} · ${stages[0].w}×${stages[0].h}`
+    row.append(h)
+    stages.forEach((s, i) => row.append(farmFig(s, FS, STAGES[i]).fig))
+    crops.append(row)
+  }
+  {
+    const row = document.createElement('div')
+    row.className = 'menu-row'
+    const h = document.createElement('h3')
+    h.textContent = `flour harvest · ${FARM.HARVEST_FLOUR[0].w}×${FARM.HARVEST_FLOUR[0].h}`
+    row.append(h)
+    FARM.HARVEST_FLOUR.forEach((s, i) => row.append(farmFig(s, FS, `frame ${i + 1}`).fig))
+    const loop = farmFig(FARM.HARVEST_FLOUR[0], FS, 'playing')
+    farmLoops.push({ ctx: loop.ctx, frames: FARM.HARVEST_FLOUR, fps: 6, scale: FS })
+    row.append(loop.fig)
+    crops.append(row)
+  }
+
+  const animals = document.getElementById('farm-animals')!
+  for (const id of Object.keys(FARM.ANIMAL) as (keyof typeof FARM.ANIMAL)[]) {
+    const frames = [FARM.ANIMAL[id], FARM.ANIMAL_STEP[id]]
+    animals.append(farmFig(frames[0], FS, `${id} · ${frames[0].w}×${frames[0].h}`).fig, farmFig(frames[1], FS, `${id} step`).fig)
+    const loop = farmFig(frames[0], FS, `${id} walking`)
+    farmLoops.push({ ctx: loop.ctx, frames, fps: 4, scale: FS })
+    animals.append(loop.fig)
+  }
+
+  const objects = document.getElementById('farm-objects')!
+  const named: [string, Sprite][] = [
+    ['tree', FARM.TREE],
+    ['tree fruit', FARM.TREE_FRUIT],
+    ['barn', FARM.BARN],
+    ['compost', FARM.COMPOST],
+    ['price sign', FARM.PRICE_SIGN],
+    ['hire sign', FARM.HIRE_SIGN],
+    ['farmhand', FARM.FARMHAND],
+    ['plot hole', FARM.PLOT_HOLE],
+  ]
+  for (const [name, s] of named) objects.append(farmFig(s, FS, `${name} · ${s.w}×${s.h}`).fig)
+}
+
+let farmClock = 0
+
+function renderFarmLoops(): void {
+  for (const l of farmLoops) {
+    const s = l.frames[Math.floor(farmClock * l.fps) % l.frames.length]
+    const w = l.ctx.canvas.width / l.scale
+    const h = l.ctx.canvas.height / l.scale
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      l.ctx.fillStyle = GRASS[(Math.floor(x / 4) + Math.floor(y / 4)) % 2]
+      l.ctx.fillRect(x * l.scale, y * l.scale, l.scale, l.scale)
+    }
+    draw(l.ctx, s, 1, 1, l.scale)
+  }
+}
+
 // ---------- locations ----------
 
 {
@@ -541,10 +640,12 @@ function tick(now: number): void {
   if (!paused) {
     inspectClock += dt
     stageClock += dt
+    farmClock += dt
   }
   renderBig()
   renderStage()
   renderVendor()
+  renderFarmLoops()
   requestAnimationFrame(tick)
 }
 requestAnimationFrame(tick)

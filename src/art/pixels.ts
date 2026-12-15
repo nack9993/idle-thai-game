@@ -55,6 +55,8 @@ export interface Sprite {
   w: number
   h: number
   rows: readonly string[]
+  /** Colours for keys this sprite defines itself (imported art); other keys fall back to PAL. */
+  pal?: Palette
 }
 
 function sprite(rows: readonly string[]): Sprite {
@@ -541,6 +543,20 @@ export const ICON = {
     '.....kk.....',
     '............',
   ]),
+  farm: sprite([
+    '.......kkk..',
+    '..kkk.kgggk.',
+    '.kgggkgggGk.',
+    '.kGggkgGGk..',
+    '..kGGkGGk...',
+    '...kkGkk....',
+    '....kGk.....',
+    '....kGk.....',
+    '..kkkGkkkk..',
+    '.kbbbbbbbBk.',
+    'kbBbbbBbbbBk',
+    '.kkkkkkkkkk.',
+  ]),
   close: sprite([
     '..........',
     '.kk....kk.',
@@ -807,7 +823,7 @@ export function spriteRuns(s: Sprite, swap: Palette = {}): Run[] {
       }
       let end = x + 1
       while (end < row.length && row[end] === ch) end++
-      const color = swap[ch] ?? PAL[ch as PalKey]
+      const color = swap[ch] ?? s.pal?.[ch] ?? PAL[ch as PalKey]
       runs.push({ x, y, len: end - x, color })
       x = end
     }
