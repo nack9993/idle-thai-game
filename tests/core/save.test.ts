@@ -206,6 +206,23 @@ describe('save', () => {
     expect(s.farm.pens.shrimp).toEqual({ startedAtSec: null })
   })
 
+  it('migrates the old broad ingredients', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    const d = obj.data
+    d.pantry = { pork: 3, poultry: 0, seafood: 7, rice: 0, flour: 0, herb: 5, fruit: 9, papaya: 0, tea: 0 }
+    d.farm.pens = { pork: { startedAtSec: null }, poultry: { startedAtSec: null }, seafood: { startedAtSec: 12 } }
+    d.farm.plots = [{ crop: 'herb', plantedAtSec: 4 }, { crop: 'fruit', plantedAtSec: 4 }]
+    obj.sum = checksum(JSON.stringify(d))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect([s.pantry.basil, s.pantry.shrimp, s.pantry.pork]).toEqual([5, 7, 3])
+    expect('herb' in s.pantry || 'fruit' in s.pantry || 'seafood' in s.pantry).toBe(false)
+    expect(s.farm.pens.shrimp).toEqual({ startedAtSec: 12 })
+    expect('seafood' in s.farm.pens).toBe(false)
+    expect(s.farm.pens.crab).toEqual({ startedAtSec: null })
+    expect(s.farm.plots).toEqual([{ crop: 'basil', plantedAtSec: 4 }, { crop: null, plantedAtSec: 0 }])
+  })
+
   it('rejects a bad farm', () => {
     const farm = (d: Record<string, unknown>) => d.farm as ReturnType<typeof createInitialState>['farm']
     expect(tampered((d) => (farm(d).plots = Array.from({ length: 10 }, () => ({ crop: null, plantedAtSec: 0 }))))).toBeNull()

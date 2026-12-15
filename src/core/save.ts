@@ -102,6 +102,34 @@ function migrateVisitors(d: Record<string, unknown>): boolean {
 const isRecord = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
 /** Saves from before the farm lack farm, pantry and the stations' market units; fill defaults, then check them. */
+/** Ingredient ids renamed when the farm went per-location; `fruit` was dropped (stock lost, plots cleared). */
+const RENAMED: Record<string, string> = { herb: 'basil', seafood: 'shrimp' }
+const DROPPED = 'fruit'
+
+/** Moves stock, pens and plots of renamed ingredients to their new ids, and drops removed ones. */
+function renameLegacyIds(pantry: Record<string, unknown>, pens: Record<string, unknown>, plots: unknown[]): void {
+  for (const [old, now] of Object.entries(RENAMED)) {
+    if (old in pantry) {
+      const n = pantry[old]
+      pantry[now] = typeof n === 'number' && typeof pantry[now] === 'number' ? (pantry[now] as number) + n : (pantry[now] ?? n)
+      delete pantry[old]
+    }
+    if (old in pens) {
+      const empty = !isRecord(pens[now]) || pens[now].startedAtSec === null
+      if (pens[now] === undefined || empty) pens[now] = pens[old]
+      delete pens[old]
+    }
+  }
+  delete pantry[DROPPED]
+  for (const p of plots) {
+    if (!isRecord(p)) continue
+    if (p.crop === DROPPED) {
+      p.crop = null
+      p.plantedAtSec = 0
+    } else if (typeof p.crop === 'string' && p.crop in RENAMED) p.crop = RENAMED[p.crop]
+  }
+}
+
 function migrateFarm(d: Record<string, unknown>): boolean {
   if (d.farm === undefined) {
     d.farm = {
@@ -123,6 +151,7 @@ function migrateFarm(d: Record<string, unknown>): boolean {
   }
   const f = d.farm
   if (!isRecord(f) || !Array.isArray(f.plots) || !isRecord(f.pens) || !isRecord(d.pantry)) return false
+  renameLegacyIds(d.pantry, f.pens, f.plots)
   // Ingredients and animals added after the save was made start empty.
   for (const id of INGREDIENT_IDS) if (d.pantry[id] === undefined) d.pantry[id] = 0
   for (const id of ANIMAL_IDS) if (f.pens[id] === undefined) f.pens[id] = { startedAtSec: null }
