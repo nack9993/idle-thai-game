@@ -1,6 +1,6 @@
 import { Capacitor } from '@capacitor/core'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { COIN, MOON, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
@@ -221,8 +221,16 @@ function DeleteAccountConfirm({ open, onClose }: { open: boolean; onClose: () =>
   const [stage, setStage] = useState<'confirm' | 'working' | 'failed' | 'done'>('confirm')
   const [hold, setHold] = useState(0)
   const [timer, setTimer] = useState<ReturnType<typeof setInterval> | null>(null)
+  // Read inside the hold interval, which would otherwise see the `open` of the render that started it.
+  const openRef = useRef(open)
+  openRef.current = open
   useEffect(() => {
     if (open) setStage('confirm')
+    else if (timer) {
+      // Closed mid-hold (Escape, backdrop): the release never arrives, so stop the hold here.
+      clearInterval(timer)
+      setTimer(null)
+    }
     setHold(0)
   }, [open])
   useEffect(() => () => {
@@ -237,6 +245,8 @@ function DeleteAccountConfirm({ open, onClose }: { open: boolean; onClose: () =>
   if (!shown) return null
 
   const erase = async () => {
+    // Never start a deletion the player can no longer see.
+    if (!openRef.current) return
     setStage('working')
     const actions = cloudActions.value
     const r = actions ? await actions.deleteAccount() : 'failed'
@@ -260,11 +270,11 @@ function DeleteAccountConfirm({ open, onClose }: { open: boolean; onClose: () =>
     const id = setInterval(() => {
       const p = Math.min(1, (Date.now() - t0) / HOLD_MS)
       setHold(p)
-      if (p >= 1) {
+      if (p >= 1 || !openRef.current) {
         clearInterval(id)
         setTimer(null)
         setHold(0)
-        void erase()
+        if (p >= 1) void erase()
       }
     }, 30)
     setTimer(id)

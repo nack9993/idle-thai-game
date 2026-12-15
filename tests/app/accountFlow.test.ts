@@ -807,6 +807,35 @@ describe('deleteAccount', () => {
     expect(controller.state.lifetimeEarned.toNumber()).toBe(5000)
   })
 
+  it('a reconcile already running cannot re-arm the sync and recreate the cloud save', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    const auth = linked()
+    // The boot reconcile's read is slow: it settles only after the cloud save was removed.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const fetch = backend.fetch.bind(backend)
+    backend.fetch = async (uid) => {
+      const doc = await fetch(uid)
+      await gate
+      return doc
+    }
+    const { controller, deps, sync } = await setup({ local: progressed(6000), backend, auth })
+    // This device last pushed the cloud save, so the read resolves to 'useLocal' and would push.
+    await controller.writeCloudBase('u1', backend.docs.get('u1')!.blob)
+    const boot = reconcile(deps)
+    const del = auth.deleteUser
+    auth.deleteUser = async () => {
+      // Between the removal and the user's deletion the account is still signed in.
+      release()
+      await boot
+      await sync.settled()
+      await del()
+    }
+    await deleteAccount(deps)
+    expect(backend.docs.has('u1')).toBe(false)
+  })
+
   it('stops pushes before removing the cloud save, so no upload can recreate it', async () => {
     const backend = createMemoryBackend()
     const { deps, sync } = await setup({ local: progressed(5000), backend, auth: linked() })

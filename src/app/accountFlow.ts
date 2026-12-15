@@ -15,8 +15,13 @@ const keep = (uid: string | null): SyncOutcome => ({ resolution: { kind: 'keep' 
 /** Bumped by every reconcile; a call whose fetch settles after a newer call started is stale. */
 let gen = 0
 
+/** Makes every reconcile still running stale, so none of them arms the sync or adopts a save. */
+export function invalidateReconciles(): void {
+  ++gen
+}
+
 /** Settles like `p`, or rejects after CLOUD_FETCH_TIMEOUT_MS. */
-async function withTimeout<T>(p: Promise<T>): Promise<T> {
+export async function withTimeout<T>(p: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('cloud timeout')), CLOUD_FETCH_TIMEOUT_MS)
@@ -173,6 +178,9 @@ export async function deleteAccount(deps: SyncDeps): Promise<void> {
   const a = auth.current()
   if (!a || a.anonymous) throw new Error('no linked account to delete')
   await auth.reauthenticate()
+  // A reconcile still running must not arm the sync (and push to saves/{uid}) between the removal
+  // and the user's deletion; the caller also keeps new reconciles from starting meanwhile.
+  invalidateReconciles()
   // Bump the arm epoch: no push may reach this account again, and one in flight records no base.
   sync.uid = null
   const uploading = sync.settled()

@@ -60,6 +60,17 @@ function errorCode(e: unknown): string | undefined {
   return (e as { code?: string } | null)?.code
 }
 
+/** Revoking the Apple token is best effort and must never hold up the account's deletion. */
+export const REVOKE_TIMEOUT_MS = 4000
+
+function revokeWithin(p: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('revoke timeout')), ms)
+  })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
+}
+
 export function createAuthPort(auth: Auth): AuthPort {
   const needUser = (): User => {
     if (!auth.currentUser) throw new Error('no current user')
@@ -84,7 +95,10 @@ export function createAuthPort(auth: Auth): AuthPort {
       const r = await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true })
       const idToken = r.credential?.idToken
       if (!idToken) throw new Error('No idToken from apple sign-in')
-      appleToken = r.credential?.authorizationCode ?? r.credential?.accessToken ?? null
+      // Only a real Apple access token can go to revokeAccessToken. The plugin usually gives just an
+      // authorizationCode, which that endpoint rejects; then revocation is skipped. Follow-up: native
+      // revocation needs Auth.revokeToken(withAuthorizationCode:) through a bridge, or a server route.
+      appleToken = r.credential?.accessToken ?? null
       return new OAuthProvider('apple.com').credential({ idToken, rawNonce: r.credential?.nonce ?? undefined })
     }
     const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true })
@@ -161,7 +175,7 @@ export function createAuthPort(auth: Auth): AuthPort {
       appleToken = null
       if (token) {
         try {
-          await revokeAccessToken(auth, token)
+          await revokeWithin(revokeAccessToken(auth, token), REVOKE_TIMEOUT_MS)
         } catch {
           // Best effort: the account is still deleted; the player can also revoke in Apple ID settings.
         }
