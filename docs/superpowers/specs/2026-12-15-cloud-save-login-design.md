@@ -30,7 +30,7 @@ Rimtang keeps its save only in `localStorage` (`sfi.save`, `src/app/controller.t
 **Conflict resolution** (on launch when signed in, and after a link or sign-in)
 - Fetch the cloud doc and compare it with the local save:
   - Either one missing or brand-new (tutorial not done and `lifetimeEarned` ≈ 0): take the other one silently.
-  - Same `savedAt` and checksum: nothing to do.
+  - Synced base: after every successful upload, and whenever it adopts a cloud save, the device stores `sfi.cloud.base = {uid, sum}` with `sum = checksum(blob)`. If the cloud doc for the same uid still has that checksum, the local save descends from it (offline time changes `lastSavedAt`, so the raw strings never match): upload local without asking. A different checksum means another device uploaded since: fall through to the rules here.
   - Otherwise: modal **SavePickModal** with 2 receipts (reuse the Home receipt look): "ในเครื่องนี้" and "บน cloud". Each shows location, stars, cash and date. Mark "แนะนำ" on the one with the higher `lifetimeEarned`.
 - The save that loses is kept in `sfi.save.replaced`, the same pattern as `CORRUPT_KEY`, so nothing is lost silently.
 - The choice reloads the controller state (new `GameController.replaceState(raw)`) and then uploads.

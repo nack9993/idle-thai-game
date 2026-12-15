@@ -45,6 +45,8 @@ export class CloudSync {
     private getRaw: () => string,
     private device: string,
     private now: () => number,
+    /** Called after a push lands, with the uid and blob actually pushed. */
+    private onPushed?: (uid: string, blob: string) => void,
   ) {}
 
   tick(dtSec: number): void {
@@ -91,7 +93,9 @@ export class CloudSync {
     const uid = this.uid
     if (uid === null || this.paused) return false
     try {
-      await this.backend.push(uid, toDoc(this.getRaw(), this.device))
+      const doc = toDoc(this.getRaw(), this.device)
+      await this.backend.push(uid, doc)
+      this.onPushed?.(uid, doc.blob)
       this.lastSyncedAt = this.now()
       this.pending = false
       return true

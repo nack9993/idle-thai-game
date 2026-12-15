@@ -1,7 +1,7 @@
 import type { AuthPort, Provider } from '../platform/firebase'
 import type { GameController } from './controller'
 import type { CloudBackend, CloudDoc, CloudSync } from './cloudSync'
-import { CURRENT_SAVE_VERSION } from '../core/save'
+import { CURRENT_SAVE_VERSION, checksum } from '../core/save'
 import { resolve, type Resolution } from './saveSync'
 
 export const CLOUD_FETCH_TIMEOUT_MS = 5000
@@ -46,34 +46,39 @@ export async function reconcile(deps: SyncDeps): Promise<SyncOutcome> {
   } catch {
     return keep(uid)
   }
+  const stale = () => mine !== gen || deps.auth.current()?.uid !== uid
   // A newer reconcile started, or the account changed, while we were fetching: the newer call owns the sync.
-  if (mine !== gen || deps.auth.current()?.uid !== uid) return keep(uid)
+  if (stale()) return keep(uid)
   if (doc && doc.v > CURRENT_SAVE_VERSION) {
     // Written by a newer app version; an older client must never overwrite it.
     return { ...keep(uid), cloudTooNew: true }
   }
-  sync.uid = uid
-  sync.paused = false
   const cloudRaw = doc?.blob ?? null
-  const resolution = resolve(controller.serialized(), cloudRaw)
+  const base = doc ? await controller.readCloudBase() : null
+  if (stale()) return keep(uid)
+  // The cloud still holds what this device last pushed or adopted, so the local save descends from it.
+  const descends = doc !== null && base !== null && base.uid === uid && checksum(doc.blob) === base.sum
+  const resolution: Resolution = descends ? { kind: 'useLocal' } : resolve(controller.serialized(), cloudRaw)
   switch (resolution.kind) {
     case 'useLocal':
-      await sync.flush()
+    case 'keep':
+      sync.uid = uid
+      sync.paused = false
+      // Not awaited: an offline upload may never settle, and CloudSync retries and coalesces on its own.
+      if (resolution.kind === 'useLocal') void sync.flush()
       break
     case 'useCloud':
-      try {
-        await controller.replaceState(cloudRaw as string)
-      } catch (e) {
-        // The cloud save could not be applied; disarm so the old local save cannot overwrite it.
-        if (sync.uid === uid) sync.uid = null
-        throw e
-      }
+      // Stay disarmed until the cloud save is in place, so no push can carry the old local save.
+      if (!(await controller.replaceState(cloudRaw as string))) throw new Error('cloud save could not be applied')
+      if (stale()) break
+      await controller.writeCloudBase(uid, cloudRaw as string)
+      sync.uid = uid
+      sync.paused = false
       break
     case 'ask':
       // Nothing is pushed until the player picks; pause so the 120 s timer cannot overwrite the cloud.
+      sync.uid = uid
       sync.paused = true
-      break
-    case 'keep':
       break
   }
   return { resolution, cloudBlob: cloudRaw, uid }
@@ -88,12 +93,17 @@ export async function choose(which: 'local' | 'cloud', deps: SyncDeps, cloudBlob
   const mine = gen
   const current = () => uid !== null && mine === gen && sync.uid === uid && auth.current()?.uid === uid
   if (!current()) return false
-  if (which === 'cloud') await controller.replaceState(cloudBlob)
-  else await controller.backupReplaced(cloudBlob)
+  // The sync stays paused until the picked save is in place.
+  if (which === 'cloud') {
+    if (!(await controller.replaceState(cloudBlob))) throw new Error('cloud save could not be applied')
+  } else await controller.backupReplaced(cloudBlob)
   // A reconcile that started while we saved owns the sync now; leave its pause alone.
   if (!current()) return false
+  if (which === 'cloud') await controller.writeCloudBase(uid as string, cloudBlob)
+  if (!current()) return false
   sync.paused = false
-  await sync.flush()
+  // Not awaited: the picker must close even when the upload cannot settle offline.
+  void sync.flush()
   return true
 }
 
@@ -104,7 +114,7 @@ export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutc
     if (!switched) {
       // Push only if an earlier reconcile already read this account's cloud save; otherwise read first.
       if (deps.sync.uid !== account.uid) return await reconcile(deps)
-      await deps.sync.flush()
+      void deps.sync.flush()
       return keep(account.uid)
     }
     return await reconcile(deps)

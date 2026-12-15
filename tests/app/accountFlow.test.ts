@@ -1,12 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOUD_FETCH_TIMEOUT_MS, choose, linkAccount, reconcile, type SyncDeps } from '../../src/app/accountFlow'
 import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBackend, type CloudDoc } from '../../src/app/cloudSync'
-import { GameController, REPLACED_KEY } from '../../src/app/controller'
+import { CLOUD_BASE_KEY, GameController, REPLACED_KEY } from '../../src/app/controller'
 import { D } from '../../src/core/decimal'
-import { CURRENT_SAVE_VERSION, serialize } from '../../src/core/save'
+import { CURRENT_SAVE_VERSION, checksum, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 import type { Account, AuthPort, Provider } from '../../src/platform/firebase'
-import { createMemoryStore } from '../../src/platform/storage'
+import { createMemoryStore, type KeyValueStore } from '../../src/platform/storage'
 
 type MemBackend = CloudBackend & { docs: Map<string, CloudDoc> }
 const NOW = 1_000_000
@@ -35,13 +35,14 @@ function progressed(earned: number, seed = 1) {
   return serialize(s)
 }
 
-async function setup(opts: { local?: string; backend?: MemBackend; auth?: AuthPort } = {}) {
-  const store = createMemoryStore()
-  const controller = new GameController(store, () => NOW)
+async function setup(opts: { local?: string; backend?: MemBackend; auth?: AuthPort; store?: KeyValueStore; now?: number } = {}) {
+  const store = opts.store ?? createMemoryStore()
+  const now = opts.now ?? NOW
+  const controller = new GameController(store, () => now)
   await controller.load()
   if (opts.local) await controller.replaceState(opts.local)
   const backend = opts.backend ?? createMemoryBackend()
-  const sync = new CloudSync(backend, () => controller.serialized(), 'dev', () => NOW)
+  const sync = new CloudSync(backend, () => controller.serialized(), 'dev', () => now, (uid, blob) => void controller.writeCloudBase(uid, blob))
   const deps: SyncDeps = { auth: opts.auth ?? fakeAuth('u1'), backend, controller, sync }
   return { store, controller, backend: backend as MemBackend, sync, deps }
 }
@@ -354,5 +355,168 @@ describe('choose', () => {
     expect((await again).resolution.kind).toBe('ask')
     expect(sync.paused).toBe(true)
     expect(backend.docs.get('u1')).toBe(doc)
+  })
+})
+
+describe('synced base', () => {
+  const HOUR = 3_600_000
+  const base = async (store: KeyValueStore) => JSON.parse((await store.get(CLOUD_BASE_KEY)) ?? 'null')
+
+  /** One session on this device that ends with this device's save in the cloud. */
+  async function session() {
+    const first = await setup({ local: progressed(4000, 1) })
+    expect((await reconcile(first.deps)).resolution.kind).toBe('useLocal')
+    await first.sync.flush()
+    return first
+  }
+
+  it('is written after a successful push, from the blob actually pushed', async () => {
+    const { store, backend } = await session()
+    expect(await base(store)).toEqual({ uid: 'u1', sum: checksum(backend.docs.get('u1')!.blob) })
+  })
+
+  it('is written when this device adopts the cloud save on reconcile', async () => {
+    const cloud = progressed(5000)
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(cloud, 'other'))
+    const { store, deps } = await setup({ backend })
+    expect((await reconcile(deps)).resolution.kind).toBe('useCloud')
+    expect(await base(store)).toEqual({ uid: 'u1', sum: checksum(cloud) })
+  })
+
+  it('is written when the player picks the cloud save', async () => {
+    const { deps, backend, store, sync } = await setup({ local: progressed(4000, 1) })
+    const cloud = progressed(9000, 2)
+    backend.docs.set('u1', toDoc(cloud, 'other'))
+    // A push that never lands, so only the adoption can have written the base.
+    backend.push = () => new Promise(() => {})
+    const out = await reconcile(deps)
+    expect(await choose('cloud', deps, out.cloudBlob!, out.uid)).toBe(true)
+    expect(sync.paused).toBe(false)
+    expect(await base(store)).toEqual({ uid: 'u1', sum: checksum(cloud) })
+  })
+
+  it('a relaunch on the same device does not ask and pushes the local save', async () => {
+    const { store, backend } = await session()
+    const later = await setup({ store, backend, now: NOW + HOUR })
+    const pushedBefore = backend.docs.get('u1')!
+    // Offline time changed the local save, so it no longer equals what this device pushed.
+    expect(later.controller.serialized()).not.toBe(pushedBefore.blob)
+    const out = await reconcile(later.deps)
+    expect(out.resolution.kind).toBe('useLocal')
+    await later.sync.flush()
+    expect(later.sync.paused).toBe(false)
+    expect(backend.docs.get('u1')?.blob).toBe(later.controller.serialized())
+  })
+
+  it('asks when another device pushed since this device last synced', async () => {
+    const { store, backend } = await session()
+    const other = toDoc(progressed(9000, 2), 'other')
+    backend.docs.set('u1', other)
+    const later = await setup({ store, backend, now: NOW + HOUR })
+    expect((await reconcile(later.deps)).resolution.kind).toBe('ask')
+    expect(backend.docs.get('u1')).toBe(other)
+  })
+
+  it('a base for another account does not count', async () => {
+    const { store, backend } = await session()
+    backend.docs.set('u2', backend.docs.get('u1')!)
+    const later = await setup({ store, backend, now: NOW + HOUR, auth: fakeAuth('u2') })
+    expect((await reconcile(later.deps)).resolution.kind).toBe('ask')
+  })
+
+  it('without a base the old rule applies: both progressed asks', async () => {
+    const { deps, backend, store } = await setup({ local: progressed(4000, 1) })
+    backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
+    expect(await store.get(CLOUD_BASE_KEY)).toBeNull()
+    expect((await reconcile(deps)).resolution.kind).toBe('ask')
+  })
+})
+
+describe('uploads that never settle', () => {
+  const hanging = (): MemBackend => {
+    const base = createMemoryBackend()
+    return { ...base, push: () => new Promise(() => {}) }
+  }
+
+  it('reconcile resolves on useLocal', async () => {
+    const { deps } = await setup({ local: progressed(4000), backend: hanging() })
+    expect((await reconcile(deps)).resolution.kind).toBe('useLocal')
+  })
+
+  it('choose resolves for either pick', async () => {
+    for (const which of ['local', 'cloud'] as const) {
+      const backend = hanging()
+      backend.docs.set('u1', toDoc(progressed(9000, 2), 'other'))
+      const { deps } = await setup({ local: progressed(4000, 1), backend })
+      const out = await reconcile(deps)
+      expect(await choose(which, deps, out.cloudBlob!, out.uid)).toBe(true)
+    }
+  })
+
+  it('an unswitched link resolves', async () => {
+    const { deps } = await setup({ local: progressed(4000), auth: fakeAuth('anon', { uid: 'anon', switched: false }) })
+    await reconcile(deps)
+    ;(deps.backend as MemBackend).push = () => new Promise(() => {})
+    deps.sync = new CloudSync(deps.backend, () => deps.controller.serialized(), 'dev', () => NOW)
+    deps.sync.uid = 'anon'
+    expect((await linkAccount('google', deps)).resolution.kind).toBe('keep')
+  })
+})
+
+describe('adopting the cloud save arms the sync only once it is in place', () => {
+  it('reconcile: a flush while the cloud save is being applied pushes nothing', async () => {
+    const { deps, backend, controller, sync } = await setup({ local: progressed(4000, 1) })
+    const cloud = progressed(5000, 2)
+    const doc = toDoc(cloud, 'other')
+    backend.docs.set('u1', doc)
+    // Make the local save fresh so the cloud save is adopted without asking.
+    await controller.reset()
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const replace = controller.replaceState.bind(controller)
+    controller.replaceState = async (raw) => {
+      await gate
+      return replace(raw)
+    }
+    const p = reconcile(deps)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(sync.uid).toBeNull()
+    expect(await sync.flush()).toBe(false)
+    expect(backend.docs.get('u1')).toBe(doc)
+    release()
+    expect((await p).resolution.kind).toBe('useCloud')
+    expect(sync.uid).toBe('u1')
+    expect(sync.paused).toBe(false)
+  })
+
+  it('reconcile stays disarmed when the cloud save cannot be applied', async () => {
+    const { deps, backend, controller, sync } = await setup()
+    backend.docs.set('u1', toDoc(progressed(5000, 2), 'other'))
+    controller.replaceState = async () => false
+    await expect(reconcile(deps)).rejects.toThrow()
+    expect(sync.uid).toBeNull()
+  })
+
+  it('choose cloud: stays paused while the cloud save is being applied', async () => {
+    const { deps, backend, controller, sync } = await setup({ local: progressed(4000, 1) })
+    const doc = toDoc(progressed(9000, 2), 'other')
+    backend.docs.set('u1', doc)
+    const out = await reconcile(deps)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const replace = controller.replaceState.bind(controller)
+    controller.replaceState = async (raw) => {
+      await gate
+      return replace(raw)
+    }
+    const p = choose('cloud', deps, out.cloudBlob!, out.uid)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(sync.paused).toBe(true)
+    expect(await sync.flush()).toBe(false)
+    expect(backend.docs.get('u1')).toBe(doc)
+    release()
+    expect(await p).toBe(true)
+    expect(sync.paused).toBe(false)
   })
 })

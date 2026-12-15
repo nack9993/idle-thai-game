@@ -36,7 +36,7 @@ function isCancel(e: unknown): boolean {
 export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, controller: GameController, opts: CloudOptions = {}): CloudHooks {
   const { auth, backend } = fb
   const device = typeof navigator === 'undefined' ? '' : navigator.userAgent.slice(0, 60)
-  const sync = new CloudSync(backend, () => controller.serialized(), device, Date.now)
+  const sync = new CloudSync(backend, () => controller.serialized(), device, Date.now, (uid, blob) => void controller.writeCloudBase(uid, blob))
   const deps: SyncDeps = { auth, backend, controller, sync }
 
   /** The running game was swapped for another save: it is no longer a new game, so end the new-game flow. */

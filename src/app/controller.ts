@@ -1,7 +1,7 @@
 import { STEP_SEC } from '../core/data'
 import { D, type Decimal } from '../core/decimal'
 import { applyOffline } from '../core/offline'
-import { deserialize, serialize } from '../core/save'
+import { checksum, deserialize, serialize } from '../core/save'
 import { createInitialState } from '../core/state'
 import { tick } from '../core/tick'
 import type { GameEvent, GameState } from '../core/types'
@@ -10,12 +10,16 @@ import type { KeyValueStore } from '../platform/storage'
 export const SAVE_KEY = 'sfi.save'
 export const CORRUPT_KEY = 'sfi.save.corrupt'
 export const REPLACED_KEY = 'sfi.save.replaced'
+/** The cloud save this device last pushed or adopted, as `{ uid, sum }` with `sum = checksum(blob)`. */
+export const CLOUD_BASE_KEY = 'sfi.cloud.base'
 export const MAX_STEPS_PER_FRAME = 50
 export const AUTOSAVE_SEC = 10
 
 const EPS = 1e-9
 
 const randomSeed = () => Math.floor(Math.random() * 2 ** 31)
+
+export type CloudBase = { uid: string; sum: string }
 
 export class GameController {
   state: GameState
@@ -104,6 +108,26 @@ export class GameController {
     applyOffline(this.state, this.now())
     await this.save()
     return true
+  }
+
+  /** The synced base, or null when there is none or it is unreadable. */
+  async readCloudBase(): Promise<CloudBase | null> {
+    try {
+      const raw = await this.store.get(CLOUD_BASE_KEY)
+      const b = raw === null ? null : (JSON.parse(raw) as Partial<CloudBase> | null)
+      return b && typeof b.uid === 'string' && typeof b.sum === 'string' ? { uid: b.uid, sum: b.sum } : null
+    } catch {
+      return null
+    }
+  }
+
+  /** Records that `blob` is in `uid`'s cloud doc and the local save descends from it. Best effort. */
+  async writeCloudBase(uid: string, blob: string): Promise<void> {
+    try {
+      await this.store.set(CLOUD_BASE_KEY, JSON.stringify({ uid, sum: checksum(blob) }))
+    } catch {
+      // Without a base the next launch falls back to asking, which loses nothing.
+    }
   }
 
   dispatch<T>(fn: (s: GameState) => T): T {
