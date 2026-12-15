@@ -162,4 +162,46 @@ describe('save', () => {
     expect(tampered((d) => (d.visitorTimerSec = -3))).toBeNull()
     expect(tampered((d) => (d.eventSeed = 1.5))).toBeNull()
   })
+
+  it('round-trips farm and pantry', () => {
+    const s = createInitialState(0)
+    s.farm.plots.push({ crop: 'rice', plantedAtSec: 12.5 })
+    s.farm.pens.pork.startedAtSec = 30
+    s.farm.fertilizer = 2
+    s.farm.barn = 1
+    s.farm.hasFarmhand = true
+    s.pantry.pork = 3.5
+    s.pantry.tea = 7
+    const back = deserialize(serialize(s))!
+    expect(back.farm).toEqual(s.farm)
+    expect(back.pantry).toEqual(s.pantry)
+  })
+
+  it('migrates a pre-farm save mid-cook', () => {
+    const obj = JSON.parse(serialize(createInitialState(0)))
+    delete obj.data.farm
+    delete obj.data.pantry
+    for (const st of Object.values(obj.data.stations) as Record<string, unknown>[]) delete st.readyMarketUnits
+    obj.data.stations['moo-ping'].cooking = { customerId: 4, remainingSec: 2.5 }
+    obj.sum = checksum(JSON.stringify(obj.data))
+    const s = deserialize(JSON.stringify(obj))!
+    expect(s).not.toBeNull()
+    expect(s.farm).toEqual(createInitialState(0).farm)
+    expect(s.pantry).toEqual(createInitialState(0).pantry)
+    expect(s.stations['moo-ping'].cooking).toEqual({ customerId: 4, remainingSec: 2.5, marketUnits: 0 })
+    expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
+  })
+
+  it('rejects a bad farm', () => {
+    const farm = (d: Record<string, unknown>) => d.farm as ReturnType<typeof createInitialState>['farm']
+    expect(tampered((d) => (farm(d).plots = Array.from({ length: 10 }, () => ({ crop: null, plantedAtSec: 0 }))))).toBeNull()
+    expect(tampered((d) => (farm(d).plots[0].crop = 'pork' as never))).toBeNull()
+    expect(tampered((d) => delete (farm(d).pens as Partial<Record<string, unknown>>).seafood)).toBeNull()
+    expect(tampered((d) => ((d.pantry as Record<string, number>).pork = -1))).toBeNull()
+    expect(tampered((d) => (farm(d).fertilizer = 99))).toBeNull()
+    expect(tampered((d) => (farm(d).hasFarmhand = 1 as never))).toBeNull()
+    expect(tampered((d) => (farm(d).plots[0].plantedAtSec = -1))).toBeNull()
+    expect(tampered((d) => (farm(d).pens.pork.startedAtSec = -5))).toBeNull()
+    expect(tampered((d) => ((d.stations as Record<string, { readyMarketUnits: number }>)['moo-ping'].readyMarketUnits = -2))).toBeNull()
+  })
 })
