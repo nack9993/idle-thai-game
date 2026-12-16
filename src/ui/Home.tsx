@@ -7,6 +7,7 @@ import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { feedback } from '../app/feedback'
 import type { SaveSummary } from '../app/saveSync'
 import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
+import { ads } from '../platform/rewards'
 import { setSoundEnabled, SOUND_KEY, soundEnabled } from '../platform/sound'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
@@ -410,6 +411,14 @@ function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; 
             <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
           </div>
           {actions && <AccountRow actions={actions} onDelete={onDeleteAccount} />}
+          {ads?.privacyOptionsRequired() && (
+            <div class="settings-row">
+              <span>{t('adPrivacy')}</span>
+              <button class="btn settings-story" onClick={() => void ads?.showPrivacyOptions().catch(() => {})}>
+                <span class="btn-verb">{t('adPrivacyOpen')}</span>
+              </button>
+            </div>
+          )}
           <div class="settings-row">
             <span>{t('storyLabel')}</span>
             <button class="btn settings-story" onClick={replay}>

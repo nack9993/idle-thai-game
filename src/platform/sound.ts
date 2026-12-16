@@ -178,7 +178,8 @@ export function unlockAudio(): void {
     const data = noise.getChannelData(0)
     for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1
   }
-  if (ctx.state === 'suspended') void ctx.resume()
+  // iOS also reports 'interrupted', after a call or a full-screen ad.
+  if (ctx.state !== 'running') void ctx.resume()
 }
 
 /** Pauses audio while the app is hidden, to save battery. */

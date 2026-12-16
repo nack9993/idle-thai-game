@@ -16,6 +16,7 @@ import { trackFor } from './app/musicTrack'
 import { LOCATIONS } from './core/data'
 import { hourOfDay, isNight } from './core/daytime'
 import { storeBackend } from './platform/iap'
+import { ads } from './platform/rewards'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
 import { FarmScene } from './render/farmScene'
@@ -29,7 +30,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -162,6 +163,7 @@ async function boot() {
   let cloud: CloudHooks | null = null
 
   let syncedState: GameState | null = null
+  let adsPrepared = false
   storeBackend?.onUpdate?.(() => void shop?.sync())
 
   app.ticker.add((ticker) => {
@@ -181,6 +183,11 @@ async function boot() {
     if (shop && controller.state !== syncedState) {
       syncedState = controller.state
       void shop.sync()
+    }
+    // Consent and tracking questions wait until the tutorial is done and nothing else is open. VIPs never see them.
+    if (ads && !adsPrepared && screenClear() && !rewards.free()) {
+      adsPrepared = true
+      void ads.prepare()
     }
     if (shop && shop.price('starter') && starterOffer.tick(dt, screenClear())) {
       feedback.emit('open')
@@ -203,8 +210,11 @@ async function boot() {
     if (track) playMusic(track)
   })
 
+  // A full-screen ad hides the page too, but the player never left: pay that time without a dialog.
+  let hiddenByAd = false
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
+      hiddenByAd = rewards.playing()
       suspendAudio()
       void controller.save()
       cloud?.hidden()
@@ -214,7 +224,7 @@ async function boot() {
     cloud?.visible()
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
-    creditOffline(r.earned)
+    if (!hiddenByAd) creditOffline(r.earned)
     bump()
   })
 

@@ -4,11 +4,17 @@ import type { GameState } from '../core/types'
 /** Where a rewarded ad is offered; reported to analytics. */
 export type Placement = 'visitor' | 'offline_x2'
 
+/**
+ * How an ad request ended: watched to the end, closed early, or never shown (no fill, no
+ * connection, no consent, or the daily cap).
+ */
+export type AdOutcome = 'earned' | 'skipped' | 'unavailable'
+
 export interface RewardGateDeps {
   state: () => GameState
   now: () => number
-  /** Plays a rewarded ad; true only if it was watched to the end. */
-  showAd: (placement: Placement) => Promise<boolean>
+  /** Plays a rewarded ad. */
+  showAd: (placement: Placement) => Promise<AdOutcome>
 }
 
 /**
@@ -21,22 +27,24 @@ export function createRewardGate(deps: RewardGateDeps) {
   return {
     /** True when the reward needs no ad. */
     free,
+    /** An ad is loading or on screen. */
+    playing: () => playing,
     /** True when a request could succeed now. */
     available: () => free() || adsLeft(deps.state(), deps.now()) > 0,
-    async request(placement: Placement): Promise<boolean> {
-      if (free()) return true
-      if (playing || adsLeft(deps.state(), deps.now()) === 0) return false
+    async request(placement: Placement): Promise<AdOutcome> {
+      if (free()) return 'earned'
+      if (playing || adsLeft(deps.state(), deps.now()) === 0) return 'unavailable'
       playing = true
-      let ok = false
+      let outcome: AdOutcome = 'unavailable'
       try {
-        ok = await deps.showAd(placement)
+        outcome = await deps.showAd(placement)
       } catch {
-        ok = false
+        outcome = 'unavailable'
       } finally {
         playing = false
       }
-      if (ok) recordAd(deps.state(), deps.now())
-      return ok
+      if (outcome === 'earned') recordAd(deps.state(), deps.now())
+      return outcome
     },
   }
 }
