@@ -65,7 +65,7 @@ function MailList({ mails, onOpen }: { mails: Mail[]; onOpen: (m: Mail) => void 
             <button class={`mail-row${read ? ' read' : ''}`} onClick={() => onOpen(m)}>
               <span class="slot">
                 <PixelIcon sprite={read ? ICON.mailOpen : ICON.mail} scale={3} />
-                {!read && <i class="mail-dot" role="img" aria-label={t('mailNew')} />}
+                {!read && <i class="red-dot" role="img" aria-label={t('mailNew')} />}
               </span>
               <span class="info">
                 <b>{m.title[getLang()]}</b>

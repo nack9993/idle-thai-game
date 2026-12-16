@@ -56,6 +56,11 @@ describe('tutorial steps', () => {
     expect(advance(p, s)).toBe(TUTORIAL_DONE)
   })
 
+  it('leads through the manage button, then its inner tab, to the buy button', () => {
+    expect(STEPS[idx('level')].targets).toEqual([{ dom: 'buy-moo-ping' }, { dom: 'tab-shop' }, { dom: 'tab-manage' }])
+    expect(STEPS[idx('chef')].targets).toEqual([{ dom: 'hire-chef-moo-ping' }, { dom: 'tab-staff' }, { dom: 'tab-manage' }])
+  })
+
   it('farm step is done once any plot is planted', () => {
     const s = fresh()
     expect(STEPS[idx('farm')].done(s)).toBe(false)

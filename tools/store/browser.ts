@@ -81,11 +81,11 @@ localStorage.setItem('sfi.tutorial','99');localStorage.setItem('sfi.tutorial.mov
   }
 }
 
-/** Page code: leave the title screen, hide the dev buttons, then open a bottom tab (0 = first, -1 = last). */
+/** Page code: leave the title screen, hide the dev buttons, then tap a HUD button by its `data-tut`. */
 export const enterGame = (doc: string) => `(() => { const d=${doc}
 const b=[...d.querySelectorAll('button')].find(b=>/^(เปิดร้าน|Open)/.test(b.textContent.trim()))
 if(!b)throw new Error('title screen button not found');b.click()
 const z=d.createElement('style');z.textContent='.dev,[class*=dev]{display:none!important}';d.head.append(z)})()`
 
-export const openTab = (doc: string, index: number) => `(() => { const b=[...${doc}.querySelectorAll('nav button')].at(${index})
-if(!b)throw new Error('tab not found');b.click()})()`
+export const tapHud = (doc: string, tut: string) => `(() => { const b=${doc}.querySelector('[data-tut="${tut}"]')
+if(!b)throw new Error('HUD button not found: ${tut}');b.click()})()`

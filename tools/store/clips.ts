@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { enterGame, openBrowser, openTab, sleep } from './browser'
+import { enterGame, openBrowser, sleep, tapHud } from './browser'
 import { seeds } from './seeds'
 
 const FPS = 15
@@ -29,7 +29,7 @@ try {
     await browser.open('/', seeds()[scene], 'th')
     await browser.run(enterGame('document'))
     await sleep(2500)
-    if (scene === 'farm') await browser.run(openTab('document', 3))
+    if (scene === 'farm') await browser.run(tapHud('document', 'tab-farm'))
     await sleep(scene === 'night' ? 12_000 : 3000)
     await browser.run(`for(const e of document.querySelectorAll('body *'))if(!e.querySelector('canvas')&&e.tagName!=='CANVAS')e.style.setProperty('visibility','hidden','important')`)
     await browser.run('__hold()')

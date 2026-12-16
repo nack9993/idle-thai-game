@@ -26,6 +26,12 @@ export const bump = () => {
 
 export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | 'pantry' | null
 export const openTab = signal<Tab>(null)
+/** Tabs inside the manage sheet. */
+export const MANAGE_TABS = ['shop', 'staff', 'upgrades'] as const
+export type ManageTab = (typeof MANAGE_TABS)[number]
+export const isManageTab = (tab: Tab): tab is ManageTab => (MANAGE_TABS as readonly Tab[]).includes(tab)
+/** The manage tab used last; the manage button opens it again. */
+export const manageTab = signal<ManageTab>('shop')
 /** Seed the farm's empty plots are sown with. */
 export const selectedSeed = signal<PlantId>('papaya')
 /** Farm object whose upgrade popover is open (tapped in the farm scene). */

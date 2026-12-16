@@ -1,5 +1,6 @@
 export const th = {
-  tabShop: 'ร้าน',
+  tabManage: 'จัดการร้าน',
+  tabShop: 'ร้านค้า',
   tabStaff: 'พนักงาน',
   tabUpgrades: 'ตกแต่ง',
   unlock: 'เปิดร้าน',
@@ -274,6 +275,7 @@ export const th = {
 export type I18nKey = keyof typeof th
 
 export const en: Record<I18nKey, string> = {
+  tabManage: 'Manage',
   tabShop: 'Shop',
   tabStaff: 'Staff',
   tabUpgrades: 'Decor',

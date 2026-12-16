@@ -106,6 +106,17 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .soi-th { font: 700 18px/30px var(--thai); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; text-shadow: 0 2px 0 var(--brick-lo); }
 .soi-en { font: 700 10px/14px var(--thai); letter-spacing: .14em; text-transform: uppercase; color: var(--peach-hi); white-space: nowrap; overflow: hidden; max-width: 100%; }
+/* The location sign is the way to the map; the meter under it fills with cash toward the next lease. */
+.soi-move { position: relative; display: flex; flex-direction: column; align-items: stretch; max-width: 100%; }
+.soi-move:active { translate: 0 2px; }
+.soi-meter { position: relative; display: flex; align-items: center; height: 18px; margin: 0 12px 4px 30px; }
+.soi-meter .px-icon { position: absolute; left: -22px; top: -5px; filter: drop-shadow(0 2px 0 rgb(42 23 18 / .35)); }
+.soi-meter .meter { flex: 1; height: 10px; margin-left: 6px; }
+.soi-move .red-dot { z-index: 1; top: 8px; right: -2px; }
+.soi-move.ready .meter i { background: var(--gold); box-shadow: inset 0 -3px 0 0 var(--gold-lo); }
+.soi-move.ready .soi-sign::before { animation: sign-lit 1.2s steps(3) infinite alternate; }
+.soi-move.ready .soi-meter .px-icon { animation: rock 0.6s steps(2) infinite; }
+@keyframes sign-lit { to { filter: brightness(1.35); } }
 .soi-row { display: flex; align-items: center; gap: 6px; }
 /* Star badge: the star is in the art, the count sits in its slot (art rows 3–11). */
 .soi-stars {
@@ -133,8 +144,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 /* ---------- Bottom: the hotbar ---------- */
 .hotbar {
   position: absolute; left: 0; right: 0; bottom: calc(var(--safe-bottom) + 24px);
-  max-width: 520px; margin: 0 auto; padding: 0 14px;
-  display: grid; grid-template-columns: repeat(5, minmax(0, 54px)) minmax(0, 1fr); gap: 8px; align-items: end;
+  max-width: 520px; margin: 0 auto; padding: 0 16px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: end;
 }
 /* Peach slot in a brick frame, like the ingredient slots on a prep counter. */
 .slot-btn {
@@ -155,19 +166,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .slot-btn.pressed .slot-label { background: var(--brick-lo); }
 .slot-btn:disabled { cursor: default; }
 
-/* Move: the truck over a meter of cash saved toward the next lease, named like the other slots. */
-.slot-btn.move { place-content: center; gap: 4px; padding: 0 8px 12px; }
-.slot-btn.move > .px-icon { margin-top: 2px; }
-.slot-btn.move .meter { width: 100%; max-width: 64px; height: 8px; }
 .meter { display: block; height: 10px; background: var(--well); box-shadow: 0 0 0 2px var(--ink); }
 .meter i { display: block; height: 100%; background: var(--leaf); box-shadow: inset 0 -3px 0 0 var(--leaf-lo), inset 0 2px 0 0 var(--leaf-hi); }
-/* Ready to move: the slot turns green and the truck rocks, asking to be tapped. */
-.slot-btn.ready {
-  background: var(--leaf);
-  box-shadow: var(--edge), inset 0 0 0 4px var(--brick), inset 0 0 0 6px var(--brick-lo), inset 0 -10px 0 0 var(--leaf-lo), var(--drop);
-}
-.slot-btn.ready .meter i { background: var(--gold); box-shadow: inset 0 -3px 0 0 var(--gold-lo); }
-.slot-btn.ready > .px-icon { animation: rock 0.6s steps(2) infinite; }
 @keyframes rock { 50% { transform: translateY(-3px); } }
 
 .hint {
@@ -190,6 +190,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   pointer-events: auto; margin-left: 8px; padding: 0 2px; font: 700 12px/1 var(--thai); color: var(--peach-hi);
   text-decoration: underline; text-underline-offset: 3px; opacity: .8;
 }
+/* Under a target at the top of the screen: the hand points up. */
+.tut.below .tut-hand { bottom: auto; top: 0; scale: 1 -1; }
+.tut.below .tut-bubble { bottom: auto; top: 48px; }
 .tut-goal { z-index: 20; }
 
 /* ---------- Panels: a wood-framed peach card by default ---------- */
@@ -215,10 +218,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   animation: sheet-pop 380ms var(--ease-pop) both, fade-in 160ms var(--ease-out) both;
 }
 /* Each sheet grows out of its own hotbar slot. */
-.sheet.at-shop { --ox: 12%; }
-.sheet.at-staff { --ox: 28%; }
-.sheet.at-upgrades { --ox: 44%; }
-.sheet.at-pantry { --ox: 72%; }
+.sheet.manage { --ox: 17%; }
+.sheet.at-pantry { --ox: 83%; }
 
 /* Shop: the stall's chalkboard menu. */
 .sheet.board { background: var(--board); color: var(--chalk); }
@@ -239,6 +240,26 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .sheet.clip .panel-title { background: none; color: var(--ink); text-shadow: none; box-shadow: none; border-bottom: 3px solid var(--peach-lo); }
 .sheet.clip .panel-body { background-image: repeating-linear-gradient(transparent 0 33px, rgb(217 154 94 / .25) 33px 35px); }
+
+/* Manage: shop, staff and decor behind tabs, each in its own skin: one fixed height, so the tabs stay under the finger when the list changes. */
+.sheet.manage { height: min(58vh, 480px); }
+/* The clipboard's deeper top edge would shift the tabs. */
+.sheet.clip.manage { padding-top: 7px; }
+.sheet.manage .panel-body { flex: 1; min-height: 0; }
+.sheet.manage .panel-title { align-items: flex-end; gap: 10px; padding: 3px 3px 0; text-shadow: none; }
+.sheet.manage .close { width: 50px; height: 46px; margin: 0 0 4px; }
+.manage-tabs { flex: 1; min-width: 0; display: flex; align-items: flex-end; gap: 4px; }
+.manage-tab {
+  flex: 1 1 0; min-width: 0; height: 50px; display: flex; align-items: center; justify-content: center; gap: 6px;
+  font: 700 15px/1 var(--thai); white-space: nowrap; color: var(--tab-dim); background: var(--tab-off);
+  box-shadow: inset 0 3px 0 0 var(--tab-line), inset 3px 0 0 0 var(--tab-line), inset -3px 0 0 0 var(--tab-line);
+}
+.manage-tab[aria-selected='true'] { position: relative; color: var(--tab-text); background: var(--tab-on); margin-bottom: -3px; height: 53px; }
+.manage-tab[aria-selected='false'] .px-icon { opacity: .75; }
+.sheet.board { --tab-on: var(--board); --tab-off: var(--board-lo); --tab-line: #7d9a7b; --tab-text: var(--chalk); --tab-dim: rgb(243 239 224 / .8); }
+.sheet.board.manage .panel-title { border-bottom: 3px solid #7d9a7b; }
+.sheet.clip { --tab-on: var(--paper); --tab-off: #ecd3ab; --tab-line: var(--peach-lo); --tab-text: var(--ink); --tab-dim: #6b4636; }
+.sheet.card { --tab-on: var(--paper); --tab-off: var(--brick-lo); --tab-line: var(--ink); --tab-text: var(--ink); --tab-dim: var(--peach-hi); }
 
 /* Pantry: a produce crate; each ingredient is a paper label on its planks. */
 .sheet.crate { background: #b97a45; }
@@ -424,10 +445,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 
 @media (max-width: 380px) {
-  .hotbar { gap: 7px; padding: 0 10px; grid-template-columns: repeat(5, minmax(0, 50px)) minmax(0, 1fr); }
-  .slot-btn { height: 58px; }
-  .slot-btn > .px-icon { scale: .9; }
-  .slot-label { font-size: 11px; padding: 3px 4px 4px; }
+  .hotbar { gap: 12px; padding: 0 12px; }
   .cash-amount { font-size: 26px; }
 }
 
@@ -548,6 +566,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .home .modal-backdrop { z-index: 1; }
 .home .modal { color: var(--ink); }
 
+/* Very narrow: the tab names need the icons' room. */
+@media (max-width: 345px) { .manage-tab .px-icon { display: none; } }
+
 @media (max-height: 660px) {
   .home { gap: 10px; padding-top: calc(var(--safe-top) + 22px); }
   .home-logo { width: min(80vw, 320px); }
@@ -556,7 +577,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .slot-btn.ready > .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
+  .soi-move.ready .soi-sign::before, .soi-move.ready .soi-meter .px-icon, .sheet, .sheet .row, .sheet .panel-body, .title-swap,
   .modal-backdrop, .modal, .modal .big, .map-sheet, .map-card, .map-stamp,
   .lm-art.ready, .map-truck.moving > img,
   .home, .home-hang, .home-logo, .home-bottom > *, .btn.home-play::after, .tut-hand { animation: none; }
@@ -981,9 +1002,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .mail-btn { width: 55.5px; height: 58.5px; --art: url('../assets/hud/mailbox.png'); --lit: url('../assets/hud/mailboxLit.png'); --glow: url('../assets/hud/mailboxGlow.png'); }
 @keyframes street-glow { from { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .street-btn.lit::before { animation: none; } }
-/* Something unread or unclaimed: a red pixel dot on the corner. */
-.mail-dot { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; background: var(--ink); clip-path: var(--px-round); }
-.mail-dot::after { content: ''; position: absolute; inset: 3px; background: #e5402f; clip-path: var(--px-round); }
+/* Something waiting behind this button: a red pixel dot on the corner. */
+.red-dot { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; background: var(--ink); clip-path: var(--px-round); }
+.red-dot::after { content: ''; position: absolute; inset: 3px; background: #e5402f; clip-path: var(--px-round); }
 /* The box's lid: airmail stripes instead of the shop's awning. */
 .airmail { flex: none; height: 12px; border-bottom: 3px solid var(--ink); background: repeating-linear-gradient(115deg, #d9473b 0 14px, var(--paper) 14px 24px, #3d6fc4 24px 38px, var(--paper) 38px 48px); }
 .mailbox .panel-body { padding: 6px 14px 14px; }

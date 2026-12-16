@@ -38,6 +38,8 @@ const TEXT: Record<Step['id'], { point: I18nKey; goal?: I18nKey }> = {
 
 /** Keeps the bubble this far from the screen edges (CSS px). */
 const EDGE = 12
+/** A target closer to the top than this has no room for the hand and bubble above it, so they go below. */
+const ROOM_ABOVE = 120
 
 function setProgress(n: number): void {
   tutorialStep.value = n
@@ -77,7 +79,7 @@ function findTarget(targets: readonly Target[]): DOMRect | null {
   return null
 }
 
-/** A pixel hand that points at what to tap next, with a short bubble above it. */
+/** A pixel hand that points at what to tap next, with a short bubble beside it. */
 export function Tutorial() {
   void version.value
   const s = controller().state
@@ -117,7 +119,9 @@ export function Tutorial() {
           // Target rects are in screen pixels; the HUD is scaled by its zoom, so convert into its own.
           const z = uiZoom(innerWidth, innerHeight)
           const x = Math.round((r.left + r.width / 2) / z)
-          el.style.transform = `translate(${x}px, ${Math.round(r.top / z + 6)}px)`
+          const below = r.top / z < ROOM_ABOVE
+          el.classList.toggle('below', below)
+          el.style.transform = `translate(${x}px, ${Math.round(below ? r.bottom / z - 6 : r.top / z + 6)}px)`
           const w = b.offsetWidth
           const left = Math.min(Math.max(EDGE - x, -w / 2), innerWidth / z - EDGE - x - w)
           b.style.left = `${Math.round(left)}px`

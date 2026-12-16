@@ -59,7 +59,7 @@ export const STEPS: readonly Step[] = [
     need: (s) => short(s, levelCost(STATION_BY_ID[FIRST], s.stations[FIRST].level)),
     waiting: () => false,
     done: (s) => s.stations[FIRST].level >= 2,
-    targets: [{ dom: `buy-${FIRST}` }, { dom: 'tab-shop' }],
+    targets: [{ dom: `buy-${FIRST}` }, { dom: 'tab-shop' }, { dom: 'tab-manage' }],
   },
   {
     id: 'chef',
@@ -67,7 +67,7 @@ export const STEPS: readonly Step[] = [
     need: (s) => short(s, D(STATION_BY_ID[FIRST].chefCost)),
     waiting: () => false,
     done: (s) => s.stations[FIRST].hasChef,
-    targets: [{ dom: `hire-chef-${FIRST}` }, { dom: 'tab-staff' }],
+    targets: [{ dom: `hire-chef-${FIRST}` }, { dom: 'tab-staff' }, { dom: 'tab-manage' }],
   },
   {
     id: 'unlock',
