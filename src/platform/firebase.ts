@@ -138,8 +138,17 @@ export function createAuthPort(auth: Auth): AuthPort {
       // credential from the error: an Apple credential is single-use, so `cred` may be spent.
       const existing = credentialFromError(p, e) ?? cred
       if (!existing) throw e
-      const res = await signInWithCredential(auth, existing)
-      return { account: toAccount(res.user), switched: true }
+      try {
+        const res = await signInWithCredential(auth, existing)
+        return { account: toAccount(res.user), switched: true }
+      } catch (again) {
+        // The failed link spent the Apple token, and the server's reply may lack what is needed to
+        // reuse it. Only a new one from Apple works then, so the player confirms a second time.
+        if (p !== 'apple' || !Capacitor.isNativePlatform() || errorCode(again) === 'auth/network-request-failed') throw again
+        console.warn('[auth] sign-in with the spent Apple credential failed:', errorCode(again))
+        const res = await signInWithCredential(auth, await nativeCredential('apple'))
+        return { account: toAccount(res.user), switched: true }
+      }
     }
   }
 

@@ -18,7 +18,11 @@ const config: CapacitorConfig = {
       spm: {
         // Analytics without the advertising id; only AdMob asks for tracking.
         swiftToolsVersion: '6.1',
-        packageTraits: { '@capacitor-firebase/analytics': ['AnalyticsWithoutAdIdSupport'] },
+        // The Google SDK is opt-in: without its trait, Link Google always fails on iOS.
+        packageTraits: {
+          '@capacitor-firebase/analytics': ['AnalyticsWithoutAdIdSupport'],
+          '@capacitor-firebase/authentication': ['Google'],
+        },
       },
     },
   },
