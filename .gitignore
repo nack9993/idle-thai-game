@@ -11,3 +11,6 @@ pixel_chars/
 ios/App/App/GoogleService-Info.plist
 .env
 .env.local
+
+# Firebase CLI cache
+.firebase/
