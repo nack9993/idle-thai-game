@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rimtang</title>
+<meta name="description" content="Rimtang เกมขายสตรีทฟู้ดไทยบน iPhone / A Thai street food game for iPhone.">
+<link rel="icon" href="img/icon.png">
+<link rel="preload" as="image" href="img/stage-0.webp">
+<style>
+@font-face{font-family:"Chakra Petch";font-weight:600;font-display:swap;src:url(/fonts/chakra-petch-thai-600-normal.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Chakra Petch";font-weight:600;font-display:swap;src:url(/fonts/chakra-petch-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Chakra Petch";font-weight:700;font-display:swap;src:url(/fonts/chakra-petch-thai-700-normal.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Chakra Petch";font-weight:700;font-display:swap;src:url(/fonts/chakra-petch-latin-700-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Noto Sans Thai";font-weight:400;font-display:swap;src:url(/fonts/noto-sans-thai-thai-400-normal.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Noto Sans Thai";font-weight:400;font-display:swap;src:url(/fonts/noto-sans-thai-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Noto Sans Thai";font-weight:600;font-display:swap;src:url(/fonts/noto-sans-thai-thai-600-normal.woff2) format("woff2");unicode-range:U+02D7,U+0303,U+0331,U+0E01-0E5B,U+200C-200D,U+25CC}
+@font-face{font-family:"Noto Sans Thai";font-weight:600;font-display:swap;src:url(/fonts/noto-sans-thai-latin-600-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:"Jersey 10";font-weight:400;font-display:swap;src:url(/fonts/jersey-10-latin-400-normal.woff2) format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+:root{color-scheme:light;--ink:#2a1712;--cream:#fff0d8;--yellow:#ffbe2e;--brick:#c2402a;--brick-lo:#8f2a1a;--plum:#4b3450;--night:#2f2945;--leaf:#84a93c;
+--sign:"Chakra Petch","Noto Sans Thai",sans-serif;--num:"Jersey 10","Chakra Petch",monospace;
+--edge:0 -4px 0 var(--ink),0 4px 0 var(--ink),-4px 0 0 var(--ink),4px 0 0 var(--ink)}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--yellow);color:var(--ink);font:17px/1.65 "Noto Sans Thai",-apple-system,sans-serif;overflow-x:clip}
+html[lang=th] [lang=en],html[lang=en] [lang=th]{display:none}
+h1,h2,h3,summary{font-family:var(--sign);font-weight:700;line-height:1.22;margin:0;text-wrap:balance}
+h2{font-size:clamp(30px,4vw,48px)}
+h3{font-size:22px}
+i{font-style:normal;display:inline-block}
+p{margin:0;max-width:58ch}
+a{color:inherit;text-underline-offset:3px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:4px solid #fff;outline-offset:4px;box-shadow:0 0 0 4px var(--ink)}
+.in{width:min(1200px,100% - 40px);margin-inline:auto}
+.board{background:var(--cream);color:var(--ink);box-shadow:var(--edge);padding:22px 24px}
+
+/* ---- moving stall ---- */
+.stage{position:relative;overflow:hidden;background:#988b7a;height:640px;user-select:none;-webkit-user-select:none}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:manipulation}
+.slot{position:absolute;background:none;border:0;padding:0;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.slot:focus-visible{outline-offset:-4px;box-shadow:none}
+.top{position:absolute;z-index:3;top:16px;right:20px;display:flex;gap:16px}
+.top a,.top button{min-height:44px;display:inline-flex;align-items:center;justify-content:center;background:var(--cream);border:0;padding:0 14px;font:700 16px var(--sign);text-decoration:none;box-shadow:var(--edge)}
+.top div{display:flex}.top button{min-width:48px;padding:0 8px}
+.top button[aria-pressed=true]{background:var(--ink);color:var(--cream)}
+.intro{position:absolute;z-index:2;left:max(28px,calc(50vw - 680px));top:20px;width:clamp(300px,27vw,400px);pointer-events:none}
+.intro img{display:block;width:100%;height:auto}
+.intro .board{margin:2px 10px 0;pointer-events:auto}
+h1{font-size:clamp(24px,2.1vw,31px)}
+.intro p{margin-top:8px;font-size:16px;line-height:1.55}
+.soon{display:inline-block;margin-top:14px;padding:7px 14px;background:var(--brick);color:#fff;font:700 17px/1.4 var(--sign);box-shadow:inset 0 -4px 0 var(--brick-lo)}
+.clip{position:absolute;width:2px;height:2px;left:0;top:0;opacity:0;pointer-events:none}
+.pause{position:absolute;z-index:3;right:20px;bottom:16px;width:44px;height:44px;border:0;background:var(--cream);box-shadow:var(--edge)}
+.pause::before{content:"";position:absolute;inset:13px 14px;border:solid var(--ink);border-width:0 5px}
+.pause.off::before{border:0;inset:12px 12px 12px 15px;background:var(--ink);clip-path:polygon(0 0,100% 50%,0 100%)}
+.awning{position:absolute;inset:0;z-index:5;pointer-events:none;transform:translateY(-102%);transition:transform .42s cubic-bezier(.6,0,.3,1);background:repeating-linear-gradient(90deg,var(--brick) 0 72px,var(--cream) 72px 144px,#1d8577 144px 216px,var(--cream) 216px 288px);border-bottom:12px solid var(--ink);display:grid;place-items:center}
+.awning.down{transform:none}
+.awning b{font:700 clamp(30px,5vw,60px)/1.2 var(--sign);background:var(--cream);padding:14px 32px;box-shadow:var(--edge)}
+
+/* ---- route: the truck drives as you sell ---- */
+.route{background:var(--ink);color:var(--cream);border-block:4px solid var(--ink)}
+.route .in{display:grid;grid-template-columns:minmax(230px,330px) minmax(0,1fr);gap:40px;align-items:center;padding-block:16px 14px}
+.cash{font:400 46px/1 var(--num);color:var(--yellow);font-variant-numeric:tabular-nums}
+.hint{font:700 20px/1.35 var(--sign);min-height:46px;margin-top:4px;display:flex;align-items:center}
+.stops{position:relative;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));list-style:none;margin:0;padding:0}
+.stops::before{content:"";position:absolute;left:10%;right:10%;bottom:39px;height:6px;background:repeating-linear-gradient(90deg,#8b6a54 0 12px,transparent 12px 22px)}
+.stops button{width:100%;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;font:700 15px/1.3 var(--sign)}
+.stops img{height:62px;width:100%;object-fit:contain;object-position:bottom;filter:brightness(.55) saturate(.6);transition:filter .2s,transform .2s}
+.stops button:hover img,.stops [aria-current] img{filter:none}
+.stops button:hover img{transform:translateY(-4px)}
+.stops span{margin-top:25px;white-space:nowrap}
+.stops [aria-current] span{color:var(--yellow)}
+.stops .truck{filter:none;height:auto;object-fit:fill;position:absolute;bottom:34px;left:10%;width:40px;margin-left:-20px;transition:left .6s cubic-bezier(.4,0,.2,1);pointer-events:none;z-index:1}
+
+/* ---- story ---- */
+.story{background:var(--plum);color:var(--cream);padding-block:84px 92px}
+.story ol{list-style:none;margin:40px 0 0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:32px}
+.story li:nth-child(2){margin-top:44px}.story li:nth-child(3){margin-top:88px}
+.story img{display:block;width:100%;height:auto;box-shadow:var(--edge)}
+.story blockquote{position:relative;margin:-26px 14px 0;background:var(--cream);color:var(--ink);box-shadow:var(--edge);padding:12px 16px;font-weight:600;line-height:1.5}
+.story blockquote b{display:block;font:700 15px/1.3 var(--sign);color:var(--brick-lo)}
+.story .head{display:grid;gap:10px}
+
+/* ---- wide scenes ---- */
+.scene{position:relative;border-top:4px solid var(--ink);background:var(--leaf)}
+.scene picture,.scene img{display:block;width:100%}
+.scene img{height:clamp(560px,50vw,820px);object-fit:cover;object-position:50% 12%}
+.scene .board{position:absolute;width:min(390px,31vw);padding:26px 28px}
+.scene h2{font-size:clamp(26px,2.7vw,38px)}
+.scene .board p{margin-top:10px}
+.farm .board{right:max(24px,calc(50vw - 640px));top:40%}
+.late{background:var(--night)}
+.late img{object-position:50% 55%}
+.late .board{left:max(24px,calc(50vw - 640px));top:16%;background:var(--ink);color:var(--cream);--ink2:#ffbe2e;box-shadow:0 -4px 0 var(--yellow),0 4px 0 var(--yellow),-4px 0 0 var(--yellow),4px 0 0 var(--yellow)}
+
+/* ---- help ---- */
+.help{border-top:4px solid var(--ink)}
+.help .in{padding-block:84px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:40px 72px;align-items:start}
+.help .in>div>p{margin-top:12px}
+.mail{display:inline-block;margin-top:18px;font:700 clamp(19px,2.1vw,24px)/1.3 var(--sign);overflow-wrap:anywhere}
+.help .board{padding:4px 24px}
+details+details{border-top:4px dashed #d9a066}
+summary{font-size:19px;padding:15px 40px 15px 0;cursor:pointer;list-style:none;position:relative}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"+";position:absolute;right:4px;top:8px;font:400 36px/1 var(--num);color:var(--brick)}
+details[open] summary::after{content:"-"}
+details p{padding:0 20px 20px 0}
+footer{background:var(--ink);color:var(--cream)}
+footer .in{display:flex;flex-wrap:wrap;gap:4px 28px;align-items:center;padding-block:18px}
+footer a{display:inline-flex;align-items:center;min-height:44px}
+footer small{margin-left:auto;font-size:15px}
+
+@media(max-width:980px){
+.intro{left:50%;transform:translateX(-50%);top:50px;width:min(180px,46vw)}
+.intro .board{display:none}
+.top{left:16px;right:16px;top:12px}.top div{margin-left:auto}
+.pitch{display:block!important}
+.route .in{grid-template-columns:1fr;gap:14px}
+.sell{display:grid;grid-template-columns:auto 1fr;gap:16px;align-items:center}.hint{margin:0}
+.story{padding-block:60px 68px}.story ol{grid-template-columns:1fr;gap:44px;max-width:560px}
+.story li:nth-child(n){margin-top:0}
+.scene img{height:auto;object-fit:fill}.late img{height:118vw;max-height:820px;object-fit:cover;object-position:50% 60%}
+.farm img{height:118vw;max-height:900px;object-fit:cover;object-position:50% 24%}
+.scene .board,.late .board{position:relative;inset:auto;left:auto;right:auto;top:auto;width:auto;margin:-40px 20px 0;max-width:560px}
+.scene{padding-bottom:44px}
+.help .in{grid-template-columns:1fr;padding-block:60px}}
+@media(max-width:980px) and (max-height:740px){.intro{top:4px;width:112px}}
+@media(max-width:480px){.stops img:not(.truck){height:48px}.stops .truck{width:34px;margin-left:-17px}.stops button{font-size:13px;justify-content:flex-start}.stops span{white-space:normal;line-height:1.2;min-height:32px}.stops::before{bottom:43px}.stops .truck{bottom:39px}.cash{font-size:40px}.hint{font-size:17px}footer small{margin-left:0;width:100%}}
+.pitch{display:none;background:var(--yellow);padding:28px 20px 32px}
+.pitch h1{font-size:31px}.pitch p{margin-top:8px}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.awning,.truck,.stops img{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<section class="stage" id="stage" aria-label="ตัวอย่างเกม / The game in motion">
+<canvas id="c" aria-hidden="true"></canvas>
+<div class="intro">
+<img src="img/logo.webp" width="960" height="640" alt="Rimtang">
+<div class="board">
+<h1><span lang="th"><i>จากรถเข็นหมูปิ้ง</i> <i>สู่ร้านดังทั้งเมือง</i></span><span lang="en">From one moo ping cart to the talk of the town</span></h1>
+<p><span lang="th">เกมขายสตรีทฟู้ดไทย ทำอาหาร เสิร์ฟ แล้วย้ายไปทำเลที่คนเยอะกว่าเดิม</span><span lang="en">A Thai street food game. Cook, serve, then move to a busier spot.</span></p>
+<div class="soon"><span lang="th">เร็ว ๆ นี้บน iPhone</span><span lang="en">Coming soon to iPhone</span></div>
+</div>
+</div>
+<nav class="top"><a href="#help"><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></a><div><button type="button" data-l="th" aria-label="ภาษาไทย">ไทย</button><button type="button" data-l="en" aria-label="English">EN</button></div></nav>
+<button type="button" class="pause" id="pause"></button>
+<div class="awning" id="awning"><b id="awningName"></b></div>
+</section>
+<section class="route"><div class="in">
+<div class="sell"><div class="cash" id="cash">฿0</div><div class="hint" id="hint"></div></div>
+<ul class="stops" id="stops"></ul>
+</div></section>
+<section class="pitch">
+<h1><span lang="th"><i>จากรถเข็นหมูปิ้ง</i> <i>สู่ร้านดังทั้งเมือง</i></span><span lang="en">From one moo ping cart to the talk of the town</span></h1>
+<p><span lang="th">เกมขายสตรีทฟู้ดไทย ทำอาหาร เสิร์ฟ แล้วย้ายไปทำเลที่คนเยอะกว่าเดิม</span><span lang="en">A Thai street food game. Cook, serve, then move to a busier spot.</span></p>
+<div class="soon"><span lang="th">เร็ว ๆ นี้บน iPhone</span><span lang="en">Coming soon to iPhone</span></div>
+</section>
+
+<section class="story"><div class="in">
+<div class="head"><h2><span lang="th">ก่อนจะมีรถเข็นคันนี้</span><span lang="en">Before there was a cart</span></h2>
+<p><span lang="th">ริมขายผัดไทยจานละ 50 บาทอยู่บนทางเท้า กับแมวที่นอนทั้งวันหนึ่งตัว</span><span lang="en">Rim sold 50-baht pad thai on the pavement, with one cat who slept all day.</span></p></div>
+<ol>
+<li><img src="img/dream.webp" width="1080" height="720" loading="lazy" alt="ริมขายผัดไทยใต้ร่มแดงขาว / Rim selling pad thai under a red and white umbrella"><blockquote><b><span lang="th">ริม</span><span lang="en">Rim</span></b><span lang="th">ถ้าเรามีร้านเป็นของตัวเองก็คงดีนะ</span><span lang="en">Wouldn't it be nice to have a shop of our own?</span></blockquote></li>
+<li><img src="img/setback.webp" width="1080" height="720" loading="lazy" alt="ตำรวจมาขอให้ย้ายร้าน / Officers asking Rim to move"><blockquote><b><span lang="th">ตำรวจ</span><span lang="en">Officer</span></b><span lang="th">ต้องขอให้ย้ายร้านออกจากตรงนี้ครับ</span><span lang="en">I'll have to ask you to move your stall.</span></blockquote></li>
+<li><img src="img/together.webp" width="1080" height="720" loading="lazy" alt="ตังค์พาริมมาดูรถเข็นคันใหม่ / Tang showing Rim a new cart"><blockquote><b><span lang="th">ตังค์</span><span lang="en">Tang</span></b><span lang="th">ไม่เป็นไรนะ เรายังเริ่มใหม่ได้เสมอ</span><span lang="en">It's okay. We can always start again.</span></blockquote></li>
+</ol>
+</div></section>
+
+<section class="scene farm">
+<picture><source media="(max-width:980px)" srcset="img/farm-m.webp"><img src="img/farm.webp" width="2360" height="1100" loading="lazy" alt="ฟาร์มในเกม มีคอกหมู บ่อกุ้ง เล้าไก่ และแปลงผัก / The farm, with pigs, a shrimp pond, chickens and vegetable beds"></picture>
+<div class="board"><h2><span lang="th"><i>กะเพราไม่ต้องซื้อ</i> <i>ปลูกเอง</i></span><span lang="en">Grow your own holy basil</span></h2>
+<p><span lang="th">หลังร้านมีฟาร์ม ปลูกผัก เลี้ยงหมู เลี้ยงไก่ เลี้ยงกุ้ง แล้วเก็บเข้าครัวได้เลย</span><span lang="en">There's a farm behind the stall. Plant vegetables, raise pigs, chickens and shrimp, and take it all straight to the kitchen.</span></p></div>
+</section>
+
+<section class="scene late">
+<img src="img/night.webp" width="2360" height="1520" loading="lazy" alt="ร้านที่เยาวราชตอนกลางคืน มีลูกค้าต่อคิว / The stall in Yaowarat at night with a queue">
+<div class="board"><h2><span lang="th"><i>ปิดเกมแล้ว</i> <i>ร้านยังขายอยู่</i></span><span lang="en">Close the game, the stall stays open</span></h2>
+<p><span lang="th">จ้างแม่ครัว เด็กเสิร์ฟ และผู้จัดการ แล้วไปนอนได้เลย กลับมาค่อยเก็บเงิน</span><span lang="en">Hire chefs, a waiter and a manager, then go to bed. Collect the money when you're back.</span></p></div>
+</section>
+
+<section class="help" id="help"><div class="in">
+<div><h2><span lang="th">ช่วยเหลือ</span><span lang="en">Support</span></h2>
+<p><span lang="th">เจอปัญหาหรือมีคำถาม ส่งอีเมลมาได้ บอกรุ่น iPhone กับสิ่งที่เกิดขึ้นมาด้วย จะช่วยให้หาสาเหตุได้เร็วขึ้น</span><span lang="en">Found a problem or have a question? Email us. Tell us your iPhone model and what happened so we can track it down faster.</span></p>
+<a class="mail" href="mailto:iwillcode.dev@gmail.com">iwillcode.dev@gmail.com</a></div>
+<div class="board">
+<details open><summary><span lang="th">ซื้อของแล้วแต่ไม่ได้ของ</span><span lang="en">I bought something but didn't get it</span></summary><p><span lang="th">แตะปุ่ม “ของพิเศษ” ในเกม แล้วแตะ “กู้คืนรายการที่เคยซื้อ” ใช้ได้กับของถาวร ได้แก่ ชุดเริ่มต้น VIP และรายได้ ×2 ถ้ายังไม่ได้ ส่งอีเมลมาหาเรา</span><span lang="en">Tap “Specials” in the game, then “Restore purchases”. This works for permanent items: the starter pack, VIP and ×2 income. If it's still missing, email us.</span></p></details>
+<details><summary><span lang="th">ขอเงินคืน</span><span lang="en">Get a refund</span></summary><p><span lang="th">Apple เป็นผู้ดูแลการชำระเงินและการคืนเงิน ส่งคำขอได้ที่ <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a></span><span lang="en">Apple handles payments and refunds. Send your request at <a href="https://reportaproblem.apple.com">reportaproblem.apple.com</a>.</span></p></details>
+<details><summary><span lang="th">เปลี่ยนเครื่องแล้วอยากเล่นต่อ</span><span lang="en">Keep playing on a new iPhone</span></summary><p><span lang="th">ในเครื่องเดิม เปิด ตั้งค่า &gt; บัญชี แล้วเชื่อมกับ Apple หรือ Google จากนั้นเข้าบัญชีเดียวกันในเครื่องใหม่</span><span lang="en">On your old iPhone, open Settings &gt; Account and link Apple or Google. Then sign in to the same account on the new one.</span></p></details>
+<details><summary><span lang="th">ต้องดูโฆษณาไหม</span><span lang="en">Do I have to watch ads?</span></summary><p><span lang="th">ไม่ต้อง โฆษณาเล่นเมื่อคุณเลือกดูเพื่อรับรางวัลเท่านั้น</span><span lang="en">No. Ads play only when you choose to watch one for a reward.</span></p></details>
+<details><summary><span lang="th">ลบบัญชีและข้อมูล</span><span lang="en">Delete my account and data</span></summary><p><span lang="th">เปิด ตั้งค่า &gt; บัญชี แล้วเลือก “ลบบัญชี” บัญชีและเซฟจะหายถาวร รายละเอียดอยู่ใน<a href="/privacy">นโยบายความเป็นส่วนตัว</a></span><span lang="en">Open Settings &gt; Account and choose “Delete account”. The account and its save are gone for good. See the <a href="/privacy">privacy policy</a> for details.</span></p></details>
+</div>
+</div></section>
+</main>
+<footer><div class="in">
+<a href="#stage"><span lang="th">กลับขึ้นด้านบน</span><span lang="en">Back to top</span></a>
+<a href="/privacy"><span lang="th">นโยบายความเป็นส่วนตัว</span><span lang="en">Privacy policy</span></a>
+<small>© 2026 Rimtang</small>
+</div></footer>
+<script src="stall.js"></script>
+</body>
+</html>
