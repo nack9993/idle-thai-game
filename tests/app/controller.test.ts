@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AUTOSAVE_SEC, CLOUD_BASE_KEY, CORRUPT_KEY, GameController, MAX_STEPS_PER_FRAME, REPLACED_KEY, SAVE_KEY } from '../../src/app/controller'
+import { D } from '../../src/core/decimal'
+import type { GameState } from '../../src/core/types'
 import { checksum, deserialize, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 import { createMemoryStore } from '../../src/platform/storage'
@@ -63,6 +65,7 @@ describe('GameController.load', () => {
     const a = make()
     await a.load()
     a.dispatch((s) => {
+      s.shopName = 'ร้านใหม่'
       s.hasManager = true
       s.stations['moo-ping'].hasChef = true
     })
@@ -80,8 +83,34 @@ describe('GameController new game flag and reset', () => {
     const { make } = setup()
     const a = make()
     expect((await a.load()).isNew).toBe(true)
+    a.dispatch((s) => void (s.shopName = 'ร้านใหม่'))
     await a.save()
     expect((await make().load()).isNew).toBe(false)
+  })
+
+  it('still counts as new after a save from the title screen, with a fresh clock', async () => {
+    const { make, clock } = setup()
+    const a = make()
+    await a.load()
+    for (let i = 0; i < 300; i++) a.frame(0.1)
+    await a.save()
+    clock.advance(3 * 86_400_000)
+    const b = make()
+    const r = await b.load()
+    expect(r.isNew).toBe(true)
+    expect(r.offline.earned.eq(0)).toBe(true)
+    expect(b.state.worldTimeSec).toBe(0)
+  })
+
+  it('is no longer new once the shop is named or has earned', async () => {
+    for (const play of [(s: GameState) => void (s.shopName = 'ร้านใหม่'), (s: GameState) => void (s.lifetimeEarned = D(1))]) {
+      const { make } = setup()
+      const a = make()
+      await a.load()
+      a.dispatch(play)
+      await a.save()
+      expect((await make().load()).isNew).toBe(false)
+    }
   })
 
   it('reports isNew for a corrupt save', async () => {
@@ -190,6 +219,7 @@ describe('GameController cloud base', () => {
     const { make, store } = setup()
     const a = make()
     await a.load()
+    a.dispatch((s) => void (s.shopName = 'ร้านใหม่'))
     await a.save()
     await store.set(CLOUD_BASE_KEY, BASE)
     const b = make()

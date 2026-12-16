@@ -2,6 +2,7 @@ import { STEP_SEC } from '../core/data'
 import { D, type Decimal } from '../core/decimal'
 import { applyOffline } from '../core/offline'
 import { checksum, deserialize, serialize } from '../core/save'
+import { beforeFirstSale } from './tutorial'
 import { createInitialState } from '../core/state'
 import { tick } from '../core/tick'
 import type { GameEvent, GameState } from '../core/types'
@@ -35,12 +36,16 @@ export class GameController {
     this.state = createInitialState(now())
   }
 
-  /** Loads the save; `isNew` is true when there was none (or it was corrupt) and a fresh game began. */
+  /**
+   * Loads the save; `isNew` is true when there was none (or it was corrupt) and a fresh game began.
+   * The shop also runs, and saves, behind the title screen: a save whose shop was never named and
+   * never sold anything comes from there, so it counts as none.
+   */
   async load(): Promise<{ offline: { seconds: number; earned: Decimal }; isNew: boolean }> {
     const raw = await this.store.get(SAVE_KEY)
     const loaded = raw === null ? null : deserialize(raw)
     if (raw !== null && loaded === null) await this.store.set(CORRUPT_KEY, raw)
-    if (!loaded) {
+    if (!loaded || (beforeFirstSale(loaded) && loaded.shopName === '')) {
       this.state = createInitialState(this.now(), randomSeed())
       // The fresh game does not descend from any cloud save.
       await this.clearCloudBase()

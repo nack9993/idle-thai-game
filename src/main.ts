@@ -34,7 +34,7 @@ import {
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
-import { parseProgress } from './app/tutorial'
+import { beforeFirstSale, parseProgress } from './app/tutorial'
 import { createStarterOffer } from './app/starterOffer'
 
 async function boot() {
@@ -57,7 +57,7 @@ async function boot() {
   if (import.meta.env.DEV) feedback.add((cue) => console.debug('[cue]', cue))
   const { offline, isNew } = await controller.load()
   isNewGame.value = isNew
-  tutorialStep.value = parseProgress(await localStorageStore.get(TUTORIAL_KEY), isNew)
+  tutorialStep.value = parseProgress(await localStorageStore.get(TUTORIAL_KEY), isNew || beforeFirstSale(controller.state))
   moveHintSeen.value = (await localStorageStore.get(MOVE_HINT_KEY)) === '1'
   const starterOffer = createStarterOffer({ state: () => controller.state, store: localStorageStore })
   await starterOffer.load()

@@ -119,6 +119,11 @@ export function viewFor(progress: number, s: GameState, moveHintSeen: boolean): 
   return { kind: 'point', step }
 }
 
+/** Nothing sold yet, so whoever opens this save has not got past the tutorial's first steps. */
+export function beforeFirstSale(s: GameState): boolean {
+  return s.stars === 0 && s.lifetimeEarned.eq(0)
+}
+
 /**
  * Stored progress: a step index, or the tutorial counts as done. A save made before the
  * tutorial existed has no value, so only a brand-new game starts it.

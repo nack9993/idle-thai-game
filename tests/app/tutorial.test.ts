@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { advance, parseProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
+import { advance, beforeFirstSale, parseProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
 import { LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { createInitialState } from '../../src/core/state'
@@ -110,6 +110,14 @@ describe('parseProgress', () => {
   it('starts only a new game', () => {
     expect(parseProgress(null, true)).toBe(0)
     expect(parseProgress(null, false)).toBe(TUTORIAL_DONE)
+  })
+
+  it('still starts when the app was closed before the first sale', () => {
+    const s = fresh()
+    s.shopName = 'ร้านใหม่'
+    expect(parseProgress(null, beforeFirstSale(s))).toBe(0)
+    s.lifetimeEarned = D(1)
+    expect(parseProgress(null, beforeFirstSale(s))).toBe(TUTORIAL_DONE)
   })
 
   it('reads a stored step and treats junk as done', () => {
