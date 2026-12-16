@@ -136,8 +136,19 @@ export function prestige(s: GameState, nowMs: number): boolean {
     shopName: s.shopName,
     eventSeed: s.eventSeed,
     farm: s.farm,
+    perks: s.perks,
+    adsToday: s.adsToday,
+    hasManager: !!s.perks.starter,
   }
   Object.assign(s, createInitialState(nowMs, s.rngSeed), keep)
   s.pantry = starterPantry(s.locationIndex)
   return true
+}
+
+/** The offline reward paid once more (after a rewarded ad, or free with VIP); counted as earnings like offline income. */
+export function claimOfflineBonus(s: GameState, amount: Decimal): void {
+  if (!amount.gt(0)) return
+  s.cash = s.cash.add(amount)
+  s.lifetimeEarned = s.lifetimeEarned.add(amount)
+  s.runEarned = s.runEarned.add(amount)
 }

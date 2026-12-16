@@ -1,19 +1,18 @@
 import { VISITOR_PROPS } from '../art/characters'
 import { createVisitorClaim } from '../app/visitorClaim'
 import { boostCashAmount } from '../core/boosts'
-import { requestReward } from '../platform/rewards'
 import { visitorLook } from '../render/visitorLook'
 import { formatCash } from './format'
 import { t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { feedback } from '../app/feedback'
-import { bump, controller, version, visitorPrompt } from './store'
+import { bump, controller, rewards, version, visitorPrompt } from './store'
 
 /** One flow for the app: its pending guard must outlive re-renders. */
 const flow = createVisitorClaim({
   state: () => controller().state,
-  requestReward,
+  requestReward: () => rewards.request('visitor'),
   onClaimed: () => {
     feedback.emit('boost')
     void controller().save()

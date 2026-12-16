@@ -1,5 +1,7 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { createRewardGate } from '../app/rewardGate'
+import { showRewardedAd } from '../platform/rewards'
 import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
@@ -112,6 +114,13 @@ export function controller(): GameController {
   if (!controllerRef) throw new Error('controller not set')
   return controllerRef
 }
+
+/** The one reward gate: VIP, the daily ad cap and one-ad-at-a-time apply to every placement. */
+export const rewards = createRewardGate({
+  state: () => controller().state,
+  now: () => Date.now(),
+  showAd: showRewardedAd,
+})
 
 /** Runs an action against game state and re-renders. */
 export function act<T>(fn: (s: GameState) => T): T {
