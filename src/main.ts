@@ -15,6 +15,7 @@ import { playMusic, resumeMusic, setMusicQuiet } from './platform/music'
 import { trackFor } from './app/musicTrack'
 import { LOCATIONS } from './core/data'
 import { hourOfDay, isNight } from './core/daytime'
+import { storeBackend } from './platform/iap'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
 import { FarmScene } from './render/farmScene'
@@ -160,6 +161,9 @@ async function boot() {
   // Set once the cloud save is wired up; stays null for guests without Firebase config.
   let cloud: CloudHooks | null = null
 
+  let syncedState: GameState | null = null
+  storeBackend?.onUpdate?.(() => void shop?.sync())
+
   app.ticker.add((ticker) => {
     const dt = ticker.deltaMS / 1000
     devTick?.(dt)
@@ -173,7 +177,12 @@ async function boot() {
     scene.update(dt)
     farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()
-    if (shop && starterOffer.tick(dt, screenClear())) {
+    // At launch, and whenever another save replaces the game: give it the perks this store account owns.
+    if (shop && controller.state !== syncedState) {
+      syncedState = controller.state
+      void shop.sync()
+    }
+    if (shop && shop.price('starter') && starterOffer.tick(dt, screenClear())) {
       feedback.emit('open')
       starterOfferOpen.value = true
     }

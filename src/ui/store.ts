@@ -4,6 +4,9 @@ import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
 import { createShop } from '../app/shop'
 import { storeBackend } from '../platform/iap'
+import { localStorageStore } from '../platform/storage'
+import { formatCash } from './format'
+import { t } from './i18n'
 import { showRewardedAd } from '../platform/rewards'
 import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
@@ -132,8 +135,12 @@ export const shop =
   createShop({
     state: () => controller().state,
     backend: storeBackend,
+    store: localStorageStore,
     changed: bump,
-    save: () => void controller().save(),
+    save: () => controller().save(),
+    recovered: (cash) => {
+      shopNotice.value = { ok: true, title: t('thanksTitle'), body: `${t('thanksCash')} ${formatCash(cash)}` }
+    },
   })
 export const giftShopOpen = signal(false)
 export const starterOfferOpen = signal(false)

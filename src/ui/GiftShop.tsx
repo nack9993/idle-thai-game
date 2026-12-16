@@ -1,5 +1,5 @@
 import { feedback } from '../app/feedback'
-import { type ProductId, PRODUCTS, type ShopOutcome, WARP_HOURS, WARP_IDS, type WarpId } from '../app/shop'
+import { type ProductId, type ShopOutcome, WARP_HOURS, WARP_IDS, type WarpId } from '../app/shop'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { CHECK, COIN, ICON, type Sprite } from '../art/pixels'
 import { hasPerk, isPerkId, timeWarpCash } from '../core/perks'
@@ -25,6 +25,11 @@ function warpName(id: WarpId): string {
 /** Tells the player how a purchase or restore ended; a cancelled one needs no words. */
 function announce(r: ShopOutcome): void {
   if (r.kind === 'cancelled') return
+  if (r.kind === 'pending') {
+    starterOfferOpen.value = false
+    shopNotice.value = { ok: false, title: t('buyPendingTitle'), body: t('buyPendingBody') }
+    return
+  }
   if (r.kind === 'failed') {
     feedback.emit('deny')
     shopNotice.value = { ok: false, title: t('buyFailedTitle'), body: t('buyFailedBody') }
@@ -51,7 +56,8 @@ function BuyButton({ id, wide }: { id: ProductId; wide?: boolean }) {
   const s = controller().state
   const owned = isPerkId(id) && hasPerk(s, id)
   const busy = shop.busy()
-  const label = owned ? t('owned') : `${t('buyVerb')} ${NAME[id]()} ${PRODUCTS[id].price}`
+  const price = shop.price(id)
+  const label = owned ? t('owned') : `${t('buyVerb')} ${NAME[id]()} ${price ?? ''}`
   return (
     <button
       class={`btn buy gift-buy${wide ? ' wide' : ''}`}
@@ -64,7 +70,7 @@ function BuyButton({ id, wide }: { id: ProductId; wide?: boolean }) {
       ) : busy === id ? (
         <span class="btn-verb">{t('buying')}</span>
       ) : (
-        <span class="btn-price">{PRODUCTS[id].price}</span>
+        <span class="btn-price">{price ?? '…'}</span>
       )}
     </button>
   )
@@ -93,6 +99,8 @@ export function GiftButton() {
       onClick={() => {
         feedback.emit('open')
         giftShopOpen.value = true
+        // Prices may not have loaded at launch.
+        void shop!.sync()
       }}
     >
       <PixelIcon sprite={ICON.gift} scale={3} />

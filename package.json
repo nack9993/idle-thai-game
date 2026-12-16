@@ -21,6 +21,7 @@
     "@fontsource/chakra-petch": "^5.3.1",
     "@fontsource/jersey-10": "^5.3.1",
     "@preact/signals": "^2.12.0",
+    "@revenuecat/purchases-capacitor": "^15.3.0",
     "break_infinity.js": "^2.2.0",
     "firebase": "^13.5.1",
     "pixi.js": "^8.23.0",
