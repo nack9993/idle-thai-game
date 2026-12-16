@@ -8,7 +8,7 @@ ships, check the paths in section 3.
 Rimtang is ready for review. The requested information for version 1.0 (2):
 
 1. SCREEN RECORDING
-Attached. Recorded on a physical iPhone 17, iOS [VERSION]. It starts with launching the app and shows the tutorial, normal play, an in-app purchase, account linking and account deletion.
+Attached. Recorded on a physical iPhone 17, iOS 26.1. It starts with launching the app and shows the tutorial, normal play, an in-app purchase, account linking and account deletion.
 The app has no user-generated content that other players can see. The shop name a player types is shown only to that player. There is no chat, sharing or multiplayer.
 
 2. PURPOSE AND AUDIENCE
