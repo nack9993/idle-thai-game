@@ -106,7 +106,10 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
         apply(await linkAccount(p, deps))
         return 'done'
       } catch (e) {
-        return isCancel(e) ? 'done' : 'failed'
+        if (isCancel(e)) return 'done'
+        const err = e as { code?: unknown; message?: unknown } | null
+        console.warn(`[auth] link ${p} failed:`, String(err?.code ?? ''), String(err?.message ?? e))
+        return 'failed'
       } finally {
         // Linking keeps the uid, so onChange does not fire for it.
         account.value = auth.current()
