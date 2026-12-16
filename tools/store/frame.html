@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@font-face{font-family:Headline;font-weight:700;src:url(/site/fonts/chakra-petch-thai-700-normal.woff2);unicode-range:U+0E01-0E5B}
+@font-face{font-family:Headline;font-weight:700;src:url(/site/fonts/chakra-petch-latin-700-normal.woff2);unicode-range:U+0000-00FF,U+2000-206F}
+*{box-sizing:border-box}
+body{margin:0;width:100vw;height:100vh;overflow:hidden;display:flex;flex-direction:column;background:#2a1712}
+header{flex:none;display:grid;place-items:center;text-align:center;padding:0 18px 6px;font:700 40px/1.22 Headline;border-bottom:5px solid #2a1712}
+header span{white-space:pre-line}
+iframe{flex:1;width:100%;border:0;display:block}
+</style>
+<header><span></span></header>
+<iframe></iframe>
+<script>
+// One store screenshot: a headline band above the running game.
+const q = new URLSearchParams(location.search), h = document.querySelector('header')
+h.querySelector('span').textContent = q.get('text')
+Object.assign(h.style, { background: q.get('bg'), color: q.get('fg'), height: q.get('band') + 'px', fontSize: q.get('font') + 'px' })
+document.querySelector('iframe').src = '/'
+</script>

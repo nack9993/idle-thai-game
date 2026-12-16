@@ -13,6 +13,8 @@
     "cap:sync": "npm run build && cap sync",
     "mail:send": "vitest run tests/app/mailFile.test.ts && firebase deploy --only hosting --project rimtang-4b823",
     "slice": "tsx tools/sliceSheet.ts",
+    "store:shots": "tsx tools/store/shots.ts",
+    "store:clips": "tsx tools/store/clips.ts",
     "test:rules": "firebase emulators:exec --only firestore 'vitest run -c vitest.rules.config.ts'"
   },
   "dependencies": {
