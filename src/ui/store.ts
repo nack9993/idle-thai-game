@@ -1,6 +1,9 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
+import { createShop } from '../app/shop'
+import { storeBackend } from '../platform/iap'
 import { showRewardedAd } from '../platform/rewards'
 import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
@@ -93,6 +96,7 @@ export function goHome(): void {
   farmPopover.value = null
   unlockPrompt.value = null
   mapOpen.value = false
+  giftShopOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
   isNewGame.value = false
   void controller().save()
@@ -121,6 +125,30 @@ export const rewards = createRewardGate({
   now: () => Date.now(),
   showAd: showRewardedAd,
 })
+
+/** The real-money store; null hides every way into it. */
+export const shop =
+  storeBackend &&
+  createShop({
+    state: () => controller().state,
+    backend: storeBackend,
+    changed: bump,
+    save: () => void controller().save(),
+  })
+export const giftShopOpen = signal(false)
+export const starterOfferOpen = signal(false)
+/** How the last purchase or restore ended; set until the player dismisses it. */
+export const shopNotice = signal<{ ok: boolean; title: string; body: string } | null>(null)
+
+/** In the shop with nothing on top of it, so an offer may open without interrupting. */
+export function screenClear(): boolean {
+  return (
+    !homeOpen.value && !storyOpen.value && !nameDialog.value && !savePick.value &&
+    openTab.value === null && !mapOpen.value && !unlockPrompt.value && !visitorPrompt.value && !offlineReward.value &&
+    !giftShopOpen.value && !starterOfferOpen.value && !shopNotice.value &&
+    tutorialStep.value >= TUTORIAL_DONE
+  )
+}
 
 /** Runs an action against game state and re-renders. */
 export function act<T>(fn: (s: GameState) => T): T {

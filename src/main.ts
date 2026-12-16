@@ -28,11 +28,12 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, selectedSeed, setController, setStationRect, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
 import { parseProgress } from './app/tutorial'
+import { createStarterOffer } from './app/starterOffer'
 
 async function boot() {
   const controller = new GameController(localStorageStore, Date.now)
@@ -56,6 +57,8 @@ async function boot() {
   isNewGame.value = isNew
   tutorialStep.value = parseProgress(await localStorageStore.get(TUTORIAL_KEY), isNew)
   moveHintSeen.value = (await localStorageStore.get(MOVE_HINT_KEY)) === '1'
+  const starterOffer = createStarterOffer({ state: () => controller.state, store: localStorageStore })
+  await starterOffer.load()
   // Home is up at launch, so this is held until the player taps play.
   creditOffline(offline.earned)
 
@@ -170,6 +173,10 @@ async function boot() {
     scene.update(dt)
     farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()
+    if (shop && starterOffer.tick(dt, screenClear())) {
+      feedback.emit('open')
+      starterOfferOpen.value = true
+    }
   })
 
   // Background music follows the screen: the title tune, the farm, or the current location's

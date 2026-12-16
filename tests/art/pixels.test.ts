@@ -16,6 +16,10 @@ const all: [string, Sprite][] = [
 ]
 
 describe('sprites', () => {
+  it('has the store icons', () => {
+    expect(Object.keys(ICON)).toEqual(expect.arrayContaining(['gift', 'crown', 'clock']))
+  })
+
   it.each(all)('%s is rectangular and uses only palette keys', (_, s) => {
     for (const row of s.rows) {
       expect(row.length).toBe(s.w)

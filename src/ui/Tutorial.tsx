@@ -10,9 +10,12 @@ import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import {
   controller,
+  giftShopOpen,
   mapOpen,
   moveHintSeen,
   offlineReward,
+  shopNotice,
+  starterOfferOpen,
   stationRect,
   tutorialStep,
   unlockPrompt,
@@ -123,7 +126,7 @@ export function Tutorial() {
     return () => cancelAnimationFrame(raf)
   }, [targetKey])
 
-  if (!view || offlineReward.value || mapOpen.value) return null
+  if (!view || offlineReward.value || mapOpen.value || giftShopOpen.value || starterOfferOpen.value || shopNotice.value) return null
   // A modal covers the cart; only the unlock step points into it.
   if (unlockPrompt.value && !(view.kind === 'point' && view.step.id === 'unlock')) return null
 
