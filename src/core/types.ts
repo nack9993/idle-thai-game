@@ -157,6 +157,8 @@ export interface GameState {
   perks: Partial<Record<PerkId, true>>
   /** Rewarded ads watched on `day` (days since epoch, UTC); caps ads per day. */
   adsToday: { day: number; count: number }
+  /** Ids of letters read, and of those whose gifts were taken. */
+  mail: { read: string[]; claimed: string[] }
 }
 
 export type GameEvent =

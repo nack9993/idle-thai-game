@@ -48,5 +48,6 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     pantry: starterPantry(0),
     perks: {},
     adsToday: { day: 0, count: 0 },
+    mail: { read: [], claimed: [] },
   }
 }

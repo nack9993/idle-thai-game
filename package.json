@@ -11,6 +11,7 @@
     "ios": "npm run build && cap sync ios && cap open ios",
     "ios:release": "VITE_LIVE_ADS=1 npm run build && cap sync ios && cap open ios",
     "cap:sync": "npm run build && cap sync",
+    "mail:send": "vitest run tests/app/mailFile.test.ts && firebase deploy --only hosting --project rimtang-4b823",
     "slice": "tsx tools/sliceSheet.ts",
     "test:rules": "firebase emulators:exec --only firestore 'vitest run -c vitest.rules.config.ts'"
   },

@@ -1,0 +1,16 @@
+{
+  "v": 1,
+  "mails": [
+    {
+      "id": "2026-12-welcome",
+      "kind": "update",
+      "from": "2026-12-20T00:00:00+07:00",
+      "title": { "th": "ยินดีต้อนรับสู่ริมทาง", "en": "Welcome to Rimtang" },
+      "body": {
+        "th": "สวัสดีเจ้าของร้านคนใหม่!\n\nขอบคุณที่มาเปิดร้านริมทางกับเรา ต่อจากนี้ข่าวอัปเดตและกิจกรรมใหม่ๆ จะส่งมาที่กล่องนี้\n\nมีเงินขวัญถุงมาฝาก เอาไปต่อเติมร้านได้เลย\n\nทีมงานริมทาง",
+        "en": "Hello, new shop owner!\n\nThank you for opening a stall with us. News and events will arrive in this mailbox.\n\nHere is a little money to help your shop grow.\n\nThe Rimtang team"
+      },
+      "gifts": [{ "type": "cash", "hours": 1 }]
+    }
+  ]
+}

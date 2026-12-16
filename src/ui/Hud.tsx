@@ -14,6 +14,7 @@ import { Tutorial } from './Tutorial'
 import { UnlockModal } from './UnlockModal'
 import { VisitorModal } from './VisitorModal'
 import { BoostChips } from './BoostChips'
+import { Mailbox, MailButton } from './Mailbox'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
@@ -159,7 +160,10 @@ function HudBody() {
             <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
           <SeatsBar />
-          <GiftButton />
+          <div class="side-btns">
+            <GiftButton />
+            <MailButton />
+          </div>
           <BoostChips />
         </div>
         <div class="soi">
@@ -220,6 +224,7 @@ function HudBody() {
       <VisitorModal />
       <OfflineModal />
       <GiftShop />
+      <Mailbox />
       <StarterOfferModal />
       <ShopNotice />
     </>

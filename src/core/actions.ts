@@ -137,6 +137,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     eventSeed: s.eventSeed,
     farm: s.farm,
     perks: s.perks,
+    mail: s.mail,
     adsToday: s.adsToday,
     hasManager: !!s.perks.starter,
   }
