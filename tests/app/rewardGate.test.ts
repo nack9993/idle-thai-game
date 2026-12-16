@@ -7,15 +7,17 @@ import { createInitialState } from '../../src/core/state'
 function setup(ad: () => Promise<AdOutcome>) {
   const s = createInitialState(0)
   let shown = 0
+  const results: string[] = []
   const gate = createRewardGate({
     state: () => s,
     now: () => 1000,
+    onResult: (placement, outcome) => results.push(`${placement}:${outcome}`),
     showAd: () => {
       shown++
       return ad()
     },
   })
-  return { s, gate, shown: () => shown }
+  return { s, gate, results, shown: () => shown }
 }
 
 describe('reward gate', () => {
@@ -67,5 +69,14 @@ describe('reward gate', () => {
     expect(await first).toBe('earned')
     expect(t.gate.playing()).toBe(false)
     expect(t.shown()).toBe(1)
+  })
+
+  it('reports how each ad ended, and nothing for VIP or past the cap', async () => {
+    const t = setup(async () => 'earned')
+    for (let i = 0; i <= AD_DAILY_CAP; i++) await t.gate.request('visitor')
+    expect(t.results).toEqual(Array(AD_DAILY_CAP).fill('visitor:earned'))
+    grantPerk(t.s, 'vip')
+    await t.gate.request('visitor')
+    expect(t.results).toHaveLength(AD_DAILY_CAP)
   })
 })

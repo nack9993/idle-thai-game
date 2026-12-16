@@ -10,6 +10,7 @@ import { t } from './i18n'
 import { legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, signAt } from './mapLayout'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
+import { track } from '../platform/analytics'
 import { actCue, controller, mapOpen, onPrestige, version } from './store'
 
 const DRIVE_MS = 1600
@@ -88,6 +89,7 @@ export function LocationMap() {
     if (actCue('prestige', (x) => prestige(x, Date.now()))) {
       void controller().save()
       onPrestige.value?.()
+      track('shop_move', { location: controller().state.locationIndex })
       setOpened(cur + 1)
       setPicked(null)
     }

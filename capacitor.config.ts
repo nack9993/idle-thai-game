@@ -13,6 +13,15 @@ const config: CapacitorConfig = {
       providers: ['apple.com', 'google.com'],
     },
   },
+  experimental: {
+    ios: {
+      spm: {
+        // Analytics without the advertising id; only AdMob asks for tracking.
+        swiftToolsVersion: '6.1',
+        packageTraits: { '@capacitor-firebase/analytics': ['AnalyticsWithoutAdIdSupport'] },
+      },
+    },
+  },
   ios: {
     // The HUD handles safe areas itself with env(safe-area-inset-*).
     contentInset: 'never',

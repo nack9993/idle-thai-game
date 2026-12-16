@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@capacitor-community/admob": "^9.0.1",
+    "@capacitor-firebase/analytics": "^9.0.0",
     "@capacitor-firebase/authentication": "^9.0.0",
     "@capacitor/core": "^9.2.0",
     "@capacitor/haptics": "^9.0.0",

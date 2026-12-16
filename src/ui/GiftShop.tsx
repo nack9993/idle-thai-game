@@ -3,6 +3,7 @@ import { type ProductId, type ShopOutcome, WARP_HOURS, WARP_IDS, type WarpId } f
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { CHECK, COIN, ICON, type Sprite } from '../art/pixels'
 import { hasPerk, isPerkId, timeWarpCash } from '../core/perks'
+import { track } from '../platform/analytics'
 import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
 import { usePresence } from './motion'
@@ -63,7 +64,10 @@ function BuyButton({ id, wide }: { id: ProductId; wide?: boolean }) {
       class={`btn buy gift-buy${wide ? ' wide' : ''}`}
       aria-label={label}
       disabled={busy !== null || !shop.canBuy(id)}
-      onClick={() => void shop!.buy(id).then(announce)}
+      onClick={() => void shop!.buy(id).then((r) => {
+        track('iap_result', { product: id, outcome: r.kind })
+        announce(r)
+      })}
     >
       {owned ? (
         <span class="btn-verb gift-owned"><PixelIcon sprite={CHECK} scale={2} />{t('owned')}</span>
@@ -99,6 +103,7 @@ export function GiftButton() {
       onClick={() => {
         feedback.emit('open')
         giftShopOpen.value = true
+        track('iap_view', { source: 'shop' })
         // Prices may not have loaded at launch.
         void shop!.sync()
       }}

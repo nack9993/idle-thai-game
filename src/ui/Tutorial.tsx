@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { feedback } from '../app/feedback'
-import { advance, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
+import { advance, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
 import { HAND } from '../art/pixels'
 import { dishFor } from '../core/data'
 import { uiZoom } from '../render/layout'
+import { track } from '../platform/analytics'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { getLang, type I18nKey, t } from './i18n'
@@ -87,6 +88,8 @@ export function Tutorial() {
   useEffect(() => {
     if (next === progress) return
     setProgress(next)
+    for (const step of STEPS.slice(progress, next)) track('tutorial_step', { step: step.id })
+    if (next === TUTORIAL_DONE) track('tutorial_done', {})
     feedback.emit('unlock')
   }, [next, progress])
 
@@ -130,7 +133,11 @@ export function Tutorial() {
   // A modal covers the cart; only the unlock step points into it.
   if (unlockPrompt.value && !(view.kind === 'point' && view.step.id === 'unlock')) return null
 
-  const skip = () => (view.kind === 'move' ? markMoveSeen() : setProgress(TUTORIAL_DONE))
+  const skip = () => {
+    if (view.kind === 'move') return markMoveSeen()
+    track('tutorial_skip', { step: view.step.id })
+    setProgress(TUTORIAL_DONE)
+  }
   const skipBtn = (
     <button class="tut-skip" onClick={skip}>
       {t('tutSkip')}

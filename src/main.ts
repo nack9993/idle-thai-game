@@ -15,6 +15,7 @@ import { playMusic, resumeMusic, setMusicQuiet } from './platform/music'
 import { trackFor } from './app/musicTrack'
 import { LOCATIONS } from './core/data'
 import { hourOfDay, isNight } from './core/daytime'
+import { track } from './platform/analytics'
 import { storeBackend } from './platform/iap'
 import { ads } from './platform/rewards'
 import { localStorageStore } from './platform/storage'
@@ -30,7 +31,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -93,6 +94,7 @@ async function boot() {
     if (homeOpen.value || visitorPrompt.value) return
     if (controller.dispatch(engageVisitor)) {
       visitorPrompt.value = true
+      if (!rewards.free()) track('ad_offered', { placement: 'visitor' })
       bump()
     }
   }
@@ -192,7 +194,15 @@ async function boot() {
     if (shop && shop.price('starter') && starterOffer.tick(dt, screenClear())) {
       feedback.emit('open')
       starterOfferOpen.value = true
+      track('iap_view', { source: 'starter_offer' })
     }
+  })
+
+  let offlineShown = false
+  effect(() => {
+    const open = offlineReward.value !== null
+    if (open && !offlineShown && !rewards.free()) track('ad_offered', { placement: 'offline_x2' })
+    offlineShown = open
   })
 
   // Background music follows the screen: the title tune, the farm, or the current location's

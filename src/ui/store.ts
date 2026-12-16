@@ -7,6 +7,7 @@ import { storeBackend } from '../platform/iap'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { t } from './i18n'
+import { track } from '../platform/analytics'
 import { showRewardedAd } from '../platform/rewards'
 import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
@@ -127,6 +128,7 @@ export const rewards = createRewardGate({
   state: () => controller().state,
   now: () => Date.now(),
   showAd: showRewardedAd,
+  onResult: (placement, outcome) => track('ad_result', { placement, outcome }),
 })
 
 /** The real-money store; null hides every way into it. */

@@ -15,6 +15,8 @@ export interface RewardGateDeps {
   now: () => number
   /** Plays a rewarded ad. */
   showAd: (placement: Placement) => Promise<AdOutcome>
+  /** After every ad request that got as far as the ad network. */
+  onResult?: (placement: Placement, outcome: AdOutcome) => void
 }
 
 /**
@@ -44,6 +46,7 @@ export function createRewardGate(deps: RewardGateDeps) {
         playing = false
       }
       if (outcome === 'earned') recordAd(deps.state(), deps.now())
+      deps.onResult?.(placement, outcome)
       return outcome
     },
   }
