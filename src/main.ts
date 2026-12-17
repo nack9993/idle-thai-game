@@ -4,7 +4,7 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { buyPlot, collectPen, harvest, startPen, tapStation } from './core/actions'
+import { buyPlot, collectPen, harvest, startPen, tapCustomer, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
 import { canGrow, isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
@@ -101,16 +101,23 @@ async function boot() {
       bump()
     }
   }
+  /** Runs a tap that cooks or serves, with its animation and sound. */
+  const shopTap = (fn: (s: GameState) => GameEvent[]) => {
+    const events = controller.dispatch(fn)
+    scene.play(events)
+    feedback.emitAll(cuesFromTap(events))
+    bump()
+  }
   scene.onStationTap = (id) => {
     if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {
       unlockPrompt.value = id
       return
     }
-    const events = controller.dispatch((s) => tapStation(s, id))
-    scene.play(events)
-    feedback.emitAll(cuesFromTap(events))
-    bump()
+    shopTap((s) => tapStation(s, id))
+  }
+  scene.onCustomerTap = (id) => {
+    if (!homeOpen.value) shopTap((s) => tapCustomer(s, id))
   }
   // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
   const farm = new FarmScene(app, formatPriceTag, devicePixelRatio)

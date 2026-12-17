@@ -117,6 +117,14 @@ export function tapStation(s: GameState, id: StationId): GameEvent[] {
   return startCooking(s, id)
 }
 
+/** Player tap on a customer's order: serve their dish if it is ready, otherwise start cooking it for them. */
+export function tapCustomer(s: GameState, customerId: number): GameEvent[] {
+  const customer = s.queue.find((c) => c.id === customerId)
+  if (!customer) return []
+  if (s.stations[customer.stationId].readyFor === customerId) return serve(s, customer.stationId)
+  return startCooking(s, customer.stationId, customerId)
+}
+
 export function renameShop(s: GameState, name: string): void {
   s.shopName = cleanShopName(name)
 }

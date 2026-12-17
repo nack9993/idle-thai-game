@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hireChef, hireWaiter, plant, startPen, tapStation } from '../../src/core/actions'
+import { hireChef, hireWaiter, plant, startPen, tapCustomer, tapStation } from '../../src/core/actions'
 import { BASE_PANTRY_CAP, BASE_PATIENCE_SEC as PATIENCE_SEC, CROPS, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
@@ -129,6 +129,42 @@ describe('tapStation', () => {
   it('does nothing when no matching customer waits', () => {
     const s = createInitialState(0)
     expect(tapStation(s, 'moo-ping')).toEqual([])
+  })
+})
+
+describe('tapCustomer', () => {
+  /** Two customers at the cart, both after the same dish. */
+  function pair() {
+    const s = createInitialState(0)
+    run(s, 3)
+    while (s.queue.length < 2) tick(s, STEP_SEC)
+    s.spawnTimerSec = -1e9
+    run(s, WALK_IN_SEC)
+    return { s, first: s.queue[0].id, second: s.queue[1].id }
+  }
+
+  it('cooks for the customer tapped, even behind another, then serves them', () => {
+    const { s, second } = pair()
+    expect(tapCustomer(s, second)).toEqual([{ type: 'cookStarted', stationId: 'moo-ping', customerId: second }])
+    run(s, 2)
+    expect(tapCustomer(s, second)[0]).toMatchObject({ type: 'served', customerId: second })
+    expect(s.queue.some((c) => c.id === second)).toBe(false)
+  })
+
+  it("leaves another customer's dish alone", () => {
+    const { s, first, second } = pair()
+    tapCustomer(s, first)
+    expect(tapCustomer(s, second)).toEqual([])
+    run(s, 2)
+    expect(tapCustomer(s, second)).toEqual([])
+    expect(s.stations['moo-ping'].readyFor).toBe(first)
+  })
+
+  it('does nothing while they walk up, or once they are gone', () => {
+    const s = createInitialState(0)
+    tick(s, 3)
+    expect(tapCustomer(s, s.queue[0].id)).toEqual([])
+    expect(tapCustomer(s, 9999)).toEqual([])
   })
 })
 

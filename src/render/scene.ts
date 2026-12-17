@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture, TilingSprite } from 'pixi.js'
+import { Application, Assets, Container, Graphics, GraphicsContext, Rectangle, Sprite as PixiSprite, Text, Texture, TilingSprite } from 'pixi.js'
 import { darkness, hourOfDay } from '../core/daytime'
 import { bakeLightmap, characterTint, type Light, lightAt, NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
 import { type LocationTheme, type Paint, stageOf, themeFor } from './themes'
@@ -350,6 +350,7 @@ const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
 
 export class ShopScene {
   onStationTap: (id: StationId) => void = () => {}
+  onCustomerTap: (customerId: number) => void = () => {}
   onSignTap: () => void = () => {}
   /** Text of the serve float's market line, e.g. "ตลาด −฿0.3" (cost already formatted). */
   /** Formats the amounts in serve floats; finer than the cost labels. */
@@ -940,6 +941,11 @@ export class ShopScene {
     const patience = new Graphics()
     patience.position.set(-8, -56)
     orderBox.addChild(bubble, dish, patience)
+    orderBox.eventMode = 'static'
+    orderBox.cursor = 'pointer'
+    // Generous target: the bubble and bar, out to the neighbours' bubbles and down over the head.
+    orderBox.hitArea = new Rectangle(-12, -57, 24, 34)
+    orderBox.on('pointertap', () => this.onCustomerTap(c.id))
     const emote = new Container()
     const emoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
     const emoteIcon = new Graphics()

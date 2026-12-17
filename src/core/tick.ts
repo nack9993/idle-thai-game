@@ -14,15 +14,15 @@ function isAssigned(s: GameState, customerId: number): boolean {
   })
 }
 
-function nextWaitingCustomer(s: GameState, id: StationId): Customer | undefined {
-  return s.queue.find((c) => c.stationId === id && c.walkInSec <= 0 && !isAssigned(s, c.id))
+function nextWaitingCustomer(s: GameState, id: StationId, customerId?: number): Customer | undefined {
+  return s.queue.find((c) => c.stationId === id && (customerId === undefined || c.id === customerId) && c.walkInSec <= 0 && !isAssigned(s, c.id))
 }
 
-/** Starts cooking for the oldest unassigned matching customer, if the station is idle. */
-export function startCooking(s: GameState, id: StationId): GameEvent[] {
+/** Starts cooking for the oldest unassigned matching customer, or for `customerId` only, if the station is idle. */
+export function startCooking(s: GameState, id: StationId, customerId?: number): GameEvent[] {
   const st = s.stations[id]
   if (st.level === 0 || st.cooking || st.readyFor !== null) return []
-  const customer = nextWaitingCustomer(s, id)
+  const customer = nextWaitingCustomer(s, id, customerId)
   if (!customer) return []
   st.cooking = {
     customerId: customer.id, remainingSec: cookSecFor(s, STATION_BY_ID[id], st.level),
