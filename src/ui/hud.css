@@ -883,7 +883,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   animation: modal-pop 260ms var(--ease-pop) both;
 }
 .farm-tip b { display: block; color: var(--gold); }
-/* The plot the next seed goes into. */
+/* The plot the picked seed goes into. */
 .farm-aim { position: absolute; pointer-events: none; box-shadow: 0 0 0 3px var(--gold), 0 0 0 5px var(--ink); animation: aim 1s steps(2) infinite; }
 @keyframes aim { 50% { opacity: .55; } }
 .farm-harvest-all {
@@ -905,9 +905,8 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 @keyframes tray-up { from { transform: translateY(60px); opacity: 0; } }
 .seed-say { font: 700 13px/1.4 var(--thai); color: var(--paper); text-align: center; text-shadow: 0 1px 0 var(--wood-lo); white-space: nowrap; }
 .seeds { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; padding: 0 1px 3px; }
-.seed-btn { position: relative; height: 48px; display: grid; place-items: center; background: var(--peach); box-shadow: var(--edge), inset 0 -5px 0 0 var(--peach-lo); }
-.seed-btn[aria-pressed='true'] { background: var(--gold); box-shadow: var(--edge), inset 0 -5px 0 0 var(--gold-lo); }
-.seed-btn[aria-pressed='true'] > .px-icon { animation: rock .6s steps(2) infinite; }
+.seed-btn { position: relative; height: 64px; padding: 0 0 5px; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--peach); box-shadow: var(--edge), inset 0 -5px 0 0 var(--peach-lo); }
+.seed-time { margin-top: auto; font: 700 12px/14px var(--thai); color: var(--ink); white-space: nowrap; }
 /* Locked seed: greyed, with a padlock over its corner; tapping it says why. */
 .seed-btn.locked > .px-icon:first-child { filter: grayscale(1) opacity(.55); }
 .seed-btn .seed-lock { position: absolute; right: 4px; bottom: 7px; }
@@ -950,7 +949,6 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 
 @media (prefers-reduced-motion: reduce) {
   .farm-harvest-all, .farm-pop, .farm-stuck-bubble, .farm-tip, .farm-aim, .seed-tray { animation: none; }
-  .seed-btn[aria-pressed='true'] > .px-icon { animation: none; }
 }
 
 /* ---------- Gift shop: things sold for real money ---------- */

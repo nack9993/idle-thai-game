@@ -32,7 +32,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, applySeedTap, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -132,13 +132,13 @@ async function boot() {
     const s = controller.state
     const plot = s.farm.plots[i]
     if (!plot) {
+      seedTray.value = null
       // The slots after the next one are still grass.
-      if (i > s.farm.plots.length) seedTray.value = null
-      else if (!actCue('buy', buyPlot)) feedback.emit('deny')
+      if (i === s.farm.plots.length && !actCue('buy', buyPlot)) feedback.emit('deny')
       return
     }
-    if (plot.crop === null) applySeedTap(tapEmptyPlot(seedTray.value, i))
-    else if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
+    seedTray.value = plot.crop === null ? tapEmptyPlot(i) : null
+    if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
   })
   farm.onPenTap((a) => {
     const s = controller.state

@@ -30,9 +30,8 @@ const BUBBLE_TURN_MS = 1500
 
 const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
 
-/** Grow time as the seed label shows it: "30 วิ" under a minute, else "1:30". */
+/** Grow time as a seed button shows it, "0:30", like the countdowns on the pens. */
 function growText(sec: number): string {
-  if (sec < 60) return `${sec} ${t('sec')}`
   return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
 }
 
@@ -111,7 +110,7 @@ export function FarmHud() {
         </div>
       ))}
 
-      {tray?.plot != null && <div class="farm-aim" style={at(L.plots[tray.plot])} />}
+      {tray && <div class="farm-aim" style={at(L.plots[tray.plot])} />}
 
       {L.plots.map((r, i) =>
         isPlotStuck(s, i) ? (
@@ -194,7 +193,7 @@ function PenTip({ s, pen, x, y, width }: { s: GameState; pen: AnimalId; x: numbe
   )
 }
 
-/** The seeds to sow, up while the player is planting. */
+/** The seeds to pick from for the plot just tapped. */
 function SeedTrayBar({ s }: { s: GameState }) {
   // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
   void version.value
@@ -206,7 +205,7 @@ function SeedTrayBar({ s }: { s: GameState }) {
   return (
     <div class="seed-tray" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.trayBottom}px)`, height: `${FARM_OVERLAY.trayH}px` }}>
       <div class="seed-say" aria-live="polite">
-        {!look ? t('tutSeed') : `${ingName(look)} · ${canGrow(s, look) ? `${growText(CROPS[look].growSec)} · +${cropYield(s, look)}` : lockHint(s, look)}`}
+        {!look ? t('tutSeed') : `${ingName(look)} · ${lockHint(s, look)}`}
       </div>
       <div class="seeds">
         {plants.map((id) => {
@@ -216,12 +215,11 @@ function SeedTrayBar({ s }: { s: GameState }) {
               key={id}
               class={`seed-btn${locked ? ' locked' : ''}`}
               data-tut={locked ? undefined : 'seed-open'}
-              aria-pressed={tray.seed === id}
-              aria-label={locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)}`}
+              aria-label={locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)}, ${growText(CROPS[id].growSec)}`}
               onClick={() => applySeedTap(tapSeed(tray, id, !locked))}
             >
               <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
-              {locked && <PixelIcon sprite={LOCK} scale={2} class="seed-lock" />}
+              {locked ? <PixelIcon sprite={LOCK} scale={2} class="seed-lock" /> : <span class="seed-time">{growText(CROPS[id].growSec)}</span>}
             </button>
           )
         })}
