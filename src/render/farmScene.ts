@@ -1,5 +1,5 @@
 import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
-import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, HIRE_SIGN, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
+import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import { FIELD_KIT } from '../art/fieldKit'
 import { GRASS_TILES } from '../art/grassTiles'
 import { PEN_DECOR } from '../art/penDecor'
@@ -17,7 +17,7 @@ import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
 import { bakeLightmap } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
-import { bedBox, cobblePaths, fitSprite } from './fieldPaint'
+import { bedBox, cobblePaths, fitSprite, yardRects } from './fieldPaint'
 import { penKitRuns, penLookOf } from './penKitPaint'
 import { spriteContext } from './scene'
 
@@ -46,10 +46,32 @@ const BABY_SCALE = 0.5
 const PEN_TOP_ROOM = 22
 const PEN_BOTTOM_ROOM = 14
 const FLOAT_SEC = 0.9
+/** Middle of the price sign's board, in rows from the sprite's top; its post is below. */
+const SIGN_BOARD_MID = 8
 const PIXEL_FONT = '"Jersey 10", monospace'
 
-/** "+" marker on an empty plot. Uses the shared palette (k ink, w highlight). */
-const PLUS: Sprite = { w: 7, h: 7, rows: ['..kkk..', '..kwk..', 'kkkwkkk', 'kwwwwwk', 'kkkwkkk', '..kwk..', '..kkk..'] }
+const BUBBLE = 0xfffaf0
+const PLUS_GREEN = 0x2f7f2e
+/** Outer radius, in art px, of the "+" on an empty plot and of the one over a farmhand for hire. */
+const PLUS_R = 5
+const HIRE_R = 6
+
+/** Adds a circle in whole pixels, centred on (cx, cy). */
+function disc(g: Graphics, cx: number, cy: number, r: number, color: number): Graphics {
+  for (let y = -r; y <= r; y++) {
+    const half = Math.floor(Math.sqrt((r + 0.4) ** 2 - y * y))
+    g.rect(cx - half, cy + y, half * 2 + 1, 1)
+  }
+  return g.fill(color)
+}
+
+/** An inked disc with a "+" on it, centred on the origin. */
+function plusBadge(r: number, fill: number, plus: number): Graphics {
+  const g = new Graphics()
+  disc(g, 0, 0, r, INK)
+  disc(g, 0, 0, r - 1, fill)
+  return g.rect(-2, 0, 5, 1).rect(0, -2, 1, 5).fill(plus)
+}
 
 interface PlotView {
   hole: Graphics
@@ -70,6 +92,8 @@ interface PenView {
   bodies: Graphics[]
   herdLayer: Container
   bubble: Container
+  /** Radius of the product bubble, art px. */
+  bubbleR: number
   bar: Graphics
   timer: Text
   /** Art-pixel rect of the pen. */
@@ -112,23 +136,29 @@ export class FarmScene {
   private readonly plots: PlotView[] = []
   private readonly pens = new Map<AnimalId, PenView>()
   private readonly objects = new Map<FarmObjectId, Graphics>()
+  /** The "+" over the farmhand until they are hired. */
+  private readonly hire = plusBadge(HIRE_R, GOLD, INK)
   private readonly floaters: Floater[] = []
   private f: Frame
   private layout: FarmLayout
   /** The pens the current location shows, left to right; the others are kept but hidden. */
   private penIds: readonly AnimalId[] = pensFor(0)
   private size: { w: number; h: number; insets: Insets } = { w: 0, h: 0, insets: NO_INSETS }
+  /** Plots drawn: the owned ones and the next for sale; the rest is grass. */
+  private shownPlots = 0
   private clock = 0
   private darkGoal = 0
   private darkShown: number | null = null
   private reduceMotion = false
   private plotTap: (i: number) => void = () => {}
+  private groundTap: () => void = () => {}
   private penTap: (a: AnimalId) => void = () => {}
   private objectTap: (id: FarmObjectId) => void = () => {}
 
   constructor(
     app: Application,
-    private readonly formatCash: (d: Decimal) => string,
+    /** Writes a price short enough for the sign's board. */
+    private readonly formatPrice: (d: Decimal) => string,
     private readonly dpr = 1,
   ) {
     this.world.addChild(this.ground, this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
@@ -140,6 +170,8 @@ export class FarmScene {
       this.objects.set(id, g)
       this.objectsLayer.addChild(g)
     }
+    this.hire.rect(-1, HIRE_R, 3, 2).fill(INK)
+    this.objectsLayer.addChild(this.hire)
     const motion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null
     this.reduceMotion = motion?.matches ?? false
     motion?.addEventListener('change', (e) => (this.reduceMotion = e.matches))
@@ -160,6 +192,11 @@ export class FarmScene {
 
   onPlotTap(fn: (i: number) => void): void {
     this.plotTap = fn
+  }
+
+  /** A tap on nothing in particular. */
+  onGroundTap(fn: () => void): void {
+    this.groundTap = fn
   }
 
   onPenTap(fn: (a: AnimalId) => void): void {
@@ -194,6 +231,8 @@ export class FarmScene {
     this.drawTrees()
 
     for (const c of this.hits.removeChildren()) c.destroy()
+    // First, so everything else is above it.
+    this.addHit({ x: 0, y: 0, w: this.f.artW, h: this.f.artH }, () => this.groundTap())
     this.layout.plots.forEach((r, i) => {
       const v = this.plots[i]
       v.cell = this.art(r)
@@ -201,8 +240,8 @@ export class FarmScene {
       v.cropKey = ''
       v.barFill = -1
       // Centred on the sign's board (its top rows).
-      v.price.position.set((v.cell.x + v.cell.w / 2) * px, (v.cell.y + v.cell.h - 4 - PRICE_SIGN.h + 7) * px)
-      v.price.setStyle({ fontSize: Math.round(6 * px) })
+      v.price.position.set((v.cell.x + Math.floor(v.cell.w / 2) + 0.5) * px, (this.signTop(v.cell) + SIGN_BOARD_MID) * px)
+      v.price.setStyle({ fontSize: Math.round(8 * px), stroke: { color: INK, width: Math.max(2, Math.round(1.2 * px)) } })
       this.addHit(v.cell, () => this.plotTap(i))
     })
     this.penIds.forEach((a, i) => {
@@ -218,8 +257,7 @@ export class FarmScene {
       v.barFill = -1
       v.timer.style.fontSize = Math.round(6 * px)
       v.timer.position.set((v.rect.x + v.rect.w - 4) * px, (v.rect.y + 3) * px)
-      const icon = INGREDIENT[a]
-      v.bubble.position.set(v.rect.x + v.rect.w - icon.w - 6, v.rect.y + 4)
+      v.bubble.position.set(v.rect.x + v.rect.w - v.bubbleR - 4, v.rect.y + v.bubbleR + 4)
       this.addHit(v.rect, () => this.penTap(a))
     })
     for (const id of OBJECTS) this.addHit(this.art(this.layout[id]), () => this.objectTap(id))
@@ -227,10 +265,21 @@ export class FarmScene {
     this.drawLamps()
   }
 
+  /** Top of the price sign on the next plot, in art px. */
+  private signTop(cell: Rect): number {
+    return cell.y + Math.round((cell.h - PRICE_SIGN.h) / 2) + 2
+  }
+
+  /** Where a building's sprite stands: above its name plate, in art px. */
+  private footY(slot: Rect): number {
+    const r = this.art(slot)
+    return r.y + r.h - Math.round(OBJECT_LABEL_ROOM / this.f.px)
+  }
+
   /** Where the barn sprite stands, in art px (same placement as updateObjects). */
   private barnBox(): Rect {
     const r = this.art(this.layout.barn)
-    return { x: r.x + Math.floor((r.w - BARN.w) / 2), y: r.y + r.h - Math.round(OBJECT_LABEL_ROOM / this.f.px) - BARN.h, w: BARN.w, h: BARN.h }
+    return { x: r.x + Math.floor((r.w - BARN.w) / 2), y: this.footY(this.layout.barn) - BARN.h, w: BARN.w, h: BARN.h }
   }
 
   /** Farm lamps by day, their lit bulbs and the night lightmap they carve. */
@@ -277,14 +326,10 @@ export class FarmScene {
   // ---------- static art ----------
 
   private drawBackground(): void {
-    const g = this.bg.clear()
+    this.bg.clear()
     const W = Math.ceil(this.f.artW)
     const H = Math.ceil(this.f.artH)
     this.drawGround(W, H)
-    // Dark bottom lip under the dirt yard.
-    const fl = this.art(this.layout.field)
-    const n = 3
-    g.rect(fl.x + n, fl.y + fl.h - 1, fl.w - 2 * n, 1).fill(DIRT_LO)
   }
 
   /** Grass ground: the plain tile, with a seeded scatter of detail tiles, baked into one texture. */
@@ -309,10 +354,9 @@ export class FarmScene {
     if (old !== Texture.EMPTY) old.destroy(true)
   }
 
-  /** The field into the ground texture: a dirt yard with notched corners, cobbles between the beds. */
+  /** The field into the ground texture: a dirt yard with notched corners under the shown plots, cobbles between them. */
   private paintField(ctx: CanvasRenderingContext2D): void {
-    const fl = this.art(this.layout.field)
-    const n = 3
+    const n = 2
     const tiled = (s: Sprite, r: Rect) => {
       ctx.save()
       ctx.beginPath()
@@ -321,11 +365,18 @@ export class FarmScene {
       for (let y = r.y; y < r.y + r.h; y += s.h) for (let x = r.x; x < r.x + r.w; x += s.w) ctx.drawImage(spriteCanvas(s), x, y)
       ctx.restore()
     }
-    tiled(FIELD_KIT.dirt, { x: fl.x + n, y: fl.y, w: fl.w - 2 * n, h: fl.h })
-    tiled(FIELD_KIT.dirt, { x: fl.x, y: fl.y + n, w: fl.w, h: fl.h - 2 * n })
     // From the layout: drawBackground runs before resize() updates the plot views' cells.
     const cells = this.layout.plots.map((r) => this.art(r))
-    for (const path of cobblePaths(cells)) tiled(FIELD_KIT.cobble, path)
+    const pad = Math.max(1, cells[0].x - this.art(this.layout.field).x)
+    const yard = yardRects(cells, this.shownPlots, pad)
+    // The dark bottom lip first: the dirt of a plot below covers it.
+    ctx.fillStyle = hex(DIRT_LO)
+    for (const r of yard) ctx.fillRect(r.x + n, r.y + r.h, r.w - 2 * n, 1)
+    for (const r of yard) {
+      tiled(FIELD_KIT.dirt, { x: r.x + n, y: r.y, w: r.w - 2 * n, h: r.h })
+      tiled(FIELD_KIT.dirt, { x: r.x, y: r.y + n, w: r.w, h: r.h - 2 * n })
+    }
+    for (const path of cobblePaths(cells, this.shownPlots)) tiled(FIELD_KIT.cobble, path)
   }
 
   private drawTrees(): void {
@@ -343,15 +394,16 @@ export class FarmScene {
     place(TREE, 'farm:tree', fl.x - TREE.w + 4, fl.y + fl.h - TREE.h - 2)
     place(TREE_FRUIT, 'farm:tree-fruit', fl.x + fl.w - 4, fl.y + fl.h - TREE.h + 6)
 
-    // Props around the field: flower boxes and a can on its top edge, a fence under it, fruit by the trees.
+    // Props around the field: flower boxes and a can on its top edge, a fence behind the compost, fruit by the trees.
     const K = FIELD_KIT
     const prop = (key: keyof typeof FIELD_KIT, x: number, y: number) => place(K[key], `farm:kit:${key}`, x, y)
     const top = fl.y - K.flowerBox.h + 4
     prop('flowerBox', fl.x + 4, top)
     prop('wateringCan', fl.x + 4 + K.flowerBox.w + 2, fl.y - K.wateringCan.h + 4)
     prop('flowerBox', fl.x + fl.w - 4 - K.flowerBox.w, top)
-    const bottom = fl.y + fl.h - 3
-    prop('fence', fl.x + fl.w - 4 - K.fence.w, bottom)
+    const fenceY = fl.y + fl.h + 2
+    // Left out where the buildings stand too close to the field.
+    if (fenceY + K.fence.h <= this.footY(this.layout.compost) - COMPOST.h) prop('fence', (W - K.fence.w) / 2, fenceY)
     prop('orangeCrate', fl.x - K.orangeCrate.w - 1, fl.y + Math.round(fl.h * 0.55))
     prop('mangoBasket', fl.x + fl.w + 1, fl.y + Math.round(fl.h * 0.3))
   }
@@ -371,10 +423,10 @@ export class FarmScene {
     const v: PlotView = {
       hole: new Graphics(),
       crop: new Graphics(),
-      plus: new Graphics(spriteContext('farm:plus', PLUS)),
+      plus: plusBadge(PLUS_R, BUBBLE, PLUS_GREEN),
       bar: new Graphics(),
       sign: new Graphics(spriteContext('farm:price-sign', PRICE_SIGN)),
-      price: new CashText({ fontFamily: PIXEL_FONT, fontSize: 12, fill: INK }),
+      price: new CashText({ fontFamily: PIXEL_FONT, fontSize: 12, fill: PAPER }),
       cell: { x: 0, y: 0, w: 0, h: 0 },
       holeKey: '',
       cropKey: '',
@@ -390,10 +442,13 @@ export class FarmScene {
     herdLayer.sortableChildren = true
     const bubble = new Container()
     const icon = INGREDIENT[a]
-    bubble.addChild(
-      new Graphics().rect(-2, -2, icon.w + 4, icon.h + 4).fill(INK).rect(-1, -1, icon.w + 2, icon.h + 2).fill(0xfffaf0),
-      new Graphics(spriteContext(`farm:ing:${a}`, icon)),
-    )
+    const bubbleR = Math.ceil(Math.max(icon.w, icon.h) / 2) + 3
+    const round = new Graphics()
+    disc(round, 0, 0, bubbleR, INK)
+    disc(round, 0, 0, bubbleR - 1, BUBBLE)
+    const product = new Graphics(spriteContext(`farm:ing:${a}`, icon))
+    product.position.set(-Math.floor(icon.w / 2), -Math.floor(icon.h / 2))
+    bubble.addChild(round, product)
     const timer = new Text({ text: '', style: { fontFamily: PIXEL_FONT, fontSize: 14, fill: PAPER, stroke: { color: INK, width: 3 } } })
     timer.anchor.set(1, 0)
     const bar = new Graphics()
@@ -404,7 +459,7 @@ export class FarmScene {
       herdLayer.addChild(g)
       return g
     })
-    return { herd: [], bodies, herdLayer, bubble, bar, timer, rect: { x: 0, y: 0, w: 0, h: 0 }, box: { x: 0, y: 0, w: 0, h: 0 }, rand: seededRandom(a.charCodeAt(0)), barFill: -1 }
+    return { herd: [], bodies, herdLayer, bubble, bubbleR, bar, timer, rect: { x: 0, y: 0, w: 0, h: 0 }, box: { x: 0, y: 0, w: 0, h: 0 }, rand: seededRandom(a.charCodeAt(0)), barFill: -1 }
   }
 
   // ---------- per frame ----------
@@ -417,6 +472,13 @@ export class FarmScene {
       // Moved location: lay the pen row out again for the new pens.
       this.penIds = pens
       this.resize(this.size.w, this.size.h, this.size.insets)
+    }
+    const shown = Math.min(MAX_PLOTS, s.farm.plots.length + 1)
+    if (shown !== this.shownPlots) {
+      // The yard grew. Not a resize(), which would also put the animals back.
+      this.shownPlots = shown
+      this.drawBackground()
+      this.drawPenFloors()
     }
     this.updatePlots(s)
     this.updatePens(s)
@@ -455,19 +517,20 @@ export class FarmScene {
         v.hole.position.set(bed.x, bed.y)
         v.holeKey = holeKey
       }
+      v.hole.visible = i < this.shownPlots
       v.sign.visible = next
       v.price.visible = next && this.visible
       if (next) {
-        // Where resize() put the price text: on the board, near the cell's foot.
-        v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), cell.y + cell.h - 4 - PRICE_SIGN.h + 2)
-        const price = this.formatCash(plotCost(s))
+        // Where resize() put the price text: on the board.
+        v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), this.signTop(cell))
+        const price = this.formatPrice(plotCost(s))
         v.price.text = price
         v.price.scale.set(1)
         const room = (PRICE_SIGN.w - 2) * this.f.px
         if (v.price.width > room) v.price.scale.set(room / v.price.width)
       }
       v.plus.visible = !locked && crop === null
-      if (v.plus.visible) v.plus.position.set(cx - 3, bottom - 6)
+      if (v.plus.visible) v.plus.position.set(cx, bottom - 4)
       if (crop) {
         const p = plotProgress(s, i)
         const stage = plantStage(p)
@@ -550,19 +613,21 @@ export class FarmScene {
   }
 
   private updateObjects(s: GameState): void {
-    const { px } = this.f
     const sprites: Record<FarmObjectId, [string, Sprite]> = {
       barn: ['farm:barn', BARN],
       compost: ['farm:compost', COMPOST],
-      sign: s.farm.hasFarmhand ? ['farm:farmhand', FARMHAND] : ['farm:hire-sign', HIRE_SIGN],
+      sign: ['farm:farmhand', FARMHAND],
     }
     for (const id of OBJECTS) {
       const [key, sprite] = sprites[id]
       const g = this.objects.get(id)!
       g.context = spriteContext(key, sprite)
       const r = this.art(this.layout[id])
-      g.position.set(r.x + Math.floor((r.w - sprite.w) / 2), r.y + r.h - Math.round(OBJECT_LABEL_ROOM / px) - sprite.h)
+      g.position.set(r.x + Math.floor((r.w - sprite.w) / 2), this.footY(this.layout[id]) - sprite.h)
     }
+    const hand = this.objects.get('sign')!
+    this.hire.visible = !s.farm.hasFarmhand
+    this.hire.position.set(hand.x + Math.floor(FARMHAND.w / 2), hand.y - HIRE_R - 2 - this.bob(3))
   }
 
   private updateFloaters(dtSec: number): void {

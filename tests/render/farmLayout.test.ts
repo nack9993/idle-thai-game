@@ -21,7 +21,7 @@ describe.each([
       expect(r.x).toBeGreaterThanOrEqual(0)
       expect(r.y).toBeGreaterThanOrEqual(0)
       expect(r.x + r.w).toBeLessThanOrEqual(w)
-      expect(r.y + r.h).toBeLessThan(h - 180)
+      expect(r.y + r.h).toBeLessThan(h - 120)
     }
     for (let i = 0; i < rects.length; i++) for (let j = i + 1; j < rects.length; j++) expect(overlaps(rects[i], rects[j]), `${i} vs ${j}`).toBe(false)
   })
@@ -55,13 +55,13 @@ describe.each([
   it('stays between the overlay bands and keeps nothing overlapping', () => {
     const L = farmLayout(w, h, insets)
     const z = uiZoom(w, h)
-    // Where FarmHud's pantry board ends and its seed bar starts, in screen px.
+    // Where FarmHud's pantry board ends and its hotbar starts, in screen px.
     const pantryBottom = insets.top + (FARM_OVERLAY.pantryTop + FARM_OVERLAY.pantryH) * z
-    const seedBarTop = h - insets.bottom - (FARM_OVERLAY.seedBarBottom + FARM_OVERLAY.seedBarH) * z
+    const hotbarTop = h - insets.bottom - FARM_OVERLAY.hotbarTop * z
     const rects = [...Object.values(L.pens), ...L.plots, L.barn, L.compost, L.sign]
     for (const r of rects) {
       expect(r.y).toBeGreaterThanOrEqual(pantryBottom)
-      expect(r.y + r.h).toBeLessThanOrEqual(seedBarTop)
+      expect(r.y + r.h).toBeLessThanOrEqual(hotbarTop)
       expect(r.h).toBeGreaterThan(0)
       expect(r.x + r.w).toBeLessThanOrEqual(w)
     }
@@ -120,6 +120,22 @@ describe.each([
 ])('farmLayout on a screen too short for the farm, %i×%i', (w, h, insets) => {
   it('shrinks everything together: no zero, negative or overlapping rect', () => {
     expectSane(w, h, insets)
+  })
+})
+
+describe('the seed tray', () => {
+  it.each([
+    [390, 844, { top: 0, bottom: 0 }],
+    [390, 844, { top: 47, bottom: 34 }],
+    [430, 932, { top: 59, bottom: 34 }],
+    [375, 667, { top: 20, bottom: 0 }],
+    [360, 640, { top: 24, bottom: 0 }],
+    [320, 568, { top: 20, bottom: 0 }],
+    [1280, 800, NO_INSETS],
+    [1032, 1376, NO_INSETS],
+  ])('opens clear of every plot at %i×%i, insets %o', (w, h, insets) => {
+    const trayTop = h - insets.bottom - (FARM_OVERLAY.trayBottom + FARM_OVERLAY.trayH) * uiZoom(w, h)
+    for (const p of farmLayout(w, h, insets).plots) expect(p.y + p.h).toBeLessThanOrEqual(trayTop)
   })
 })
 

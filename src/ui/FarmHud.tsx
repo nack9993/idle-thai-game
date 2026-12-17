@@ -9,17 +9,22 @@ import {
 } from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
+import { tapSeed } from '../app/seedTray'
 import { FARM_OVERLAY, farmLayout, farmPx, OBJECT_LABEL_ROOM } from '../render/farmLayout'
 import { frame, type Rect, uiZoom } from '../render/layout'
 import { formatCash, formatCashFine } from './format'
 import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
-import { act, actCue, controller, type FarmObject, farmPopover, safeInsets, selectedSeed, version } from './store'
+import { act, actCue, applySeedTap, controller, type FarmObject, farmPopover, farmTip, safeInsets, seedTray, version } from './store'
 
 const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', shrimp: 'penShrimp', oyster: 'penOyster', duck: 'penDuck', crab: 'penCrab' }
 /** What starting an empty pen is called. */
 const PEN_VERB: Record<AnimalId, I18nKey> = { pork: 'feed', poultry: 'feed', shrimp: 'stockShrimp', oyster: 'stockShrimp', duck: 'feed', crab: 'stockShrimp' }
-const OBJECTS: readonly FarmObject[] = ['barn', 'compost', 'sign']
+/** The buildings with a name plate; the farmhand speaks for themselves. */
+const PLATES = { barn: 'barn', compost: 'fertilizer' } as const satisfies Partial<Record<FarmObject, I18nKey>>
+/** How long a locked pen's reason stays up, and how close its middle may get to the screen's edge (HUD units). */
+const TIP_MS = 2500
+const TIP_EDGE = 92
 /** How long each full ingredient shows in the farmhand's bubble. */
 const BUBBLE_TURN_MS = 1500
 
@@ -52,7 +57,7 @@ function useViewport(): { w: number; h: number } {
   return size
 }
 
-/** The overlay over the farm scene: cash, pantry, labels on the scene, the seed bar and upgrades. */
+/** The overlay over the farm scene: cash, pantry, labels on the scene, the seed tray and upgrades. */
 export function FarmHud() {
   void version.value
   const s = controller().state
@@ -62,6 +67,8 @@ export function FarmHud() {
   const z = uiZoom(w, h)
   // Scene rects are CSS pixels; the HUD is laid out at 1/zoom and scaled down.
   const at = (r: Rect) => ({ left: `${r.x / z}px`, top: `${r.y / z}px`, width: `${r.w / z}px`, height: `${r.h / z}px` })
+  const tray = seedTray.value
+  const tip = farmTip.value
   const ripe = ripeCount(s)
   const stuck = stuckIngredients(s)
   // Where the farmhand's head is: the scene stands each building on its label room (see FarmScene.updateObjects).
@@ -82,7 +89,6 @@ export function FarmHud() {
 
       {pens.map((a) => (
         <div key={a} class="farm-pen-label" style={at(L.pens[a]!)}>
-          <span class="farm-pen-name">{t(PEN_NAME[a])}</span>
           {isPenStuck(s, a) && (
             <span class="farm-full-tag pen" aria-hidden="true">
               {t('shelfFull')}
@@ -92,21 +98,20 @@ export function FarmHud() {
             (canGrow(s, a) ? (
               <span class="farm-pen-verb">{t(PEN_VERB[a])}</span>
             ) : (
-              <span class="farm-pen-verb locked">
-                <PixelIcon sprite={LOCK} scale={2} />
-                {lockHint(s, a)}
+              <span class="farm-pen-lock" role="img" aria-label={`${t(PEN_NAME[a])}: ${lockHint(s, a)}`}>
+                <PixelIcon sprite={LOCK} scale={L.pens[a]!.h / z < 90 ? 3 : 4} />
               </span>
             ))}
         </div>
       ))}
 
-      {OBJECTS.map((id) => (
+      {(Object.keys(PLATES) as (keyof typeof PLATES)[]).map((id) => (
         <div key={id} class="farm-object-label" style={at(L[id])}>
-          <span>
-            {objectName(s, id)} {id !== 'sign' && <span class="tier-pips">{pips(...objectTier(s, id))}</span>}
-          </span>
+          <span>{t(PLATES[id])}</span>
         </div>
       ))}
+
+      {tray?.plot != null && <div class="farm-aim" style={at(L.plots[tray.plot])} />}
 
       {L.plots.map((r, i) =>
         isPlotStuck(s, i) ? (
@@ -121,7 +126,10 @@ export function FarmHud() {
           class="farm-stuck-bubble"
           style={{ left: `${(L.sign.x + L.sign.w / 2) / z}px`, top: `${headY / z}px` }}
           aria-label={t('farmhandWaiting')}
-          onClick={() => (farmPopover.value = 'sign')}
+          onClick={() => {
+            seedTray.value = null
+            farmPopover.value = 'sign'
+          }}
         >
           <PixelIcon sprite={INGREDIENT[shown]} scale={2} />
           <span>{t('shelfFull')}!</span>
@@ -138,7 +146,8 @@ export function FarmHud() {
         </button>
       )}
 
-      <SeedBar s={s} />
+      {tray && <SeedTrayBar s={s} />}
+      {tip && L.pens[tip.pen] && <PenTip key={tip.pen} s={s} pen={tip.pen} x={(L.pens[tip.pen]!.x + L.pens[tip.pen]!.w / 2) / z} y={(L.pens[tip.pen]!.y + L.pens[tip.pen]!.h * 0.62) / z} width={w / z} />}
       <UpgradePopover s={s} />
     </div>
   )
@@ -146,14 +155,16 @@ export function FarmHud() {
 
 function PantryBoard({ s }: { s: GameState }) {
   const cap = pantryCap(s)
+  const shown = locationIngredients(s.locationIndex).filter((id) => s.pantry[id] > 0 || isInDemand(s, id))
+  if (shown.length === 0) return null
   return (
     <ul
       class="pantry"
       aria-label={t('farmTitle')}
       style={{ top: `calc(var(--safe-top) + ${FARM_OVERLAY.pantryTop}px)`, height: `${FARM_OVERLAY.pantryH}px` }}
     >
-      {/* Only this location's ingredients: they fit one row; leftovers are in the pantry tab. */}
-      {locationIngredients(s.locationIndex).map((id) => {
+      {/* Only what is in stock or an open dish here needs, so a zero always means "run out"; leftovers are in the pantry tab. */}
+      {shown.map((id) => {
         const n = s.pantry[id]
         const short = n === 0 && isInDemand(s, id)
         const full = n >= cap
@@ -168,19 +179,35 @@ function PantryBoard({ s }: { s: GameState }) {
   )
 }
 
-function SeedBar({ s }: { s: GameState }) {
+/** Why a tapped pen is locked, over the pen for a moment. */
+function PenTip({ s, pen, x, y, width }: { s: GameState; pen: AnimalId; x: number; y: number; width: number }) {
+  const tip = farmTip.value
+  useEffect(() => {
+    const timer = setTimeout(() => (farmTip.value = null), TIP_MS)
+    return () => clearTimeout(timer)
+  }, [tip])
+  return (
+    <div class="farm-tip" role="status" style={{ left: `${Math.min(width - TIP_EDGE, Math.max(TIP_EDGE, x))}px`, top: `${y}px` }}>
+      <b>{t(PEN_NAME[pen])}</b>
+      {lockHint(s, pen)}
+    </div>
+  )
+}
+
+/** The seeds to sow, up while the player is planting. */
+function SeedTrayBar({ s }: { s: GameState }) {
   // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
   void version.value
+  const tray = seedTray.value
+  if (!tray) return null
   // In the order the dishes unlock, so the first dish's plants come first.
   const plants = locationIngredients(s.locationIndex).filter((id): id is PlantId => (PLANT_IDS as readonly string[]).includes(id))
-  // A seed from the last location falls back to the first plant here that can be sown.
-  const seed: PlantId = plants.includes(selectedSeed.value) ? selectedSeed.value : (plants.find((id) => canGrow(s, id)) ?? plants[0])
-  useEffect(() => {
-    if (selectedSeed.value !== seed) selectedSeed.value = seed
-  }, [seed])
-  const open = canGrow(s, seed)
+  const { look } = tray
   return (
-    <div class="seed-bar" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.seedBarBottom}px)`, height: `${FARM_OVERLAY.seedBarH}px` }}>
+    <div class="seed-tray" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.trayBottom}px)`, height: `${FARM_OVERLAY.trayH}px` }}>
+      <div class="seed-say" aria-live="polite">
+        {!look ? t('tutSeed') : `${ingName(look)} · ${canGrow(s, look) ? `${growText(CROPS[look].growSec)} · +${cropYield(s, look)}` : lockHint(s, look)}`}
+      </div>
       <div class="seeds">
         {plants.map((id) => {
           const locked = !canGrow(s, id)
@@ -189,9 +216,9 @@ function SeedBar({ s }: { s: GameState }) {
               key={id}
               class={`seed-btn${locked ? ' locked' : ''}`}
               data-tut={locked ? undefined : 'seed-open'}
-              aria-pressed={seed === id}
+              aria-pressed={tray.seed === id}
               aria-label={locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)}`}
-              onClick={() => (selectedSeed.value = id)}
+              onClick={() => applySeedTap(tapSeed(tray, id, !locked))}
             >
               <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
               {locked && <PixelIcon sprite={LOCK} scale={2} class="seed-lock" />}
@@ -199,30 +226,8 @@ function SeedBar({ s }: { s: GameState }) {
           )
         })}
       </div>
-      <div class={`seed-info${open ? '' : ' locked'}`} aria-live="polite">
-        {open ? (
-          <>
-            <span class="seed-verb">{t('plantLabel')}</span>
-            <b>{ingName(seed)}</b>
-            <span class="seed-stats">
-              {growText(CROPS[seed].growSec)} · +{cropYield(s, seed)}
-            </span>
-          </>
-        ) : (
-          <>
-            <b>{ingName(seed)}</b>
-            <span class="seed-hint">{lockHint(s, seed)}</span>
-          </>
-        )}
-      </div>
     </div>
   )
-}
-
-function objectName(s: GameState, id: FarmObject): string {
-  if (id === 'barn') return t('barn')
-  if (id === 'compost') return t('fertilizer')
-  return s.farm.hasFarmhand ? t('farmhand') : t('hireFarmhand')
 }
 
 const UPGRADE_OF: Record<Exclude<FarmObject, 'sign'>, FarmUpgradeId> = { barn: 'barn', compost: 'fertilizer' }

@@ -79,6 +79,10 @@ describe('tutorial steps', () => {
     expect(STEPS[idx('chef')].targets).toEqual([{ dom: 'hire-chef-moo-ping' }, { dom: 'tab-staff' }, { dom: 'tab-manage' }])
   })
 
+  it('points at the seeds once the tray is open, and at an empty plot before', () => {
+    expect(STEPS[idx('sow')].targets).toEqual([{ dom: 'seed-open' }, { farm: 'empty-plot' }, { dom: 'tab-farm' }])
+  })
+
   it('walks sow → wait → harvest → done on the farm', () => {
     const s = fresh()
     let p = advance(idx('sow'), s)

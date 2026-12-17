@@ -20,7 +20,7 @@ import {
   offlineReward,
   openTab,
   safeInsets,
-  selectedSeed,
+  seedTray,
   shopNotice,
   starterOfferOpen,
   stationRect,
@@ -86,7 +86,6 @@ function farmSpot(spot: FarmSpot): Spot | null {
     // Its lower half, so the fingertip lands in the middle of the pen.
     return r ? { rect: new DOMRect(r.x, r.y + r.h / 2, r.w, r.h / 2) } : null
   }
-  if (spot === 'empty-plot' && !canGrow(s, selectedSeed.value)) return null
   const r = L.plots[s.farm.plots.findIndex((p, i) => (spot === 'ripe-plot' ? isRipe(s, i) : p.crop === null))]
   // From below, so the hand and bubble never cover the crop.
   return r ? { rect: new DOMRect(r.x, r.y, r.w, r.h), below: true } : null
@@ -211,9 +210,8 @@ export function Tutorial() {
     const fill = (k: I18nKey) => t(k).replace('{dish}', getLang() === 'th' ? d.nameTh : d.nameEn)
     const keys = TEXT[view.step.id]
     if (view.kind === 'point' || leaving) {
-      const seed = selectedSeed.value
-      if (onFarm && view.step.id === 'sow' && !canGrow(s, seed)) text = t('tutSeed')
-      else text = fill((onFarm && keys.farm) || keys.point).replace('{crop}', t(`ing_${seed}` as I18nKey))
+      if (onFarm && view.step.id === 'sow' && seedTray.value) text = t('tutSeed')
+      else text = fill((onFarm && keys.farm) || keys.point)
     } else if (view.kind === 'wait') text = view.sec === undefined ? t('tutServeWait') : t('tutGrowWait').replace('{n}', String(view.sec))
     else text = `${t('tutNeed')} ${formatCash(view.need)} ${fill(keys.goal ?? keys.point)}`
   }
@@ -222,7 +220,7 @@ export function Tutorial() {
   // Keyed apart from the pointer, so the pointer's inline transform never carries over.
   if (!targets)
     return (
-      <div key="goal" class={`hint tut-goal${onFarm ? ' on-farm' : ''}`} role="status">
+      <div key="goal" class={`hint tut-goal${onFarm ? ' on-farm' : ''}${onFarm && seedTray.value ? ' over-tray' : ''}`} role="status">
         {text}
         {skipBtn}
       </div>

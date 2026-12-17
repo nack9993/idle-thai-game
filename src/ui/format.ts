@@ -24,3 +24,16 @@ export function formatCountdown(sec: number): string {
   const s = Math.max(0, Math.ceil(sec - 1e-9))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 }
+
+/** A price for a small sign: "฿1,000", then "฿15K", "฿1.5M". Rounds up, so it never understates the cost. */
+export function formatPriceTag(d: Decimal): string {
+  if (d.lt(1e4) || d.gte(1e15)) return formatCash(d)
+  let n = d.toNumber()
+  let tier = Math.floor(Math.log10(n) / 3)
+  n = Math.ceil((n / 10 ** (tier * 3)) * 10 - 1e-6) / 10
+  if (n >= 1000 && tier < SUFFIXES.length) {
+    n /= 1000
+    tier++
+  }
+  return `฿${n}${SUFFIXES[tier - 1]}`
+}
