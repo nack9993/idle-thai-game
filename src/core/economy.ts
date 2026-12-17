@@ -79,14 +79,26 @@ export function globalMultiplier(state: GameState): Decimal {
  * customers order. With `chefsOnly`, only stations with a chef cook; otherwise every open one does.
  */
 export function steadyIncomePerSec(s: GameState, chefsOnly: boolean): Decimal {
+  return steadyRate(s, chefsOnly).income
+}
+
+/** Dishes per second such a shop sells: no more than the cooks make, nor than customers order. */
+export function steadyDishesPerSec(s: GameState, chefsOnly: boolean): number {
+  return steadyRate(s, chefsOnly).dishes
+}
+
+function steadyRate(s: GameState, chefsOnly: boolean): { income: Decimal; dishes: number } {
   const unlocked = STATIONS.filter(({ id }) => s.stations[id].level > 0)
   const cooks = chefsOnly ? unlocked.filter(({ id }) => s.stations[id].hasChef) : unlocked
-  if (cooks.length === 0) return D(0)
+  if (cooks.length === 0) return { income: D(0), dishes: 0 }
   const profit = (id: StationId) => profitPerDish(STATION_BY_ID[id], s.stations[id].level)
   const capacity = cooks.reduce((sum, def) => sum.add(profit(def.id).div(cookSec(def, s.stations[def.id].level))), D(0))
   const meanProfit = unlocked.reduce((sum, def) => sum.add(profit(def.id)), D(0)).div(unlocked.length)
   const demand = meanProfit.div(spawnIntervalSec(s)).mul(cooks.length / unlocked.length)
-  return Decimal.min(capacity, demand).mul(globalMultiplier(s))
+  // Limited on its own: cheap dishes can keep up with their customers while a pricey one does not.
+  const cooked = cooks.reduce((sum, def) => sum + 1 / cookSec(def, s.stations[def.id].level), 0)
+  const dishes = Math.min(cooked, cooks.length / unlocked.length / spawnIntervalSec(s))
+  return { income: Decimal.min(capacity, demand).mul(globalMultiplier(s)), dishes }
 }
 
 /** Share of the payout kept when `marketUnits` of a recipe's units were bought at market. */

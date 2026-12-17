@@ -9,7 +9,7 @@ import { type I18nKey, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { localStorageStore } from '../platform/storage'
-import { controller, GIFT_SEEN_KEY, giftSeen, giftShopOpen, shop, shopNotice, starterOfferOpen, tutorialStep, version } from './store'
+import { controller, GIFT_SEEN_KEY, giftSeen, giftShopOpen, shop, shopNotice, starterOfferOpen, tutorialStep, version, warpNotice } from './store'
 
 const NAME: Record<ProductId, () => string> = {
   starter: () => t('starterName'),
@@ -25,7 +25,7 @@ function warpName(id: WarpId): string {
 }
 
 /** Tells the player how a purchase or restore ended; a cancelled one needs no words. */
-function announce(r: ShopOutcome): void {
+export function announce(r: ShopOutcome): void {
   if (r.kind === 'cancelled') return
   if (r.kind === 'pending') {
     starterOfferOpen.value = false
@@ -44,13 +44,16 @@ function announce(r: ShopOutcome): void {
       : { ok: false, title: t('restoredNoneTitle'), body: t('restoredNoneBody') }
     return
   }
-  feedback.emit(r.cash ? 'coins' : 'boost')
   starterOfferOpen.value = false
-  shopNotice.value = {
-    ok: true,
-    title: t('thanksTitle'),
-    body: r.cash ? `${t('thanksCash')} ${formatCash(r.cash)}` : t(`thanks_${r.id}` as I18nKey),
+  if (r.paid) {
+    feedback.emit('coins')
+    // Back to the shop, where the new balance is in view. A perk stays, to show as owned.
+    giftShopOpen.value = false
+    shopNotice.value = warpNotice(r.paid)
+    return
   }
+  feedback.emit('boost')
+  shopNotice.value = { ok: true, title: t('thanksTitle'), body: t(`thanks_${r.id}` as I18nKey) }
 }
 
 function BuyButton({ id, wide }: { id: ProductId; wide?: boolean }) {
@@ -212,16 +215,36 @@ export function StarterOfferModal() {
   )
 }
 
+const SPARKS = 10
+
+/** The cash a time-warp paid, with coins flying out from behind it once. */
+function CashIn({ cash }: { cash: string }) {
+  return (
+    <p class="big cash-in">
+      {Array.from({ length: SPARKS }, (_, i) => {
+        const a = (i / SPARKS) * 2 * Math.PI
+        return (
+          <i key={i} class="spark" aria-hidden="true" style={{ '--x': `${Math.round(Math.cos(a) * 130)}px`, '--y': `${Math.round(Math.sin(a) * 80)}px` }}>
+            <PixelIcon sprite={COIN} scale={2} />
+          </i>
+        )
+      })}
+      <PixelIcon sprite={COIN} scale={4} />
+      <span id="notice-cash">{cash}</span>
+    </p>
+  )
+}
+
 /** How a purchase or restore ended, over whatever it was started from. */
 export function ShopNotice() {
   const { item: notice, leaving } = usePresence(shopNotice.value)
   if (!notice) return null
   return (
     <div class={`modal-backdrop${leaving ? ' leaving' : ''}`}>
-      <div class="panel modal" role="alertdialog" aria-labelledby="notice-title" aria-describedby="notice-body">
+      <div class="panel modal" role="alertdialog" aria-labelledby="notice-title" aria-describedby={notice.cash ? 'notice-cash notice-body' : 'notice-body'}>
         <h2 id="notice-title" class="panel-title">{notice.title}</h2>
         <div class="panel-body">
-          {notice.ok && <p class="big"><PixelIcon sprite={CHECK} scale={6} /></p>}
+          {notice.cash ? <CashIn cash={notice.cash} /> : notice.ok && <p class="big"><PixelIcon sprite={CHECK} scale={6} /></p>}
           <p id="notice-body">{notice.body}</p>
           <div class="actions">
             <button class="btn buy" disabled={leaving} onClick={() => (shopNotice.value = null)}>

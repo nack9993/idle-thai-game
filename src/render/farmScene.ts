@@ -1,20 +1,22 @@
-import { Application, Container, Graphics, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
+import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
 import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
 import { FIELD_KIT } from '../art/fieldKit'
 import { GRASS_TILES } from '../art/grassTiles'
 import { PEN_DECOR } from '../art/penDecor'
 import { PEN_KIT } from '../art/penKit'
 import { hex, spriteRuns, type Sprite } from '../art/pixels'
+import { canAfford } from '../core/actions'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
-import { isPlotStuck, isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
+import { isPlotStuck, isRipe, pantryCap, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
 import type { AnimalId, GameEvent, GameState, IngredientId } from '../core/types'
 import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
 import { BADGE_R, badgeScale, farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS, OBJECT_LABEL_ROOM } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
+import { HALO_ALPHA, haloCells, readyGlow } from './farmGlow'
 import { bakeLightmap } from './lightmap'
 import { easeDarkness, nightLook } from './nightLook'
 import { bedBox, cobblePaths, fitSprite, yardRects } from './fieldPaint'
@@ -57,12 +59,12 @@ const PLUS_R = 5
 const HIRE_R = 6
 
 /** Adds a circle in whole pixels, centred on (cx, cy). */
-function disc(g: Graphics, cx: number, cy: number, r: number, color: number): Graphics {
+function disc(g: Graphics, cx: number, cy: number, r: number, color: number, alpha = 1): Graphics {
   for (let y = -r; y <= r; y++) {
     const half = Math.floor(Math.sqrt((r + 0.4) ** 2 - y * y))
     g.rect(cx - half, cy + y, half * 2 + 1, 1)
   }
-  return g.fill(color)
+  return g.fill({ color, alpha })
 }
 
 /** An inked disc with a "+" on it, centred on the origin. */
@@ -71,6 +73,29 @@ function plusBadge(r: number, fill: number, plus: number): Graphics {
   disc(g, 0, 0, r, INK)
   disc(g, 0, 0, r - 1, fill)
   return g.rect(-2, 0, 5, 1).rect(0, -2, 1, 5).fill(plus)
+}
+
+const halos = new Map<string, GraphicsContext>()
+
+/** The gold halo around a sprite, at the sprite's own origin; drawn once per `key`. */
+function haloContext(key: string, s: Sprite): GraphicsContext {
+  let ctx = halos.get(key)
+  if (ctx) return ctx
+  ctx = new GraphicsContext()
+  const cells = haloCells(s)
+  HALO_ALPHA.forEach((alpha, ring) => {
+    for (const c of cells) if (c.ring === ring) ctx!.rect(c.x, c.y, 1, 1)
+    ctx!.fill({ color: GOLD, alpha })
+  })
+  halos.set(key, ctx)
+  return ctx
+}
+
+/** The same halo around a bubble of radius `r`, centred on the origin; the bubble covers its middle. */
+function haloDisc(r: number): Graphics {
+  const g = new Graphics()
+  for (let ring = HALO_ALPHA.length - 1; ring >= 0; ring--) disc(g, 0, 0, r + 1 + ring, GOLD, HALO_ALPHA[ring])
+  return g
 }
 
 /** A cream bubble of radius `r`, centred on the origin. */
@@ -89,6 +114,8 @@ function setIcon(g: Graphics, id: IngredientId): void {
 
 interface PlotView {
   hole: Graphics
+  /** Gold halo behind a crop worth harvesting, or a price sign the player can pay. */
+  glow: Graphics
   crop: Graphics
   /** Says what is growing while the crop is too young to tell. */
   badge: Container
@@ -110,6 +137,8 @@ interface PenView {
   bodies: Graphics[]
   herdLayer: Container
   bubble: Container
+  /** Gold halo behind the bubble while its product fits the pantry. */
+  glow: Graphics
   /** Radius of the product bubble, art px. */
   bubbleR: number
   bar: Graphics
@@ -444,6 +473,7 @@ export class FarmScene {
     badge.addChild(bubbleDisc(BADGE_R), badgeIcon)
     const v: PlotView = {
       hole: new Graphics(),
+      glow: new Graphics(),
       crop: new Graphics(),
       badge,
       badgeIcon,
@@ -457,7 +487,7 @@ export class FarmScene {
       cropKey: '',
       barFill: -1,
     }
-    this.field.addChild(v.hole, v.crop, v.badge, v.plus, v.sign, v.bar)
+    this.field.addChild(v.hole, v.glow, v.crop, v.badge, v.plus, v.sign, v.bar)
     this.labels.addChild(v.price)
     return v
   }
@@ -470,7 +500,8 @@ export class FarmScene {
     const bubbleR = Math.ceil(Math.max(icon.w, icon.h) / 2) + 3
     const product = new Graphics()
     setIcon(product, a)
-    bubble.addChild(bubbleDisc(bubbleR), product)
+    const glow = haloDisc(bubbleR)
+    bubble.addChild(glow, bubbleDisc(bubbleR), product)
     const timer = new Text({ text: '', style: { fontFamily: PIXEL_FONT, fontSize: 14, fill: PAPER, stroke: { color: INK, width: 3 } } })
     timer.anchor.set(1, 0)
     const bar = new Graphics()
@@ -481,7 +512,7 @@ export class FarmScene {
       herdLayer.addChild(g)
       return g
     })
-    return { herd: [], bodies, herdLayer, bubble, bubbleR, bar, timer, rect: { x: 0, y: 0, w: 0, h: 0 }, box: { x: 0, y: 0, w: 0, h: 0 }, rand: seededRandom(a.charCodeAt(0)), barFill: -1 }
+    return { herd: [], bodies, herdLayer, bubble, glow, bubbleR, bar, timer, rect: { x: 0, y: 0, w: 0, h: 0 }, box: { x: 0, y: 0, w: 0, h: 0 }, rand: seededRandom(a.charCodeAt(0)), barFill: -1 }
   }
 
   // ---------- per frame ----------
@@ -514,13 +545,19 @@ export class FarmScene {
     this.nightLit.visible = this.night.visible
   }
 
-  /** Two-frame bob used by ripe crops and the pen product bubbles. */
+  /** How strongly things worth a tap glow now; steady when motion is reduced. */
+  private glowAlpha(): number {
+    return this.reduceMotion ? 1 : readyGlow(this.clock)
+  }
+
+  /** Two-frame bob of the "+" over the farmhand. */
   private bob(rate: number): number {
     return this.reduceMotion ? 0 : Math.floor(this.clock * rate) % 2
   }
 
   private updatePlots(s: GameState): void {
     const owned = s.farm.plots.length
+    const glow = this.glowAlpha()
     this.plots.forEach((v, i) => {
       const { cell } = v
       const cx = cell.x + Math.floor(cell.w / 2)
@@ -542,9 +579,16 @@ export class FarmScene {
       v.hole.visible = i < this.shownPlots
       v.sign.visible = next
       v.price.visible = next && this.visible
+      v.glow.visible = false
+      v.glow.alpha = glow
       if (next) {
         // Where resize() put the price text: on the board.
         v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), this.signTop(cell))
+        if (canAfford(s, plotCost(s))) {
+          v.glow.visible = true
+          v.glow.context = haloContext('price-sign', PRICE_SIGN)
+          v.glow.position.copyFrom(v.sign.position)
+        }
         const price = this.formatPrice(plotCost(s))
         v.price.text = price
         v.price.scale.set(1)
@@ -577,7 +621,12 @@ export class FarmScene {
         v.crop.visible = true
         const ripe = isRipe(s, i)
         v.crop.tint = isPlotStuck(s, i) ? STUCK_TINT : 0xffffff
-        v.crop.position.set(cx - Math.floor(sprite.w / 2), bottom - sprite.h - 1 - (ripe ? this.bob(3) : 0))
+        v.crop.position.set(cx - Math.floor(sprite.w / 2), bottom - sprite.h - 1)
+        if (ripe && s.pantry[crop] < pantryCap(s)) {
+          v.glow.visible = true
+          v.glow.context = haloContext(key, sprite)
+          v.glow.position.copyFrom(v.crop.position)
+        }
         this.drawBar(v, ripe ? -1 : p, cx, bed.y + bed.h - 6, Math.min(bed.w - 8, 20))
       } else {
         v.crop.visible = false
@@ -618,7 +667,8 @@ export class FarmScene {
       const p = penProgress(s, a)
       v.herdLayer.visible = started
       v.bubble.visible = ready
-      v.bubble.pivot.y = this.bob(3)
+      v.glow.visible = s.pantry[a] < pantryCap(s)
+      v.glow.alpha = this.glowAlpha()
       v.timer.visible = started && !ready && this.visible
       if (v.timer.visible) v.timer.text = countdown((1 - p) * CROPS[a].growSec)
       this.drawBar(v, started && !ready ? p : -1, v.rect.x + Math.floor(v.rect.w / 2), v.rect.y + v.rect.h - 6, v.rect.w - 10)

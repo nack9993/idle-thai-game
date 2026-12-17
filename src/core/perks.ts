@@ -1,6 +1,6 @@
 import { AD_DAILY_CAP, MARKET_SHARE } from './data'
 import type { Decimal } from './decimal'
-import { steadyIncomePerSec } from './economy'
+import { steadyDishesPerSec, steadyIncomePerSec } from './economy'
 import type { GameState, PerkId } from './types'
 
 export const PERK_IDS: readonly PerkId[] = ['vip', 'doubleIncome', 'starter']
@@ -46,6 +46,11 @@ export function recordAd(s: GameState, nowMs: number): void {
 /** Cash a time-warp of `hours` pays: steady income of every open station at market prices, like the cash boost. */
 export function timeWarpCash(s: GameState, hours: number): Decimal {
   return steadyIncomePerSec(s, false).mul(hours * 3600).mul(1 - MARKET_SHARE)
+}
+
+/** Dishes the shop sells in a time-warp of `hours`: what `timeWarpCash` pays for. */
+export function timeWarpDishes(s: GameState, hours: number): number {
+  return Math.max(1, Math.round(steadyDishesPerSec(s, false) * hours * 3600))
 }
 
 /** Pays a time-warp at once; counted as earnings. Returns the amount. */

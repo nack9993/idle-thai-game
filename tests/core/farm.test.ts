@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   buyFarmUpgrade, buyPlot, collectPen, harvest, harvestAll, hireFarmhand, plant, startPen,
 } from '../../src/core/actions'
-import { BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LOCATIONS, MAX_PLOTS, PLOT_COSTS } from '../../src/core/data'
+import { ANIMAL_IDS, BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LOCATIONS, MAX_PLOTS, pensFor, PLOT_COSTS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
-import { cropYield, isPenStuck, isPlotStuck, isRipe, pantryCap, penReady, plotCost, plotProgress, ripeCount, stuckIngredients } from '../../src/core/farm'
+import { cropYield, isPenStuck, isPlotStuck, isRipe, pantryCap, penReady, plotCost, plotProgress, readyIngredient, ripeCount, stuckIngredients } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 import { openMenu } from './stock'
 
@@ -91,6 +91,39 @@ describe('harvestAll', () => {
     expect(s.pantry.pork).toBe(CROPS.pork.yield)
     expect(s.pantry.poultry).toBe(0)
     expect(s.farm.pens.poultry.startedAtSec).toBe(allRipe - 1)
+  })
+})
+
+describe('readyIngredient', () => {
+  it('is null with nothing ripe', () => {
+    const s = openMenu(createInitialState(0))
+    plant(s, 0, 'rice')
+    expect(readyIngredient(s)).toBeNull()
+  })
+
+  it('names what can be collected, pens before plots', () => {
+    const s = openMenu(createInitialState(0))
+    plant(s, 0, 'rice')
+    s.worldTimeSec = CROPS.rice.growSec
+    expect(readyIngredient(s)).toBe('rice')
+    s.farm.pens.pork.startedAtSec = s.worldTimeSec - CROPS.pork.growSec
+    expect(readyIngredient(s)).toBe('pork')
+  })
+
+  it('skips what the pantry has no room for', () => {
+    const s = openMenu(createInitialState(0))
+    plant(s, 0, 'rice')
+    s.worldTimeSec = CROPS.rice.growSec
+    s.pantry.rice = pantryCap(s)
+    expect(readyIngredient(s)).toBeNull()
+  })
+
+  it('skips a pen this location does not show', () => {
+    const s = openMenu(createInitialState(0))
+    const hidden = ANIMAL_IDS.find((a) => !pensFor(s.locationIndex).includes(a))!
+    s.worldTimeSec = 10_000
+    s.farm.pens[hidden].startedAtSec = 0
+    expect(readyIngredient(s)).toBeNull()
   })
 })
 

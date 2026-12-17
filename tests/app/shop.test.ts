@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createShop, PRODUCT_IDS, PRODUCTS, type PurchaseResult, type StoreBackend, type StoreInfo } from '../../src/app/shop'
-import { hasPerk, timeWarpCash } from '../../src/core/perks'
+import { hasPerk, timeWarpCash, timeWarpDishes } from '../../src/core/perks'
 import { createInitialState } from '../../src/core/state'
 import type { GameState, PerkId } from '../../src/core/types'
 import { createMemoryStore } from '../../src/platform/storage'
@@ -29,7 +29,7 @@ function setup(over: Partial<StoreBackend> = {}, store = createMemoryStore()) {
     },
     changed: () => {},
     save: async () => void saves++,
-    recovered: (cash) => recovered.push(cash.toString()),
+    recovered: (paid) => recovered.push(paid.cash.toString()),
   })
   return { ref, shop, store, asked, recovered, saves: () => saves }
 }
@@ -57,7 +57,7 @@ describe('products', () => {
 describe('buying', () => {
   it.each(['starter', 'vip', 'doubleIncome'] as PerkId[])('%s grants its perk and saves', async (id) => {
     const t = await ready()
-    expect(await t.shop.buy(id)).toEqual({ kind: 'bought', id, cash: null })
+    expect(await t.shop.buy(id)).toEqual({ kind: 'bought', id, paid: null })
     expect(hasPerk(t.ref.s, id)).toBe(true)
     expect(t.saves()).toBe(1)
   })
@@ -67,7 +67,8 @@ describe('buying', () => {
     const before = t.ref.s.cash
     const pay = timeWarpCash(t.ref.s, 12)
     const r = await t.shop.buy('warp12')
-    expect(r.kind === 'bought' && r.cash?.eq(pay)).toBe(true)
+    expect(r.kind === 'bought' && r.paid?.cash.eq(pay)).toBe(true)
+    expect(r.kind === 'bought' && r.paid).toMatchObject({ hours: 12, dishes: timeWarpDishes(t.ref.s, 12) })
     await t.shop.buy('warp12')
     expect(t.ref.s.cash.eq(before.add(pay.mul(2)))).toBe(true)
   })

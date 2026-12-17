@@ -1,5 +1,5 @@
 import type { Decimal } from '../core/decimal'
-import { grantPerk, grantTimeWarp, hasPerk, timeWarpCash } from '../core/perks'
+import { grantPerk, grantTimeWarp, hasPerk, timeWarpCash, timeWarpDishes } from '../core/perks'
 import type { GameState, PerkId } from '../core/types'
 import type { KeyValueStore } from '../platform/storage'
 
@@ -55,8 +55,15 @@ export interface StoreBackend {
   onUpdate?(cb: () => void): void
 }
 
+/** What a time-warp paid out. */
+export interface WarpPay {
+  cash: Decimal
+  dishes: number
+  hours: number
+}
+
 export type ShopOutcome =
-  | { kind: 'bought'; id: ProductId; /** Paid out by a time-warp. */ cash: Decimal | null }
+  | { kind: 'bought'; id: ProductId; /** Null for a perk. */ paid: WarpPay | null }
   | { kind: 'restored'; count: number }
   /** Nothing happened and there is nothing to tell the player. */
   | { kind: 'cancelled' }
@@ -71,11 +78,16 @@ export interface ShopDeps {
   changed: () => void
   save: () => Promise<void>
   /** A time-warp paid for earlier (the app died, or approval took a while) was credited just now. */
-  recovered: (cash: Decimal) => void
+  recovered: (paid: WarpPay) => void
 }
 
 /** Store transactions of time-warps already credited on this device, as a JSON list. */
 export const CREDITED_KEY = 'sfi.iap.credited'
+
+function payWarp(s: GameState, id: WarpId): WarpPay {
+  const hours = WARP_HOURS[id]
+  return { cash: grantTimeWarp(s, hours), dishes: timeWarpDishes(s, hours), hours }
+}
 
 /**
  * Buys and restores store products. One request at a time, and nothing is charged that would
@@ -147,7 +159,7 @@ export function createShop(deps: ShopDeps) {
         // One that would pay nothing yet waits for a later sync.
         if (credited.has(w.tx) || !timeWarpCash(s, WARP_HOURS[w.id]).gt(0)) continue
         credited.add(w.tx)
-        deps.recovered(grantTimeWarp(s, WARP_HOURS[w.id]))
+        deps.recovered(payWarp(s, w.id))
         dirty = true
       }
     }
@@ -181,12 +193,12 @@ export function createShop(deps: ShopDeps) {
         if (result.kind !== 'bought') return result
         // Read the state only now: a cloud save may have replaced it while the store was open.
         const s = deps.state()
-        let cash: Decimal | null = null
-        if (isWarp(id)) cash = grantTimeWarp(s, WARP_HOURS[id])
+        let paid: WarpPay | null = null
+        if (isWarp(id)) paid = payWarp(s, id)
         else grantPerk(s, id)
         await deps.save()
         await writeLedger(result.info)
-        return { kind: 'bought', id, cash }
+        return { kind: 'bought', id, paid }
       })
     },
     restore: () =>

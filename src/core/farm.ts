@@ -1,5 +1,5 @@
 import {
-  BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, locationIngredients, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, locationIngredients, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, pensFor, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, profitPerDish } from './economy'
@@ -131,6 +131,12 @@ export function unlockingDish(s: GameState, id: IngredientId): StationId | null 
 }
 
 const isFull = (s: GameState, id: IngredientId) => s.pantry[id] >= pantryCap(s)
+
+/** Something worth collecting now: the first ready pen here, else the first ripe plot, whose shelf has room. */
+export function readyIngredient(s: GameState): IngredientId | null {
+  const pen = pensFor(s.locationIndex).find((a) => penReady(s, a) && !isFull(s, a))
+  return pen ?? s.farm.plots.find(({ crop }, i) => crop !== null && isRipe(s, i) && !isFull(s, crop))?.crop ?? null
+}
 
 /** A ripe plot the farmhand leaves alone because its ingredient's shelf is full. */
 export function isPlotStuck(s: GameState, i: number): boolean {

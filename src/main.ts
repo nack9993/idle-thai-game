@@ -26,7 +26,7 @@ import { ShopScene } from './render/scene'
 import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
 import { Hud } from './ui/Hud'
 import { measureSafeInsets } from './ui/safeInsets'
-import { LANG_KEY, parseLang, setLang, t } from './ui/i18n'
+import { getLang, LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
@@ -188,7 +188,7 @@ async function boot() {
     scene.play(events)
     farm.play(events)
     if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
-    scene.sync(controller.state)
+    scene.sync(controller.state, getLang())
     scene.update(dt)
     farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()

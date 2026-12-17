@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { claimOfflineBonus, prestige } from '../../src/core/actions'
 import { AD_DAILY_CAP, BASE_OFFLINE_CAP_SEC, LOCATIONS, MARKET_SHARE, STARTER_OFFLINE_CAP_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
-import { globalMultiplier, steadyIncomePerSec } from '../../src/core/economy'
+import { globalMultiplier, steadyDishesPerSec, steadyIncomePerSec } from '../../src/core/economy'
 import { offlineCapSec } from '../../src/core/offline'
-import { adsLeft, grantPerk, grantTimeWarp, hasPerk, recordAd, setPerks, timeWarpCash } from '../../src/core/perks'
+import { adsLeft, grantPerk, grantTimeWarp, hasPerk, recordAd, setPerks, timeWarpCash, timeWarpDishes } from '../../src/core/perks'
 import { deserialize, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
 
@@ -102,6 +102,11 @@ describe('time warp', () => {
     const s = running()
     const expected = steadyIncomePerSec(s, false).mul(4 * 3600).mul(1 - MARKET_SHARE)
     expect(timeWarpCash(s, 4).toNumber()).toBeCloseTo(expected.toNumber())
+  })
+
+  it('counts the dishes behind that income, in whole dishes', () => {
+    const s = running()
+    expect(timeWarpDishes(s, 4)).toBe(Math.round(steadyDishesPerSec(s, false) * 4 * 3600))
   })
 
   it('adds the cash to cash and earnings', () => {

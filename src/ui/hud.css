@@ -546,17 +546,18 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .btn.home-settings { min-height: 48px; }
 .home-settings-text { font: 700 17px/1 var(--thai); }
 
-/* Settings: label left, choice right, a receipt's dashed rule before erasing the save. */
+/* Settings: label left, choice right, a receipt's dashed rule before what erases things, and Done alone below. */
 .modal.settings { text-align: left; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; font: 700 16px/1 var(--thai); }
 .settings-row + .settings-row { border-top: 2px solid rgb(42 23 18 / .1); }
-.settings-foot {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  margin-top: 8px; padding-top: 12px; border-top: 3px dashed rgb(42 23 18 / .25);
+.settings-danger {
+  display: flex; justify-content: space-between; gap: 16px;
+  margin-top: 8px; padding-top: 10px; border-top: 3px dashed rgb(42 23 18 / .25);
 }
-.settings-foot .btn { margin-left: auto; }
-.settings .home-reset { color: var(--brick-lo); opacity: 1; }
-.account-delete { min-height: 44px; font-size: 13px; }
+/* 52px, as phones draw the HUD smaller: still a 44px target there. */
+.settings-danger .home-reset { min-height: 52px; color: var(--brick-lo); opacity: 1; text-decoration: none; }
+.settings-danger .home-reset:disabled { opacity: .5; cursor: default; }
+.btn.settings-done { width: 100%; margin: 20px 0 4px; }
 .delete-list { margin: 0 0 6px; padding: 10px 12px 10px 30px; background: #f6dfbf; text-align: left; font: 600 14px/1.4 var(--thai); }
 .delete-list li::marker { content: '✕  '; color: var(--brick-lo); font-weight: 700; }
 .hold-btn { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
@@ -987,7 +988,11 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .starter-offer h2 { margin: 0; font: 700 26px/1.15 var(--thai); }
 .starter-offer ul { list-style: none; width: 100%; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 16px; }
 .starter-offer li { display: flex; align-items: center; gap: 12px; }
-@media (prefers-reduced-motion: reduce) { .gift-shop { animation: none; } }
+/* What a time-warp paid: coins fly out from behind the amount, once. */
+.modal .big.cash-in { position: relative; margin: 22px 0 10px; color: #7a4a00; }
+.cash-in .spark { position: absolute; left: 50%; top: 50%; margin: -9px; line-height: 0; pointer-events: none; animation: coin-fly 800ms var(--ease-out) 180ms both; }
+@keyframes coin-fly { 0% { transform: none; opacity: 0; } 15%, 60% { opacity: 1; } 100% { transform: translate(var(--x), var(--y)); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gift-shop { animation: none; } .cash-in .spark { display: none; } }
 
 /* ---------- Mailbox: news and gifts from the team ---------- */
 /* Things standing on the street that open a box: the store's gift and the mailbox. Each lights up while something inside
@@ -1005,6 +1010,20 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 /* Something waiting behind this button: a red pixel dot on the corner. */
 .red-dot { position: absolute; top: -8px; right: -8px; width: 20px; height: 20px; background: var(--ink); clip-path: var(--px-round); }
 .red-dot::after { content: ''; position: absolute; inset: 3px; background: #e5402f; clip-path: var(--px-round); }
+/* Ready to collect on the farm: its ingredient in a bubble with a soft gold glow, like the bubbles over the pens. */
+@property --glow-k { syntax: '<number>'; inherits: true; initial-value: 1; }
+.slot-ready {
+  --c: rgb(255 207 63 / calc(var(--glow-k) * .75));
+  position: absolute; z-index: 1; top: -15px; right: -9px; pointer-events: none;
+  filter: drop-shadow(2px 0 0 var(--c)) drop-shadow(-2px 0 0 var(--c)) drop-shadow(0 2px 0 var(--c)) drop-shadow(0 -2px 0 var(--c)) drop-shadow(0 0 5px rgb(255 225 120 / var(--glow-k)));
+  animation: ready-in 420ms var(--ease-pop) both, ready-glow 1.8s ease-in-out infinite;
+}
+.slot-ready > span { position: relative; width: 38px; height: 38px; display: grid; place-items: center; background: var(--ink); clip-path: var(--px-round); }
+.slot-ready > span::before { content: ''; position: absolute; inset: 3px; background: #fffaf0; clip-path: var(--px-round); }
+.slot-ready .px-icon { position: relative; }
+@keyframes ready-in { from { transform: scale(.3); } }
+@keyframes ready-glow { 0%, 100% { --glow-k: .3; } 50% { --glow-k: 1; } }
+@media (prefers-reduced-motion: reduce) { .slot-ready { animation: none; } }
 /* The box's lid: airmail stripes instead of the shop's awning. */
 .airmail { flex: none; height: 12px; border-bottom: 3px solid var(--ink); background: repeating-linear-gradient(115deg, #d9473b 0 14px, var(--paper) 14px 24px, #3d6fc4 24px 38px, var(--paper) 38px 48px); }
 .mailbox .panel-body { padding: 6px 14px 14px; }

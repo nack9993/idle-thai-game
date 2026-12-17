@@ -4,7 +4,7 @@ import { type SeedTap, type SeedTray } from '../app/seedTray'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
 import { createMailbox } from '../app/mailbox'
-import { createShop } from '../app/shop'
+import { createShop, type WarpPay } from '../app/shop'
 import { storeBackend } from '../platform/iap'
 import { fetchMail } from '../platform/mail'
 import { localStorageStore } from '../platform/storage'
@@ -161,9 +161,7 @@ export const shop =
     store: localStorageStore,
     changed: bump,
     save: () => controller().save(),
-    recovered: (cash) => {
-      shopNotice.value = { ok: true, title: t('thanksTitle'), body: `${t('thanksCash')} ${formatCash(cash)}` }
-    },
+    recovered: (paid) => (shopNotice.value = warpNotice(paid)),
   })
 export const giftShopOpen = signal(false)
 export const GIFT_SEEN_KEY = 'sfi.giftShop.seen'
@@ -181,8 +179,14 @@ export const mailbox = createMailbox({
 })
 export const mailOpen = signal(false)
 export const starterOfferOpen = signal(false)
-/** How the last purchase or restore ended; set until the player dismisses it. */
-export const shopNotice = signal<{ ok: boolean; title: string; body: string } | null>(null)
+/** How the last purchase or restore ended; set until the player dismisses it. `cash` is what a time-warp paid, ready to show. */
+export const shopNotice = signal<{ ok: boolean; title: string; body: string; cash?: string } | null>(null)
+
+/** The notice for a time-warp paid out: the cash, and the dishes it stands for. */
+export function warpNotice({ cash, dishes, hours }: WarpPay): { ok: boolean; title: string; body: string; cash: string } {
+  const body = t('warpSold').replace('{dishes}', dishes.toLocaleString('en-US')).replace('{n}', String(hours))
+  return { ok: true, title: t('thanksTitle'), body, cash: `+${formatCash(cash)}` }
+}
 
 /** In the shop with nothing on top of it, so an offer may open without interrupting. */
 export function screenClear(): boolean {

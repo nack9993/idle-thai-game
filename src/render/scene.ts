@@ -59,7 +59,7 @@ import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } fr
 import { visitorLook } from './visitorLook'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
-import { DEFAULT_SHOP_NAME, shopNameOrDefault } from '../core/shopName'
+import { DEFAULT_SHOP_NAMES, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
@@ -472,7 +472,7 @@ export class ShopScene {
     this.world.addChild(this.bgTiles, this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
-      text: DEFAULT_SHOP_NAME,
+      text: DEFAULT_SHOP_NAMES.th,
       style: { fontFamily: THAI_FONT, fontWeight: '700', fontSize: 16, fill: C.redDark },
     })
     this.sign.anchor.set(0.5)
@@ -698,9 +698,10 @@ export class ShopScene {
 
   // ---------- state sync ----------
 
-  sync(s: GameState): void {
+  /** `lang` names a shop the player has not named. */
+  sync(s: GameState, lang: 'th' | 'en'): void {
     this.locationIndex = s.locationIndex
-    const name = shopNameOrDefault(s.shopName)
+    const name = shopNameOrDefault(s.shopName, lang)
     if (name !== this.sign.text) {
       this.sign.text = name
       this.fitSign()

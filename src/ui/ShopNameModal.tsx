@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { feedback } from '../app/feedback'
 import { renameShop } from '../core/actions'
-import { DEFAULT_SHOP_NAME, SHOP_NAME_MAX } from '../core/shopName'
-import { t } from './i18n'
+import { SHOP_NAME_MAX, shopNameOrDefault } from '../core/shopName'
+import { getLang, t } from './i18n'
 import { usePresence } from './motion'
 import { act, controller, nameDialog, startPlaying } from './store'
 
@@ -59,7 +59,7 @@ export function ShopNameModal() {
             class="name-input"
             type="text"
             value={draft}
-            placeholder={DEFAULT_SHOP_NAME}
+            placeholder={shopNameOrDefault('', getLang())}
             maxLength={SHOP_NAME_MAX}
             enterKeyHint="done"
             autocomplete="off"
