@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { PLANT_STAGES } from '../../src/art/farmSprites'
 import { pensFor } from '../../src/core/data'
-import { FARM_OVERLAY, farmLayout, farmPx, type Insets, NO_INSETS, overlayBands } from '../../src/render/farmLayout'
+import { BADGE_R, badgeScale, FARM_OVERLAY, farmLayout, farmPx, type Insets, NO_INSETS, overlayBands } from '../../src/render/farmLayout'
 import { frame, type Rect, uiZoom } from '../../src/render/layout'
 
 const overlaps = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -164,6 +164,27 @@ describe('farmPx', () => {
     // Whole device pixels, so the art stays crisp.
     expect(Number.isInteger(Math.round(px * dpr * 1e6) / 1e6)).toBe(true)
     if (px * dpr > 1) expect(tallestCrop * px).toBeLessThanOrEqual(L.plots[0].h)
+  })
+})
+
+describe('badgeScale', () => {
+  it.each([
+    [390, 844, 3, { top: 47, bottom: 34 }],
+    [430, 932, 3, { top: 59, bottom: 34 }],
+    [375, 667, 2, { top: 20, bottom: 0 }],
+    [360, 640, 3, { top: 24, bottom: 0 }],
+  ])('keeps the crop badge crisp and small on its plot (%i×%i @%ix)', (w, h, dpr, insets) => {
+    const L = farmLayout(w, h, insets)
+    const px = farmPx(frame(w, h, dpr).px, dpr, L)
+    const unit = px * badgeScale(px, dpr)
+    // Whole device pixels, so the icon stays crisp.
+    expect(unit * dpr).toBeCloseTo(Math.round(unit * dpr))
+    expect(Math.round(unit * dpr)).toBeGreaterThanOrEqual(1)
+    expect((2 * BADGE_R + 1) * unit).toBeLessThanOrEqual(L.plots[0].w / 2)
+  })
+
+  it('never drops below one device pixel', () => {
+    expect(badgeScale(1, 1)).toBe(1)
   })
 })
 

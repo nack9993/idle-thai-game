@@ -9,10 +9,10 @@ import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
 import { isPlotStuck, isRipe, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
-import type { AnimalId, GameEvent, GameState } from '../core/types'
+import type { AnimalId, GameEvent, GameState, IngredientId } from '../core/types'
 import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
-import { farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS, OBJECT_LABEL_ROOM } from './farmLayout'
+import { BADGE_R, badgeScale, farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS, OBJECT_LABEL_ROOM } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
 import { type Bulb, farmLamps, wireY } from './farmLights'
 import { bakeLightmap } from './lightmap'
@@ -73,9 +73,27 @@ function plusBadge(r: number, fill: number, plus: number): Graphics {
   return g.rect(-2, 0, 5, 1).rect(0, -2, 1, 5).fill(plus)
 }
 
+/** A cream bubble of radius `r`, centred on the origin. */
+function bubbleDisc(r: number): Graphics {
+  const g = new Graphics()
+  disc(g, 0, 0, r, INK)
+  return disc(g, 0, 0, r - 1, BUBBLE)
+}
+
+/** Puts ingredient `id`'s icon into `g`, centred on the origin. */
+function setIcon(g: Graphics, id: IngredientId): void {
+  const icon = INGREDIENT[id]
+  g.context = spriteContext(`farm:ing:${id}`, icon)
+  g.position.set(-Math.floor(icon.w / 2), -Math.floor(icon.h / 2))
+}
+
 interface PlotView {
   hole: Graphics
   crop: Graphics
+  /** Says what is growing while the crop is too young to tell. */
+  badge: Container
+  badgeIcon: Graphics
+  badgeKey: string
   plus: Graphics
   bar: Graphics
   sign: Graphics
@@ -239,6 +257,7 @@ export class FarmScene {
       v.holeKey = ''
       v.cropKey = ''
       v.barFill = -1
+      v.badge.scale.set(badgeScale(px, this.dpr))
       // Centred on the sign's board (its top rows).
       v.price.position.set((v.cell.x + Math.floor(v.cell.w / 2) + 0.5) * px, (this.signTop(v.cell) + SIGN_BOARD_MID) * px)
       v.price.setStyle({ fontSize: Math.round(8 * px), stroke: { color: INK, width: Math.max(2, Math.round(1.2 * px)) } })
@@ -420,9 +439,15 @@ export class FarmScene {
   }
 
   private makePlot(): PlotView {
+    const badge = new Container()
+    const badgeIcon = new Graphics()
+    badge.addChild(bubbleDisc(BADGE_R), badgeIcon)
     const v: PlotView = {
       hole: new Graphics(),
       crop: new Graphics(),
+      badge,
+      badgeIcon,
+      badgeKey: '',
       plus: plusBadge(PLUS_R, BUBBLE, PLUS_GREEN),
       bar: new Graphics(),
       sign: new Graphics(spriteContext('farm:price-sign', PRICE_SIGN)),
@@ -432,7 +457,7 @@ export class FarmScene {
       cropKey: '',
       barFill: -1,
     }
-    this.field.addChild(v.hole, v.crop, v.plus, v.sign, v.bar)
+    this.field.addChild(v.hole, v.crop, v.badge, v.plus, v.sign, v.bar)
     this.labels.addChild(v.price)
     return v
   }
@@ -443,12 +468,9 @@ export class FarmScene {
     const bubble = new Container()
     const icon = INGREDIENT[a]
     const bubbleR = Math.ceil(Math.max(icon.w, icon.h) / 2) + 3
-    const round = new Graphics()
-    disc(round, 0, 0, bubbleR, INK)
-    disc(round, 0, 0, bubbleR - 1, BUBBLE)
-    const product = new Graphics(spriteContext(`farm:ing:${a}`, icon))
-    product.position.set(-Math.floor(icon.w / 2), -Math.floor(icon.h / 2))
-    bubble.addChild(round, product)
+    const product = new Graphics()
+    setIcon(product, a)
+    bubble.addChild(bubbleDisc(bubbleR), product)
     const timer = new Text({ text: '', style: { fontFamily: PIXEL_FONT, fontSize: 14, fill: PAPER, stroke: { color: INK, width: 3 } } })
     timer.anchor.set(1, 0)
     const bar = new Graphics()
@@ -531,6 +553,18 @@ export class FarmScene {
       }
       v.plus.visible = !locked && crop === null
       if (v.plus.visible) v.plus.position.set(cx, bottom - 4)
+      v.badge.visible = crop !== null && !isRipe(s, i)
+      if (crop && v.badge.visible) {
+        if (v.badgeKey !== crop) {
+          setIcon(v.badgeIcon, crop)
+          v.badgeKey = crop
+        }
+        // Over the bed's top-left corner, clear of the "full" tag on the right; snapped to device pixels.
+        const r = BADGE_R * v.badge.scale.x
+        const device = this.f.px * this.dpr
+        const snap = (n: number) => Math.round(n * device) / device
+        v.badge.position.set(snap(bed.x + r * 0.6), snap(bed.y + r * 0.8))
+      }
       if (crop) {
         const p = plotProgress(s, i)
         const stage = plantStage(p)
