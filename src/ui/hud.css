@@ -681,8 +681,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .vn-box::after { right: -7px; }
 .vn-box.narrator { padding-left: 22px; }
 .vn-box.narrator .vn-text { font-style: italic; color: var(--peach-hi); }
+/* Above the portrait: on a short screen, or mid-hop, the head reaches up to the nameplate. */
 .vn-name {
-  position: absolute; left: 14px; top: -20px; min-width: 96px; padding: 4px 18px 7px; text-align: center;
+  position: absolute; z-index: 1; left: 14px; top: -20px; min-width: 96px; padding: 4px 18px 7px; text-align: center;
   font: 700 17px/1.2 var(--thai); color: var(--ink); background: var(--gold);
   box-shadow: var(--edge), inset 0 -4px 0 0 var(--gold-lo), inset 0 3px 0 0 #fff0a8;
 }
