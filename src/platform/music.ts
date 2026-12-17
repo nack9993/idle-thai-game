@@ -266,6 +266,9 @@ export function barDrums(mood: MusicMood, quiet = false): Hit[] {
 const LOOKAHEAD = 0.4
 const VOLUME = 0.6
 
+/** Music is off while developing; `npm run ios:release` turns it on. Sound effects are not affected. */
+const MUSIC_ON = import.meta.env.VITE_MUSIC === '1'
+
 /** Player's music level, 0..1, on top of VOLUME. */
 let level = 1
 let timer: ReturnType<typeof setInterval> | null = null
@@ -361,6 +364,7 @@ function pump(): void {
 export function startMusic(m: MusicMood): void {
   mood = m
   wanted = m
+  if (!MUSIC_ON) return
   const g = audioGraph()
   if (!g || timer) return
   bus = g.ctx.createGain()

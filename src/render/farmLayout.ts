@@ -40,7 +40,7 @@ export const FARM_OVERLAY = {
   /** Top of the hotbar. */
   hotbarTop: 108,
   trayBottom: 104,
-  trayH: 92,
+  trayH: 108,
 } as const
 
 /** Clear space between the pantry board and the pens. */

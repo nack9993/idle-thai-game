@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
-import { afterSow, type SeedTap, type SeedTray } from '../app/seedTray'
+import { type SeedTap, type SeedTray } from '../app/seedTray'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
 import { createMailbox } from '../app/mailbox'
@@ -208,8 +208,8 @@ export function actCue(cue: Cue, fn: (s: GameState) => boolean): boolean {
   return ok
 }
 
-/** Carries out a tap on an empty plot or a seed: sows if it asks to, then shows the tray it leaves. */
+/** Carries out a tap on a seed: sows if it asks to, then shows the tray it leaves. */
 export function applySeedTap({ tray, sow }: SeedTap): void {
   if (sow && !actCue('plant', (s) => plant(s, sow.plot, sow.seed))) return feedback.emit('deny')
-  seedTray.value = sow ? afterSow(controller().state, tray) : tray
+  seedTray.value = tray
 }

@@ -17,7 +17,7 @@ export async function openBrowser() {
   const url = server.resolvedUrls!.local[0]
   const profile = mkdtempSync(join(tmpdir(), 'rimtang-store-'))
   const chrome = spawn(CHROME, ['--headless=new', `--remote-debugging-port=${DEBUG_PORT}`, `--user-data-dir=${profile}`,
-    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', 'about:blank'], { stdio: 'ignore' })
+    '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-first-run', '--mute-audio', 'about:blank'], { stdio: 'ignore' })
   const exited = new Promise<void>((r) => chrome.once('exit', () => r()))
 
   let page: { webSocketDebuggerUrl: string } | undefined
