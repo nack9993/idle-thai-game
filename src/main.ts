@@ -32,7 +32,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -175,7 +175,7 @@ async function boot() {
     devTick?.(dt)
     cloud?.tick(dt)
     const before = controller.stepCount
-    const events = controller.frame(dt)
+    const events = shopHeld() ? [] : controller.frame(dt)
     scene.play(events)
     farm.play(events)
     if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))

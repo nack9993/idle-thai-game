@@ -15,6 +15,7 @@ import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
+import { spawnIntervalSec } from '../core/economy'
 import type { GameState, PlantId, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
 
@@ -46,7 +47,7 @@ export const mapOpen = signal(false)
 export const unlockPrompt = signal<StationId | null>(null)
 /** The visitor's offer is open; they wait by the cart until it is claimed or turned down. */
 export const visitorPrompt = signal(false)
-/** Title screen shown on every launch; the shop runs behind it. */
+/** Title screen shown on every launch; a saved shop runs behind it, a new one waits (see `shopHeld`). */
 export const homeOpen = signal(true)
 /** True while the current game has never been saved: Home hides the save card and reset. */
 export const isNewGame = signal(false)
@@ -116,8 +117,15 @@ export function goHome(): void {
   homeOpen.value = true
 }
 
+/** A new game stands still behind the title, the opening story and the naming dialog, until play starts. */
+export function shopHeld(): boolean {
+  return isNewGame.value && homeOpen.value
+}
+
 /** Leaves Home for the game, then shows any held offline earnings. */
 export function startPlaying(): void {
+  // The first customer walks up right away: the tutorial already points at the cart.
+  if (shopHeld()) controller().dispatch((s) => void (s.spawnTimerSec = spawnIntervalSec(s)))
   homeOpen.value = false
   if (pendingOffline.value) offlineReward.value = pendingOffline.value
   pendingOffline.value = null
