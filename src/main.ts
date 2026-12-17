@@ -42,7 +42,7 @@ import { createStarterOffer } from './app/starterOffer'
 async function boot() {
   const controller = new GameController(localStorageStore, Date.now)
   setController(controller)
-  const lang = parseLang(await localStorageStore.get(LANG_KEY))
+  const lang = parseLang(await localStorageStore.get(LANG_KEY), navigator.languages)
   setLang(lang)
   document.documentElement.lang = lang
   setHapticsEnabled(parseHaptics(await localStorageStore.get(HAPTICS_KEY)))

@@ -575,8 +575,13 @@ export function getLang(): Lang {
   return current
 }
 
-/** Stored language, or Thai when nothing valid was stored. */
-export const parseLang = (raw: string | null): Lang => (raw === 'en' ? 'en' : 'th')
+const isLang = (s: string | null): s is Lang => s === 'th' || s === 'en'
+
+/** The language the player picked, else the first device language the game has, else English. */
+export function parseLang(raw: string | null, deviceLangs: readonly string[]): Lang {
+  if (isLang(raw)) return raw
+  return deviceLangs.map((tag) => tag.toLowerCase().split('-')[0]).find(isLang) ?? 'en'
+}
 
 export function t(key: I18nKey, lang: Lang = current): string {
   return lang === 'th' ? th[key] : en[key]
