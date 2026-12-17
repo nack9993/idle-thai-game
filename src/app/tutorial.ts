@@ -8,10 +8,11 @@ import type { GameState, StationId } from '../core/types'
 
 /**
  * First-session tutorial: a hand points at what to tap next, and the next step
- * shows once the last is done. Pure: every condition reads GameState only.
+ * shows once the last is done. Pure: every condition reads GameState only,
+ * except that `pantry` is ended by the UI, since looking at the pantry changes no state.
  */
 
-export type StepId = 'cook' | 'serve' | 'level' | 'chef' | 'unlock' | 'farm' | 'sow' | 'harvest'
+export type StepId = 'cook' | 'serve' | 'level' | 'farm' | 'pantry' | 'chef' | 'unlock' | 'sow' | 'harvest'
 
 /** A spot in the farm scene: a pen to feed, a plot the selected seed can go into, or a plot to harvest. */
 export type FarmSpot = 'pen' | 'empty-plot' | 'ripe-plot'
@@ -78,6 +79,25 @@ export const STEPS: readonly Step[] = [
     done: (s) => s.stations[FIRST].level >= 2,
     targets: [{ dom: `buy-${FIRST}` }, { dom: 'tab-shop' }, { dom: 'tab-manage' }],
   },
+  // Before the chef, so the pigs grow while the player saves up. Sowing has to wait for the second dish:
+  // no plant is in demand before it.
+  {
+    id: 'farm',
+    dish: FIRST,
+    need: () => null,
+    waiting: () => false,
+    done: (s) => Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
+    targets: [{ farm: 'pen' }, { dom: 'tab-farm' }],
+  },
+  // Why the pigs matter: a dish short of stock buys at market and pays less.
+  {
+    id: 'pantry',
+    dish: FIRST,
+    need: () => null,
+    waiting: () => false,
+    done: () => false,
+    targets: [{ dom: 'stock-pork' }, { dom: 'tab-pantry' }],
+  },
   {
     id: 'chef',
     dish: FIRST,
@@ -93,14 +113,6 @@ export const STEPS: readonly Step[] = [
     waiting: () => false,
     done: (s) => s.stations[SECOND].level >= 1,
     targets: [{ dom: 'unlock-buy' }, { dom: `buy-${SECOND}` }, { station: SECOND }],
-  },
-  {
-    id: 'farm',
-    dish: FIRST,
-    need: () => null,
-    waiting: () => false,
-    done: (s) => Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
-    targets: [{ farm: 'pen' }, { dom: 'tab-farm' }],
   },
   {
     id: 'sow',
@@ -154,14 +166,24 @@ export function viewFor(progress: number, s: GameState, moveHintSeen: boolean): 
   return { kind: 'point', step }
 }
 
+/**
+ * On the farm, whether to lead back to the shop: before the chef is hired only selling by hand earns,
+ * and the locked dish is on the cart.
+ */
+export function leavesFarm(view: TutorialView): boolean {
+  if (!view || view.kind === 'move') return false
+  return view.step.id === 'chef' || (view.step.id === 'unlock' && view.kind === 'point')
+}
+
 /** Nothing sold yet, so whoever opens this save has not got past the tutorial's first steps. */
 export function beforeFirstSale(s: GameState): boolean {
   return s.stars === 0 && s.lifetimeEarned.eq(0)
 }
 
 const DONE = 'done'
-/** Progress used to be stored as an index, when the tutorial ended after `farm`. */
-const LAST_NUMBERED = STEPS.findIndex((x) => x.id === 'farm')
+/** Progress used to be stored as an index: cook, serve, level, chef, unlock, farm. */
+const LAST_NUMBERED = 5
+const FARM = STEPS.findIndex((x) => x.id === 'farm')
 
 /** Stored by step id, so steps added later never shift a saved value. */
 export function serializeProgress(progress: number): string {
@@ -176,5 +198,6 @@ export function parseProgress(raw: string | null, isNewGame: boolean): number {
   if (raw === null) return isNewGame ? 0 : TUTORIAL_DONE
   const i = STEPS.findIndex((x) => x.id === raw)
   if (i >= 0) return i
-  return /^\d+$/.test(raw) && Number(raw) <= LAST_NUMBERED ? Number(raw) : TUTORIAL_DONE
+  // Past `level` they had not been asked to feed yet, so they go on from there; steps already done are skipped.
+  return /^\d+$/.test(raw) && Number(raw) <= LAST_NUMBERED ? Math.min(Number(raw), FARM) : TUTORIAL_DONE
 }

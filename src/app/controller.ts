@@ -38,8 +38,8 @@ export class GameController {
 
   /**
    * Loads the save; `isNew` is true when there was none (or it was corrupt) and a fresh game began.
-   * The shop also runs, and saves, behind the title screen: a save whose shop was never named and
-   * never sold anything comes from there, so it counts as none.
+   * A new game can be saved before play starts (e.g. the app is hidden during the opening story): a
+   * save whose shop was never named and never sold anything comes from there, so it counts as none.
    */
   async load(): Promise<{ offline: { seconds: number; earned: Decimal }; isNew: boolean }> {
     const raw = await this.store.get(SAVE_KEY)

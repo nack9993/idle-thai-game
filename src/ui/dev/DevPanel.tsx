@@ -37,6 +37,8 @@ function DevPanel() {
   void version.value
   const s = controller().state
   if (!open.value) {
+    // The button would sit on the story's dialogue; the ` key still opens the panel there.
+    if (storyOpen.value) return null
     return (
       <button class="dev-toggle" onClick={() => (open.value = true)} aria-label="Open dev tools (`)">
         DEV

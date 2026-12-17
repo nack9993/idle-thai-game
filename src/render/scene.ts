@@ -51,7 +51,7 @@ import {
 } from '../art/pixels'
 import { dishFor, STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
-import { cookSec, levelCost, patienceSec, seatCapacity } from '../core/economy'
+import { cookSec, levelCost, patienceSec } from '../core/economy'
 import { SHEET_CUSTOMERS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
 import type { ArchetypeId } from '../core/customers'
 import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } from '../core/types'
@@ -422,7 +422,6 @@ export class ShopScene {
   private excitedSec = 0
   private work: StationWork[] = []
   private queueLen = 0
-  private queueCap = 1
   private levels = new Map<StationId, number>()
   private locationIndex = 0
   private readonly people = new Container()
@@ -725,7 +724,6 @@ export class ShopScene {
     })
     this.vendorGoal = Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, vendorTarget(this.work) ?? VENDOR_HOME))
     this.queueLen = s.queue.length
-    this.queueCap = seatCapacity(s)
     if (this.hasWaiter === false && s.hasWaiter) this.auntieCheerSec = CHEER_SEC
     this.hasWaiter = s.hasWaiter
     this.auntie.visible = s.hasWaiter
@@ -1116,7 +1114,6 @@ export class ShopScene {
       excitedSec: this.excitedSec,
       cooking: here !== undefined,
       queueEmpty: this.queueLen === 0,
-      busy: this.queueLen >= this.queueCap,
       clock: this.clock,
     })
     if (look.anim !== this.vendorAnim) {
@@ -1198,7 +1195,6 @@ export class ShopScene {
       excitedSec: 0,
       cooking: false,
       queueEmpty: this.queueLen === 0,
-      busy: false,
       clock: this.clock + 3,
     })
     if (look.anim !== this.auntieAnim) {

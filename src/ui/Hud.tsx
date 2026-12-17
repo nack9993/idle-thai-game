@@ -59,7 +59,9 @@ function SlotButton({ icon, label, tut, open, onToggle }: { icon: Sprite; label:
 
 function TabButton({ id }: { id: 'farm' | 'pantry' }) {
   const open = openTab.value === id
-  return <SlotButton icon={TABS[id].icon} label={TABS[id].label} tut={`tab-${id}`} open={open} onToggle={() => (openTab.value = open ? null : id)} />
+  // The farm's own button also leads back out, which the tutorial points at separately.
+  const tut = id === 'farm' && open ? 'leave-farm' : `tab-${id}`
+  return <SlotButton icon={TABS[id].icon} label={TABS[id].label} tut={tut} open={open} onToggle={() => (openTab.value = open ? null : id)} />
 }
 
 /** Shop, staff and decor share one button; it opens whichever of them was used last. */
