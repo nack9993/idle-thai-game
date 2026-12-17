@@ -1,6 +1,6 @@
 /**
  * Farm screen layout for a portrait phone, in CSS pixels: a row of pens on top (the location's pens), the 3×3
- * field in the middle and the barn / compost / hiring sign row just above the overlay's seed bar.
+ * field in the middle and the barn / compost / farmhand row just above the hotbar.
  * Pure, so the scene (art) and the overlay (labels) can share it.
  */
 import { pensFor } from '../core/data'
@@ -29,20 +29,23 @@ export interface Insets {
 export const NO_INSETS: Insets = { top: 0, bottom: 0 }
 
 /**
- * Where FarmHud puts its pantry board and seed bar, in HUD units (CSS px before the HUD's
+ * Where FarmHud puts its pantry board and seed tray, in HUD units (CSS px before the HUD's
  * `--ui-zoom` scale), measured from the safe-area edges. FarmHud styles both boxes from these,
- * so the scene's reserved bands and the overlay can't drift apart.
+ * so the scene's reserved bands and the overlay can't drift apart. The tray opens over the building
+ * row only while sowing, so the farm reserves no room for it; it must never reach the plots.
  */
 export const FARM_OVERLAY = {
   pantryTop: 68,
   pantryH: 66,
-  seedBarBottom: 108,
-  seedBarH: 56,
+  /** Top of the hotbar. */
+  hotbarTop: 108,
+  trayBottom: 104,
+  trayH: 92,
 } as const
 
 /** Clear space between the pantry board and the pens. */
 const TOP_GAP = 8
-/** Clear space between the building labels and the seed bar. */
+/** Clear space between the building labels and the hotbar: the tutorial's goal line sits here. */
 const BOTTOM_GAP = 36
 
 /** Screen bands (CSS px) the overlay covers at the top and bottom; the farm is laid out between them. */
@@ -50,15 +53,15 @@ export function overlayBands(w: number, h: number, insets: Insets = NO_INSETS): 
   const z = uiZoom(w, h)
   return {
     top: insets.top + (FARM_OVERLAY.pantryTop + FARM_OVERLAY.pantryH) * z,
-    bottom: insets.bottom + (FARM_OVERLAY.seedBarBottom + FARM_OVERLAY.seedBarH) * z,
+    bottom: insets.bottom + FARM_OVERLAY.hotbarTop * z,
   }
 }
 
 const SIDE = 14
 const COL_GAP = 10
-/** Between the pens and the field: the harvest-all button sits here. */
 /** CSS room under each building for its overlay label. */
 export const OBJECT_LABEL_ROOM = 14
+/** Between the pens and the field: the harvest-all button sits here. */
 const PEN_GAP = 26
 const OBJECT_GAP = 8
 const FIELD_PAD = 14

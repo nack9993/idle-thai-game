@@ -4,9 +4,9 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { buyPlot, collectPen, harvest, plant, startPen, tapStation } from './core/actions'
+import { buyPlot, collectPen, harvest, startPen, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
-import { isRipe, penReady } from './core/farm'
+import { canGrow, isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
 import type { GameEvent, GameState } from './core/types'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
@@ -32,10 +32,11 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, applySeedTap, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
+import { tapEmptyPlot } from './app/seedTray'
 import { beforeFirstSale, parseProgress } from './app/tutorial'
 import { createStarterOffer } from './app/starterOffer'
 
@@ -116,7 +117,7 @@ async function boot() {
   effect(() => {
     farm.visible = openTab.value === 'farm'
     scene.visible = !farm.visible
-    if (!farm.visible) farmPopover.value = null
+    if (!farm.visible) farmPopover.value = seedTray.value = farmTip.value = null
   })
   /** Runs a farm action that yields events: harvest floats in the scene, plus the harvest cue. */
   const farmHarvest = (fn: (s: GameState) => GameEvent[]) => {
@@ -125,26 +126,34 @@ async function boot() {
     feedback.emitAll(cuesFromTap(events))
     bump()
   }
+  farm.onGroundTap(() => (seedTray.value = farmTip.value = null))
   farm.onPlotTap((i) => {
+    farmTip.value = null
     const s = controller.state
     const plot = s.farm.plots[i]
     if (!plot) {
-      if (i === s.farm.plots.length && !actCue('buy', buyPlot)) feedback.emit('deny')
+      // The slots after the next one are still grass.
+      if (i > s.farm.plots.length) seedTray.value = null
+      else if (!actCue('buy', buyPlot)) feedback.emit('deny')
       return
     }
-    if (plot.crop === null) {
-      if (!actCue('plant', (x) => plant(x, i, selectedSeed.value))) feedback.emit('deny')
-    }
+    if (plot.crop === null) applySeedTap(tapEmptyPlot(seedTray.value, i))
     else if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
   })
   farm.onPenTap((a) => {
     const s = controller.state
+    seedTray.value = farmTip.value = null
     if (s.farm.pens[a].startedAtSec === null) {
-      if (!actCue('feed', (x) => startPen(x, a))) feedback.emit('deny')
+      if (actCue('feed', (x) => startPen(x, a))) return
+      feedback.emit('deny')
+      if (!canGrow(s, a)) farmTip.value = { pen: a }
     }
     else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
   })
-  farm.onObjectTap((id) => (farmPopover.value = id))
+  farm.onObjectTap((id) => {
+    seedTray.value = farmTip.value = null
+    farmPopover.value = id
+  })
 
   const fitHud = () => {
     document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))

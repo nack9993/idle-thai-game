@@ -14,7 +14,7 @@ import type { GameState, StationId } from '../core/types'
 
 export type StepId = 'cook' | 'serve' | 'level' | 'farm' | 'pantry' | 'chef' | 'unlock' | 'sow' | 'harvest'
 
-/** A spot in the farm scene: a pen to feed, a plot the selected seed can go into, or a plot to harvest. */
+/** A spot in the farm scene: a pen to feed, an empty plot to sow, or a plot to harvest. */
 export type FarmSpot = 'pen' | 'empty-plot' | 'ripe-plot'
 
 /** What the hand points at: a slot on the cart, a spot on the farm, or a HUD element by its `data-tut`. */
@@ -120,8 +120,8 @@ export const STEPS: readonly Step[] = [
     need: () => null,
     waiting: () => false,
     done: (s) => sown(s) || hasHarvest(s),
-    // With a locked seed selected no plot can be sown, so the hand goes to one that can.
-    targets: [{ farm: 'empty-plot' }, { dom: 'seed-open' }, { dom: 'tab-farm' }],
+    // The seeds are only there once a plot was tapped, so the hand goes to the plot first.
+    targets: [{ dom: 'seed-open' }, { farm: 'empty-plot' }, { dom: 'tab-farm' }],
   },
   {
     id: 'harvest',

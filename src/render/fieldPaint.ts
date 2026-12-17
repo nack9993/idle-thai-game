@@ -39,25 +39,29 @@ export function bedBox(cell: Rect, bed: { w: number; h: number }): Rect {
 }
 
 /**
- * Cobbled paths between the plot cells of a 3-column grid: a vertical strip in each gap between
- * columns and a horizontal one in each gap between rows, spanning the grid. The outer rim stays dirt.
+ * Cobbled paths between the first `shown` plot cells of a 3-column grid: a vertical strip in each gap
+ * between columns and a horizontal one in each gap between rows, only as long as there are plots on
+ * both sides. The outer rim stays dirt.
  */
-export function cobblePaths(cells: readonly Rect[], cols = 3): Rect[] {
-  if (cells.length === 0) return []
-  const x0 = Math.min(...cells.map((c) => c.x))
-  const y0 = Math.min(...cells.map((c) => c.y))
-  const x1 = Math.max(...cells.map((c) => c.x + c.w))
-  const y1 = Math.max(...cells.map((c) => c.y + c.h))
+export function cobblePaths(cells: readonly Rect[], shown = cells.length, cols = 3): Rect[] {
   const out: Rect[] = []
-  for (let c = 0; c + 1 < Math.min(cols, cells.length); c++) {
+  const n = Math.min(shown, cells.length)
+  for (let c = 0; c + 1 < Math.min(cols, n); c++) {
     const a = cells[c]
     const b = cells[c + 1]
-    out.push({ x: a.x + a.w, y: y0, w: b.x - a.x - a.w, h: y1 - y0 })
+    // The lowest row that has a plot right of this gap.
+    const last = cells[c + cols * Math.floor((n - 2 - c) / cols)]
+    out.push({ x: a.x + a.w, y: a.y, w: b.x - a.x - a.w, h: last.y + last.h - a.y })
   }
-  for (let r = cols; r < cells.length; r += cols) {
+  for (let r = cols; r < n; r += cols) {
     const a = cells[r - cols]
-    const b = cells[r]
-    out.push({ x: x0, y: a.y + a.h, w: x1 - x0, h: b.y - a.y - a.h })
+    const last = cells[Math.min(r + cols, n) - 1]
+    out.push({ x: a.x, y: a.y + a.h, w: last.x + last.w - a.x, h: cells[r].y - a.y - a.h })
   }
   return out.filter((p) => p.w > 0 && p.h > 0)
+}
+
+/** The dirt yard under the first `shown` plots: each cell grown by `pad`, so neighbours join up. */
+export function yardRects(cells: readonly Rect[], shown: number, pad: number): Rect[] {
+  return cells.slice(0, shown).map((c) => ({ x: c.x - pad, y: c.y - pad, w: c.w + 2 * pad, h: c.h + 2 * pad }))
 }

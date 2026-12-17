@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { FIELD_KIT } from '../../src/art/fieldKit'
 import type { Sprite } from '../../src/art/pixels'
-import { bedBox, cobblePaths, fitSprite } from '../../src/render/fieldPaint'
+import { bedBox, cobblePaths, fitSprite, yardRects } from '../../src/render/fieldPaint'
 
 /** A w×h sprite whose pixel (x, y) is the character for x on row y's own alphabet offset. */
 function grid(w: number, h: number): Sprite {
@@ -52,7 +52,28 @@ describe('cobblePaths', () => {
     ])
   })
 
+  const nine = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => ({ x: c * 14, y: r * 14, w: 10, h: 10 })))
+
+  it.each([
+    [3, [[10, 0, 4, 10], [24, 0, 4, 10]]],
+    [4, [[10, 0, 4, 10], [24, 0, 4, 10], [0, 10, 10, 4]]],
+    [5, [[10, 0, 4, 24], [24, 0, 4, 10], [0, 10, 24, 4]]],
+    [9, [[10, 0, 4, 38], [24, 0, 4, 38], [0, 10, 38, 4], [0, 24, 38, 4]]],
+  ])('lays stones only between the %i plots shown', (shown, want) => {
+    expect(cobblePaths(nine, shown)).toEqual(want.map(([x, y, w, h]) => ({ x, y, w, h })))
+  })
+
   it('gives nothing for cells that touch', () => {
     expect(cobblePaths([0, 1, 2].map((c) => ({ x: c * 10, y: 0, w: 10, h: 10 })))).toEqual([])
+  })
+})
+
+describe('yardRects', () => {
+  it('puts dirt under the shown plots only, joined across the gaps', () => {
+    const cells = [0, 1, 2].flatMap((r) => [0, 1, 2].map((c) => ({ x: 4 + c * 14, y: 4 + r * 14, w: 10, h: 10 })))
+    for (const shown of [4, 5, 9]) expect(yardRects(cells, shown, 4)).toHaveLength(shown)
+    const [a, b] = yardRects(cells, 4, 4)
+    expect(a).toEqual({ x: 0, y: 0, w: 18, h: 18 })
+    expect(b.x).toBeLessThanOrEqual(a.x + a.w)
   })
 })

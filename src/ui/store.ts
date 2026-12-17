@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { afterSow, type SeedTap, type SeedTray } from '../app/seedTray'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
 import { createMailbox } from '../app/mailbox'
@@ -16,7 +17,8 @@ import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import { spawnIntervalSec } from '../core/economy'
-import type { GameState, PlantId, StationId } from '../core/types'
+import { plant } from '../core/actions'
+import type { AnimalId, GameState, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
@@ -33,8 +35,10 @@ export type ManageTab = (typeof MANAGE_TABS)[number]
 export const isManageTab = (tab: Tab): tab is ManageTab => (MANAGE_TABS as readonly Tab[]).includes(tab)
 /** The manage tab used last; the manage button opens it again. */
 export const manageTab = signal<ManageTab>('shop')
-/** Seed the farm's empty plots are sown with. */
-export const selectedSeed = signal<PlantId>('papaya')
+/** The farm's seed tray; null while it is closed. */
+export const seedTray = signal<SeedTray | null>(null)
+/** The locked pen whose reason shows; a new object per tap, so tapping again restarts its time. */
+export const farmTip = signal<{ pen: AnimalId } | null>(null)
 /** Farm object whose upgrade popover is open (tapped in the farm scene). */
 export type FarmObject = 'barn' | 'compost' | 'sign'
 export const farmPopover = signal<FarmObject | null>(null)
@@ -202,4 +206,10 @@ export function actCue(cue: Cue, fn: (s: GameState) => boolean): boolean {
   const ok = act(fn)
   if (ok) feedback.emit(cue)
   return ok
+}
+
+/** Carries out a tap on an empty plot or a seed: sows if it asks to, then shows the tray it leaves. */
+export function applySeedTap({ tray, sow }: SeedTap): void {
+  if (sow && !actCue('plant', (s) => plant(s, sow.plot, sow.seed))) return feedback.emit('deny')
+  seedTray.value = sow ? afterSow(controller().state, tray) : tray
 }
