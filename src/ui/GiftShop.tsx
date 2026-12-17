@@ -97,7 +97,7 @@ function PerkRow({ id, icon, desc }: { id: ProductId; icon: Sprite; desc: string
   )
 }
 
-/** Opens the store, under the cash and seat bars; hidden during the tutorial and without a store. */
+/** Opens the store, under the cash bar; hidden during the tutorial and without a store. */
 export function GiftButton() {
   if (!shop || tutorialStep.value < TUTORIAL_DONE) return null
   return (

@@ -79,17 +79,6 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .bar.cash { --l: 21; --r: 7; justify-content: flex-end; padding: 12px 16px 10px 44px; }
 .bar.cash::before { border-image-source: url('../assets/hud/cashBar.png'); }
 .cash-amount { font: 400 28px/1 var(--pixel); color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; margin-top: -2px; text-shadow: 0 2px 0 var(--gold-lo); overflow: hidden; }
-/* Seats: the cart medallion is in the art; the cells are drawn here, one per seat, filling the well. */
-.seats { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.seat-bar { --l: 25; --r: 7; padding: 14px 14px 14px 50px; }
-.seat-bar::before { border-image-source: url('../assets/hud/seatBar.png'); }
-.cells { display: flex; gap: 2px; width: 100%; height: 100%; }
-.cells i { flex: 1; min-width: 0; background: #60382f; box-shadow: inset 0 2px 0 0 #432524, inset 0 -2px 0 0 #7a4a38; }
-.cells i.on { background: #ed9246; box-shadow: inset 0 -3px 0 0 #bf6f38, inset 0 2px 0 0 #ffc07a; }
-.cells-count {
-  margin-left: 50px; font: 400 17px/1 var(--pixel); color: var(--peach-hi); font-variant-numeric: tabular-nums; white-space: nowrap;
-  text-shadow: 2px 0 0 var(--ink), -2px 0 0 var(--ink), 0 2px 0 var(--ink), 0 -2px 0 var(--ink);
-}
 
 /* Location: a red board hung by two ropes that run up off the screen; the name fits the top panel, the English name the strip. */
 .soi { position: relative; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; flex: 0 1 auto; }

@@ -1,5 +1,5 @@
 /**
- * HUD kit: the top HUD's frames (cash and seat bars, location sign, home key, star badge, day pill),
+ * HUD kit: the top HUD's frames (cash bar, location sign, home key, star badge, day pill),
  * drawn by AI on one magenta sheet at Gemini's full grid (one grid cell per art pixel).
  *
  *   npx tsx tools/hudKit.ts               art-src/hud/hud-kit.jpeg → src/assets/hud/*.png
@@ -9,10 +9,6 @@
  *
  * The sign loses its rail: the ropes run up off the top of the screen instead (hud.css tiles the
  * rope pieces written here), so it hangs from above rather than from a rail that ends in mid-air.
- *
- * The seat bar is rebuilt: the sheet's bar has ten cells painted in, but seat counts vary, so the
- * bar keeps its medallion and right end and its middle becomes one empty column of the well, and
- * the cells are drawn by CSS.
  */
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -23,17 +19,12 @@ const ROOT = resolve(import.meta.dirname, '..')
 const SRC = resolve(ROOT, 'art-src/hud/hud-kit.jpeg')
 const OUT = resolve(ROOT, 'src/assets/hud')
 
-/** Piece names, row by row, left to right; null pieces are not written. */
+/** Piece names, row by row, left to right; null pieces (the sheet also has a seat bar) are not written. */
 const ROWS = [
-  ['cashBar', 'seatBarSheet', null],
+  ['cashBar', null, null],
   ['sign', 'homeKey', 'starBadge'],
   ['dayNight', 'dayNoon', 'dayDusk'],
 ] as const
-
-/** Seat bar columns: medallion and the well's left edge, one plain well column, the right end. */
-const SEAT_LEFT = 25
-const SEAT_WELL_COL = 29
-const SEAT_RIGHT = 108
 
 /** Sign rows above this are the rail; the ropes' knots start here. */
 const SIGN_TOP = 5
@@ -45,11 +36,6 @@ function region(p: Pix, x0: number, x1: number, y0: number, y1: number): Pix {
   const px: Pix['px'] = []
   for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px.push(p.px[y * p.w + x])
   return { w: x1 - x0, h: y1 - y0, px }
-}
-
-function columns(p: Pix, xs: number[]): Pix {
-  const px = Array.from({ length: p.h }, (_, y) => xs.map((x) => p.px[y * p.w + x])).flat()
-  return { w: xs.length, h: p.h, px }
 }
 
 function write(name: string, p: Pix) {
@@ -76,12 +62,6 @@ ROWS.forEach((names, r) =>
       write('signRopeR', region(p, ROPE_COLS[1], ROPE_COLS[1] + 2, ROPE_ROWS[0], ROPE_ROWS[1]))
       return
     }
-    if (name !== 'seatBarSheet') return write(name, p)
-    const xs = [
-      ...Array.from({ length: SEAT_LEFT }, (_, x) => x),
-      ...Array.from({ length: 4 }, () => SEAT_WELL_COL),
-      ...Array.from({ length: p.w - SEAT_RIGHT }, (_, x) => SEAT_RIGHT + x),
-    ]
-    write('seatBar', columns(p, xs))
+    write(name, p)
   }),
 )

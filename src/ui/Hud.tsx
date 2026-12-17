@@ -3,7 +3,6 @@ import { INGREDIENT } from '../art/farm'
 import { ICON, type Sprite, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { darkness, dayNumber, hourOfDay } from '../core/daytime'
-import { seatCapacity } from '../core/economy'
 import { readyIngredient } from '../core/farm'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import type { IngredientId } from '../core/types'
@@ -148,27 +147,6 @@ function LocationSign() {
   )
 }
 
-/** Waiting customers against seats, one cell per seat; the count sits under the bar. */
-function SeatsBar() {
-  const s = controller().state
-  const cap = seatCapacity(s)
-  const used = Math.min(cap, s.queue.length)
-  return (
-    <div class="seats" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
-      <div class="bar seat-bar">
-        <span class="cells">
-          {Array.from({ length: cap }, (_, i) => (
-            <i key={i} class={i < used ? 'on' : undefined} />
-          ))}
-        </span>
-      </div>
-      <span class="cells-count">
-        {used}/{cap}
-      </span>
-    </div>
-  )
-}
-
 /** In-game day count and clock, e.g. "วันที่ 12 · 18:30", on a noon, dusk/dawn or night pill. */
 function DayBadge() {
   const s = controller().state
@@ -220,7 +198,6 @@ function HudBody() {
           <div class="bar cash" aria-live="off">
             <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
-          <SeatsBar />
           <div class="side-btns">
             <GiftButton />
             <MailButton />
