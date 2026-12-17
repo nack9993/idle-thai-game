@@ -224,8 +224,7 @@ function HudBody() {
         </div>
       </header>}
 
-      {/* The shop tutorial points at the cart, which the farm hides. */}
-      {!farm && <Tutorial />}
+      <Tutorial />
 
       {shown && (
         <section

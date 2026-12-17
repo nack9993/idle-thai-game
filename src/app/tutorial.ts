@@ -1,7 +1,8 @@
-import { STATION_BY_ID } from '../core/data'
+import { CROPS, PLANT_IDS, STATION_BY_ID } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { D } from '../core/decimal'
 import { levelCost } from '../core/economy'
+import { isRipe, plotProgress } from '../core/farm'
 import { canPrestige } from '../core/offline'
 import type { GameState, StationId } from '../core/types'
 
@@ -10,10 +11,13 @@ import type { GameState, StationId } from '../core/types'
  * shows once the last is done. Pure: every condition reads GameState only.
  */
 
-export type StepId = 'cook' | 'serve' | 'level' | 'chef' | 'unlock' | 'farm'
+export type StepId = 'cook' | 'serve' | 'level' | 'chef' | 'unlock' | 'farm' | 'sow' | 'harvest'
 
-/** What the hand points at: a slot on the cart, or a HUD element by its `data-tut`. */
-export type Target = { station: StationId } | { dom: string }
+/** A spot in the farm scene: a pen to feed, a plot the selected seed can go into, or a plot to harvest. */
+export type FarmSpot = 'pen' | 'empty-plot' | 'ripe-plot'
+
+/** What the hand points at: a slot on the cart, a spot on the farm, or a HUD element by its `data-tut`. */
+export type Target = { station: StationId } | { farm: FarmSpot } | { dom: string }
 
 export interface Step {
   id: StepId
@@ -32,6 +36,19 @@ const FIRST: StationId = 'moo-ping'
 const SECOND: StationId = 'som-tam'
 
 const short = (s: GameState, cost: Decimal): Decimal | null => (s.cash.gte(cost) ? null : cost.sub(s.cash))
+
+const sown = (s: GameState): boolean => s.farm.plots.some((p) => p.crop !== null)
+/** A new game stocks only meat, so any plant in the pantry was harvested. */
+const hasHarvest = (s: GameState): boolean => PLANT_IDS.some((id) => s.pantry[id] > 0)
+
+/** Whole seconds until the first growing plot is ripe; 0 once one is, or when nothing is sown. */
+function ripeInSec(s: GameState): number {
+  const left = s.farm.plots.flatMap((p, i) => {
+    if (!p.crop) return []
+    return isRipe(s, i) ? 0 : Math.ceil((1 - plotProgress(s, i)) * CROPS[p.crop].growSec)
+  })
+  return left.length ? Math.min(...left) : 0
+}
 
 export const STEPS: readonly Step[] = [
   {
@@ -82,10 +99,25 @@ export const STEPS: readonly Step[] = [
     dish: FIRST,
     need: () => null,
     waiting: () => false,
-    done: (s) =>
-      s.farm.plots.some((p) => p.crop !== null) ||
-      Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
-    targets: [{ dom: 'tab-farm' }],
+    done: (s) => Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
+    targets: [{ farm: 'pen' }, { dom: 'tab-farm' }],
+  },
+  {
+    id: 'sow',
+    dish: SECOND,
+    need: () => null,
+    waiting: () => false,
+    done: (s) => sown(s) || hasHarvest(s),
+    // With a locked seed selected no plot can be sown, so the hand goes to one that can.
+    targets: [{ farm: 'empty-plot' }, { dom: 'seed-open' }, { dom: 'tab-farm' }],
+  },
+  {
+    id: 'harvest',
+    dish: SECOND,
+    need: () => null,
+    waiting: (s) => ripeInSec(s) > 0,
+    done: hasHarvest,
+    targets: [{ farm: 'ripe-plot' }, { dom: 'tab-farm' }],
   },
 ]
 
@@ -101,7 +133,8 @@ export function advance(progress: number, s: GameState): number {
 
 export type TutorialView =
   | { kind: 'point'; step: Step }
-  | { kind: 'wait'; step: Step }
+  /** `sec`: how long the crop still needs; left out while a dish cooks. */
+  | { kind: 'wait'; step: Step; sec?: number }
   | { kind: 'goal'; step: Step; need: Decimal }
   | { kind: 'move' }
   | null
@@ -112,10 +145,12 @@ export type TutorialView =
  */
 export function viewFor(progress: number, s: GameState, moveHintSeen: boolean): TutorialView {
   if (progress >= TUTORIAL_DONE) return !moveHintSeen && canPrestige(s) ? { kind: 'move' } : null
-  const step = STEPS[progress]
+  let step = STEPS[progress]
+  // Nothing in the ground to wait for or harvest (e.g. the shop moved): sow again first.
+  if (step.id === 'harvest' && !sown(s)) step = STEPS.find((x) => x.id === 'sow')!
   const need = step.need(s)
   if (need) return { kind: 'goal', step, need }
-  if (step.waiting(s)) return { kind: 'wait', step }
+  if (step.waiting(s)) return step.id === 'harvest' ? { kind: 'wait', step, sec: ripeInSec(s) } : { kind: 'wait', step }
   return { kind: 'point', step }
 }
 
@@ -124,12 +159,22 @@ export function beforeFirstSale(s: GameState): boolean {
   return s.stars === 0 && s.lifetimeEarned.eq(0)
 }
 
+const DONE = 'done'
+/** Progress used to be stored as an index, when the tutorial ended after `farm`. */
+const LAST_NUMBERED = STEPS.findIndex((x) => x.id === 'farm')
+
+/** Stored by step id, so steps added later never shift a saved value. */
+export function serializeProgress(progress: number): string {
+  return STEPS[progress]?.id ?? DONE
+}
+
 /**
- * Stored progress: a step index, or the tutorial counts as done. A save made before the
+ * Stored progress: a step id (or an index, from older versions), or the tutorial counts as done. A save made before the
  * tutorial existed has no value, so only a brand-new game starts it.
  */
 export function parseProgress(raw: string | null, isNewGame: boolean): number {
   if (raw === null) return isNewGame ? 0 : TUTORIAL_DONE
-  const n = Number(raw)
-  return Number.isInteger(n) && n >= 0 ? Math.min(n, TUTORIAL_DONE) : TUTORIAL_DONE
+  const i = STEPS.findIndex((x) => x.id === raw)
+  if (i >= 0) return i
+  return /^\d+$/.test(raw) && Number(raw) <= LAST_NUMBERED ? Number(raw) : TUTORIAL_DONE
 }

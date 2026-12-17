@@ -188,6 +188,7 @@ function SeedBar({ s }: { s: GameState }) {
             <button
               key={id}
               class={`seed-btn${locked ? ' locked' : ''}`}
+              data-tut={locked ? undefined : 'seed-open'}
               aria-pressed={seed === id}
               aria-label={locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)}`}
               onClick={() => (selectedSeed.value = id)}

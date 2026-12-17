@@ -28,6 +28,18 @@ Ordered by price, so each one is reachable right after the last (Lv 2 moo-ping �
 - A small "ข้าม" (skip) on the bubble ends the tutorial.
 - Dish names come from `dishFor(locationIndex, id)`, not hard-coded, in case a later location ever runs it.
 
+### Farm steps (added 2026-12-17)
+The hand also works on the farm screen. From the shop, each of these points at the Farm tab instead.
+
+| # | id | Points at (on the farm) | Done when |
+|---|---|---|---|
+| 6 | `farm` | first empty pen that can be fed | any pen is running |
+| 7 | `sow` | first empty plot; a growable seed first if the selected one is locked | a plot is sown, or the pantry holds a plant |
+| 8 | `harvest` | first ripe plot; a countdown with no hand while it grows | the pantry holds a plant |
+
+- With nothing sown at `harvest` (e.g. after a move), `sow` shows again.
+- `sfi.tutorial` now stores the step id or `done`. Older values were an index: 0-5 still work, 6 and up mean done.
+
 ## Approach
 - **Logic** `src/app/tutorial.ts`, pure: `STEPS` with `ready(s)`, `done(s)`, `target(s, ui)` and text keys;
   `currentStep(progress, s)` returns the step to show (or a waiting goal, or none). All conditions read

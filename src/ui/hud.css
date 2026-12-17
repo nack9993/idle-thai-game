@@ -194,6 +194,9 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .tut.below .tut-hand { bottom: auto; top: 0; scale: 1 -1; }
 .tut.below .tut-bubble { bottom: auto; top: 48px; }
 .tut-goal { z-index: 20; }
+/* On the farm the goal line sits above the seed bar (FARM_OVERLAY) and points at nothing. */
+.tut-goal.on-farm { bottom: calc(var(--safe-bottom) + 172px); }
+.tut-goal.on-farm::after { content: none; }
 
 /* ---------- Panels: a wood-framed peach card by default ---------- */
 .panel {
