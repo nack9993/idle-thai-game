@@ -2,8 +2,8 @@
  * Customers drawn from an imported sprite sheet rather than built in code.
  * The frames come from tools/importSheet.ts; this file picks which one to show.
  * A sheet character has a walk cycle and, if its sheet has one, a standing pose per view. Every other
- * animation shows the standing pose (else a standing frame picked from the walk), and it has no
- * moods, blinks or outfit swaps.
+ * animation shows the standing pose (else a standing frame picked from the walk), except the fidgets
+ * drawn for it in sheetFidgets.ts, and it has no moods, blinks or outfit swaps.
  */
 import type { Anim, View } from './characters'
 import type { Palette, Sprite } from './pixels'
