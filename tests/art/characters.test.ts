@@ -34,12 +34,16 @@ import {
 } from '../../src/art/characters'
 import { PAL, type Sprite } from '../../src/art/pixels'
 
+/** Right size, and every pixel a known palette key. One `expect` per sprite: one per pixel took most of a minute. */
 function valid(s: Sprite): void {
-  expect(s.rows.length).toBe(s.h)
-  for (const row of s.rows) {
-    expect(row.length).toBe(s.w)
-    for (const ch of row) expect(ch === '.' || ch in (s.pal ?? PAL), `char ${ch}`).toBe(true)
-  }
+  const pal = s.pal ?? PAL
+  const wrong: string[] = []
+  if (s.rows.length !== s.h) wrong.push(`${s.rows.length} rows, not ${s.h}`)
+  s.rows.forEach((row, y) => {
+    if (row.length !== s.w) wrong.push(`row ${y} is ${row.length} wide, not ${s.w}`)
+    for (const ch of row) if (ch !== '.' && !(ch in pal)) wrong.push(`row ${y}: char ${ch}`)
+  })
+  expect(wrong).toEqual([])
 }
 
 describe('customer frames', () => {

@@ -11,7 +11,7 @@ export const th = {
   perDish: 'ต่อจาน',
   hire: 'จ้าง',
   hired: 'จ้างแล้ว',
-  chefFor: 'แม่ครัว',
+  chefFor: 'แม่ครัว {dish}',
   chefDesc: 'ทำอาหารให้อัตโนมัติ',
   waiter: 'เด็กเสิร์ฟ',
   waiterDesc: 'เสิร์ฟอาหารที่เสร็จแล้วให้อัตโนมัติ',
@@ -57,7 +57,6 @@ export const th = {
   collectDouble: 'ดูโฆษณา รับ ×2',
   collectDoubleVip: 'รับ ×2',
   close: 'ปิด',
-  queue: 'คิว',
   gameTitle: 'Rim Tang',
   tagline: 'จากรถเข็นหมูปิ้ง สู่ร้านดังทั้งเมือง',
   play: 'เปิดร้าน',
@@ -154,6 +153,10 @@ export const th = {
   tabFarm: 'ฟาร์ม',
   farmTitle: 'ฟาร์มหลังบ้าน',
   harvestAll: 'เก็บหมด',
+  harvestFullTitle: 'คลังเต็มแล้ว',
+  harvestFullAsk: 'ถ้าเก็บตอนนี้ ของพวกนี้จะเสียไป',
+  harvestFullHint: 'ยังไม่เก็บก็ได้ ของรอที่ฟาร์มได้เรื่อยๆ',
+  harvestFullGo: 'เก็บเลย',
   buyPlot: 'ซื้อแปลง',
   market: 'ตลาด',
   plantLabel: 'ปลูก',
@@ -263,7 +266,7 @@ export const th = {
   warpHours: '{n} ชม.',
   bestValue: 'คุ้มสุด',
   buyVerb: 'ซื้อ',
-  buying: 'กำลังซื้อ…',
+  buying: 'รอสักครู่…',
   owned: 'มีแล้ว',
   restore: 'กู้คืนรายการที่เคยซื้อ',
   restoring: 'กำลังกู้คืน…',
@@ -272,7 +275,8 @@ export const th = {
   thanks_starter: 'ผู้จัดการเริ่มงานแล้ว\nร้านทำเงินตอนออฟไลน์ได้ 6\u00a0ชม.',
   thanks_vip: 'จากนี้รับรางวัลได้ทันที ไม่ต้องดูโฆษณา',
   thanks_doubleIncome: 'ทุกจานได้เงินสองเท่าแล้ว',
-  thanksCash: 'ได้เงิน',
+  farmReady: 'มีของพร้อมเก็บ',
+  warpSold: 'ร้านขายได้ {dishes} จานใน {n}\u00a0ชม.',
   buyPendingTitle: 'รอการอนุมัติ',
   buyPendingBody: 'อนุมัติแล้วของจะเข้าเกมให้เอง',
   buyFailedTitle: 'ทำรายการไม่สำเร็จ',
@@ -298,7 +302,7 @@ export const en: Record<I18nKey, string> = {
   perDish: 'per dish',
   hire: 'Hire',
   hired: 'Hired',
-  chefFor: 'Chef',
+  chefFor: '{dish} chef',
   chefDesc: 'Cooks automatically',
   waiter: 'Waiter',
   waiterDesc: 'Serves finished dishes automatically',
@@ -344,7 +348,6 @@ export const en: Record<I18nKey, string> = {
   collectDouble: 'Watch ad: ×2',
   collectDoubleVip: 'Collect ×2',
   close: 'Close',
-  queue: 'Queue',
   gameTitle: 'Rim Tang',
   tagline: 'From one moo ping cart to the talk of the town',
   play: 'Open shop',
@@ -441,6 +444,10 @@ export const en: Record<I18nKey, string> = {
   tabFarm: 'Farm',
   farmTitle: 'Backyard Farm',
   harvestAll: 'Harvest all',
+  harvestFullTitle: 'Pantry full',
+  harvestFullAsk: 'Harvest now and you lose these',
+  harvestFullHint: 'They can wait on the farm until the pantry has room.',
+  harvestFullGo: 'Harvest anyway',
   buyPlot: 'Buy plot',
   market: 'Market',
   plantLabel: 'Plant',
@@ -550,7 +557,7 @@ export const en: Record<I18nKey, string> = {
   warpHours: '{n} h',
   bestValue: 'Best value',
   buyVerb: 'Buy',
-  buying: 'Buying…',
+  buying: 'Please wait…',
   owned: 'Owned',
   restore: 'Restore purchases',
   restoring: 'Restoring…',
@@ -559,7 +566,8 @@ export const en: Record<I18nKey, string> = {
   thanks_starter: 'Your manager is at work.\nThe shop now earns for 6 h while you are away.',
   thanks_vip: 'Rewards are instant from now on, no ads.',
   thanks_doubleIncome: 'Every dish now pays twice.',
-  thanksCash: 'You got',
+  farmReady: 'Ready to collect',
+  warpSold: 'Your shop sold {dishes} dishes in {n}\u00a0h',
   buyPendingTitle: 'Waiting for approval',
   buyPendingBody: 'It will arrive in the game once approved.',
   buyFailedTitle: 'That did not work',
@@ -589,6 +597,11 @@ const isLang = (s: string | null): s is Lang => s === 'th' || s === 'en'
 export function parseLang(raw: string | null, deviceLangs: readonly string[]): Lang {
   if (isLang(raw)) return raw
   return deviceLangs.map((tag) => tag.toLowerCase().split('-')[0]).find(isLang) ?? 'en'
+}
+
+/** The name of a dish or location in the player's language. */
+export function nameOf(item: { nameTh: string; nameEn: string }, lang: Lang = current): string {
+  return lang === 'th' ? item.nameTh : item.nameEn
 }
 
 export function t(key: I18nKey, lang: Lang = current): string {

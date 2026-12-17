@@ -91,7 +91,7 @@ function Receipt() {
         head={
           <>
             <span class="home-receipt-name">
-              {shopNameOrDefault(s.shopName)}
+              {shopNameOrDefault(s.shopName, getLang())}
               <button class="home-rename" onClick={() => (nameDialog.value = 'rename')}>
                 {t('rename')}
               </button>
@@ -115,8 +115,9 @@ function syncTime(ms: number): string {
 }
 
 /** Who is signed in, when the save last reached the cloud, and link or sign-out buttons. */
-function AccountRow({ actions, onDelete }: { actions: CloudActions; onDelete: () => void }) {
-  const [busy, setBusy] = useState(false)
+function AccountRow({ actions, busy, setBusy }: { actions: CloudActions; busy: boolean; setBusy: (busy: boolean) => void }) {
+  // Subscribe: signals skip re-rendering when no prop changed, which would miss a language switch.
+  void version.value
   const [failed, setFailed] = useState(false)
   const a = account.value
   const synced = lastSync.value
@@ -154,14 +155,9 @@ function AccountRow({ actions, onDelete }: { actions: CloudActions; onDelete: ()
                 </button>
               </>
             ) : (
-              <>
-                <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.signOut())}>
-                  <span class="btn-verb">{t('signOut')}</span>
-                </button>
-                <button class="home-reset account-delete" disabled={busy} onClick={onDelete}>
-                  {t('deleteAccount')}
-                </button>
-              </>
+              <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.signOut())}>
+                <span class="btn-verb">{t('signOut')}</span>
+              </button>
             )}
           </div>
         )}
@@ -378,6 +374,8 @@ function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; 
     storyOpen.value = 'replay'
   }
   const { item: shown, leaving } = usePresence(open ? true : null)
+  // Linking or signing out: the account must not be deleted meanwhile.
+  const [accountBusy, setAccountBusy] = useState(false)
   useEffect(() => {
     if (!open) return
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -387,6 +385,7 @@ function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; 
   if (!shown) return null
   const lang = getLang()
   const actions = cloudActions.value
+  const canDelete = actions !== null && account.value !== null && !account.value.anonymous
   return (
     <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="panel modal settings" role="dialog" aria-modal="true" aria-labelledby="settings-title">
@@ -410,7 +409,7 @@ function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; 
             <span>{t('haptics')}</span>
             <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
           </div>
-          {actions && <AccountRow actions={actions} onDelete={onDeleteAccount} />}
+          {actions && <AccountRow actions={actions} busy={accountBusy} setBusy={setAccountBusy} />}
           {ads?.privacyOptionsRequired() && (
             <div class="settings-row">
               <span>{t('adPrivacy')}</span>
@@ -425,16 +424,23 @@ function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; 
               <span class="btn-verb">{t('storyReplay')}</span>
             </button>
           </div>
-          <div class="settings-foot">
-            {onReset && (
-              <button class="home-reset" onClick={onReset}>
-                {t('newGame')}
-              </button>
-            )}
-            <button class="btn" onClick={onClose}>
-              <span class="btn-verb">{t('done')}</span>
-            </button>
-          </div>
+          {(onReset || canDelete) && (
+            <div class="settings-danger">
+              {onReset && (
+                <button class="home-reset" onClick={onReset}>
+                  {t('newGame')}
+                </button>
+              )}
+              {canDelete && (
+                <button class="home-reset" disabled={accountBusy} onClick={onDeleteAccount}>
+                  {t('deleteAccount')}
+                </button>
+              )}
+            </div>
+          )}
+          <button class="btn settings-done" onClick={onClose}>
+            <span class="btn-verb">{t('done')}</span>
+          </button>
         </div>
       </div>
     </div>

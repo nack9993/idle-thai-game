@@ -1,4 +1,4 @@
-import { Application, Assets, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Text, Texture, TilingSprite } from 'pixi.js'
+import { Application, Assets, Container, Graphics, GraphicsContext, Rectangle, Sprite as PixiSprite, Text, Texture, TilingSprite } from 'pixi.js'
 import { darkness, hourOfDay } from '../core/daytime'
 import { bakeLightmap, characterTint, type Light, lightAt, NIGHT_ALPHA, NIGHT_RGB } from './lightmap'
 import { type LocationTheme, type Paint, stageOf, themeFor } from './themes'
@@ -59,7 +59,7 @@ import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } fr
 import { visitorLook } from './visitorLook'
 import { DECOR } from '../art/decor'
 import { CashText } from './cashText'
-import { DEFAULT_SHOP_NAME, shopNameOrDefault } from '../core/shopName'
+import { DEFAULT_SHOP_NAMES, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
@@ -350,6 +350,7 @@ const THAI_FONT = '"Chakra Petch", system-ui, sans-serif'
 
 export class ShopScene {
   onStationTap: (id: StationId) => void = () => {}
+  onCustomerTap: (customerId: number) => void = () => {}
   onSignTap: () => void = () => {}
   /** Text of the serve float's market line, e.g. "ตลาด −฿0.3" (cost already formatted). */
   /** Formats the amounts in serve floats; finer than the cost labels. */
@@ -472,7 +473,7 @@ export class ShopScene {
     this.world.addChild(this.bgTiles, this.bg, this.cart, this.decorStreet, this.night, this.skyNight, this.nightLit, this.glowLayer, this.people, this.fx)
     app.stage.addChild(this.world, this.labels)
     this.sign = new Text({
-      text: DEFAULT_SHOP_NAME,
+      text: DEFAULT_SHOP_NAMES.th,
       style: { fontFamily: THAI_FONT, fontWeight: '700', fontSize: 16, fill: C.redDark },
     })
     this.sign.anchor.set(0.5)
@@ -698,9 +699,10 @@ export class ShopScene {
 
   // ---------- state sync ----------
 
-  sync(s: GameState): void {
+  /** `lang` names a shop the player has not named. */
+  sync(s: GameState, lang: 'th' | 'en'): void {
     this.locationIndex = s.locationIndex
-    const name = shopNameOrDefault(s.shopName)
+    const name = shopNameOrDefault(s.shopName, lang)
     if (name !== this.sign.text) {
       this.sign.text = name
       this.fitSign()
@@ -939,6 +941,11 @@ export class ShopScene {
     const patience = new Graphics()
     patience.position.set(-8, -56)
     orderBox.addChild(bubble, dish, patience)
+    orderBox.eventMode = 'static'
+    orderBox.cursor = 'pointer'
+    // Generous target: the bubble and bar, out to the neighbours' bubbles and down over the head.
+    orderBox.hitArea = new Rectangle(-12, -57, 24, 34)
+    orderBox.on('pointertap', () => this.onCustomerTap(c.id))
     const emote = new Container()
     const emoteBubble = new Graphics(spriteContext('emote-bubble', EMOTE_BUBBLE))
     const emoteIcon = new Graphics()

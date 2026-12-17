@@ -4,6 +4,17 @@ import { SHEET_CUSTOMERS, SHEET_IDLE_FRAME, SHEET_IDS, SHEET_WALK_FPS, sheetFram
 import { ARCHETYPE_SHEETS, archetypeLook } from '../../src/render/customerLook'
 import { ARCHETYPES } from '../../src/core/customers'
 
+/** A square cell of known palette keys. One `expect` per frame: one per pixel is slow. */
+function fullCell(rows: readonly string[], cell: number, keys: ReadonlySet<string>): void {
+  const wrong: string[] = []
+  if (rows.length !== cell) wrong.push(`${rows.length} rows, not ${cell}`)
+  rows.forEach((row, y) => {
+    if (row.length !== cell) wrong.push(`row ${y} is ${row.length} wide, not ${cell}`)
+    for (const c of row) if (!keys.has(c)) wrong.push(`row ${y}: unknown key ${c}`)
+  })
+  expect(wrong).toEqual([])
+}
+
 describe('sheet customers', () => {
   for (const id of SHEET_IDS) {
     const ch = SHEET_CUSTOMERS[id]
@@ -13,11 +24,7 @@ describe('sheet customers', () => {
       for (const view of VIEWS) {
         expect(ch.walk[view].length).toBeGreaterThan(0)
         for (const rows of ch.walk[view]) {
-          expect(rows).toHaveLength(ch.cell)
-          for (const row of rows) {
-            expect(row).toHaveLength(ch.cell)
-            for (const c of row) expect(keys.has(c), `unknown key ${c}`).toBe(true)
-          }
+          fullCell(rows, ch.cell, keys)
         }
       }
     })
@@ -57,11 +64,7 @@ describe('sheet customers', () => {
         const keys = new Set(['.', ...Object.keys(ch.palette)])
         for (const view of VIEWS) {
           const rows = idle[view]
-          expect(rows).toHaveLength(ch.cell)
-          for (const row of rows) {
-            expect(row).toHaveLength(ch.cell)
-            for (const c of row) expect(keys.has(c), `unknown key ${c}`).toBe(true)
-          }
+          fullCell(rows, ch.cell, keys)
           let lowest = rows.length - 1
           while (lowest > 0 && /^\.+$/.test(rows[lowest])) lowest--
           expect(lowest).toBe(ch.footRow)

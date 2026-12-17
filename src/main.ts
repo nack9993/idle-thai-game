@@ -4,7 +4,7 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { buyPlot, collectPen, harvest, startPen, tapStation } from './core/actions'
+import { buyPlot, collectPen, harvest, startPen, tapCustomer, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
 import { canGrow, isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
@@ -26,13 +26,13 @@ import { ShopScene } from './render/scene'
 import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
 import { Hud } from './ui/Hud'
 import { measureSafeInsets } from './ui/safeInsets'
-import { LANG_KEY, parseLang, setLang, t } from './ui/i18n'
+import { getLang, LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -101,16 +101,23 @@ async function boot() {
       bump()
     }
   }
+  /** Runs a tap that cooks or serves, with its animation and sound. */
+  const shopTap = (fn: (s: GameState) => GameEvent[]) => {
+    const events = controller.dispatch(fn)
+    scene.play(events)
+    feedback.emitAll(cuesFromTap(events))
+    bump()
+  }
   scene.onStationTap = (id) => {
     if (homeOpen.value) return
     if (controller.state.stations[id].level === 0) {
       unlockPrompt.value = id
       return
     }
-    const events = controller.dispatch((s) => tapStation(s, id))
-    scene.play(events)
-    feedback.emitAll(cuesFromTap(events))
-    bump()
+    shopTap((s) => tapStation(s, id))
+  }
+  scene.onCustomerTap = (id) => {
+    if (!homeOpen.value) shopTap((s) => tapCustomer(s, id))
   }
   // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
   const farm = new FarmScene(app, formatPriceTag, devicePixelRatio)
@@ -138,7 +145,7 @@ async function boot() {
       return
     }
     seedTray.value = plot.crop === null ? tapEmptyPlot(i) : null
-    if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
+    if (isRipe(s, i)) harvestOrAsk({ plot: i }, () => farmHarvest((x) => harvest(x, i)))
   })
   farm.onPenTap((a) => {
     const s = controller.state
@@ -148,7 +155,7 @@ async function boot() {
       feedback.emit('deny')
       if (!canGrow(s, a)) farmTip.value = { pen: a }
     }
-    else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
+    else if (penReady(s, a)) harvestOrAsk({ pen: a }, () => farmHarvest((x) => collectPen(x, a)))
   })
   farm.onObjectTap((id) => {
     seedTray.value = farmTip.value = null
@@ -188,7 +195,7 @@ async function boot() {
     scene.play(events)
     farm.play(events)
     if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
-    scene.sync(controller.state)
+    scene.sync(controller.state, getLang())
     scene.update(dt)
     farm.update(dt, controller.state)
     if (controller.stepCount !== before) bump()

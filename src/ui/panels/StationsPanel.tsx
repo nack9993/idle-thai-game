@@ -6,7 +6,7 @@ import { recipeFor } from '../../core/farm'
 import type { IngredientId } from '../../core/types'
 import { globalMultiplier, levelCost, profitPerDish } from '../../core/economy'
 import { formatCash } from '../format'
-import { type I18nKey, t } from '../i18n'
+import { type I18nKey, nameOf, t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
 import { actCue, controller, version } from '../store'
 
@@ -24,7 +24,7 @@ export function StationsPanel() {
           <li class="row" key={def.id}>
             <span class={`slot${locked ? ' locked' : ''}`}><PixelIcon sprite={DISH[dish.id]} scale={1.5} /></span>
             <div class="info">
-              <b>{dish.nameTh}</b>
+              <b>{nameOf(dish)}</b>
               <small>
                 {locked ? '—' : `Lv ${st.level} · ${formatCash(profitPerDish(def, st.level).mul(globalMultiplier(s)))} ${t('perDish')}`}
                 {(Object.entries(recipeFor(s, def.id)) as [IngredientId, number][]).map(([id, need]) => {

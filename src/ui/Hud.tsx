@@ -1,9 +1,11 @@
 import { feedback } from '../app/feedback'
+import { INGREDIENT } from '../art/farm'
 import { ICON, type Sprite, TAB_ICON } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { darkness, dayNumber, hourOfDay } from '../core/daytime'
-import { seatCapacity } from '../core/economy'
+import { readyIngredient } from '../core/farm'
 import { canPrestige, nextLeaseCost } from '../core/offline'
+import type { IngredientId } from '../core/types'
 import { formatCash } from './format'
 import { getLang, type I18nKey, t } from './i18n'
 import { Home } from './Home'
@@ -11,6 +13,7 @@ import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
 import { Tutorial } from './Tutorial'
+import { HarvestModal } from './HarvestModal'
 import { UnlockModal } from './UnlockModal'
 import { VisitorModal } from './VisitorModal'
 import { BoostChips } from './BoostChips'
@@ -40,7 +43,8 @@ const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
   pantry: { icon: TAB_ICON.crate, label: 'tabPantry', skin: 'crate' },
 }
 
-function SlotButton({ icon, label, tut, open, onToggle }: { icon: Sprite; label: I18nKey; tut: string; open: boolean; onToggle: () => void }) {
+/** `ready` is something to collect behind this button, shown in a bubble on its corner. */
+function SlotButton({ icon, label, tut, open, ready = null, onToggle }: { icon: Sprite; label: I18nKey; tut: string; open: boolean; ready?: IngredientId | null; onToggle: () => void }) {
   return (
     <button
       class={`slot-btn${open ? ' pressed' : ''}`}
@@ -52,6 +56,11 @@ function SlotButton({ icon, label, tut, open, onToggle }: { icon: Sprite; label:
       }}
     >
       <PixelIcon sprite={icon} scale={1.5} />
+      {ready && (
+        <span class="slot-ready" role="img" aria-label={t('farmReady')}>
+          <span><PixelIcon sprite={INGREDIENT[ready]} scale={1.5} /></span>
+        </span>
+      )}
       <span class="slot-label">{t(label)}</span>
     </button>
   )
@@ -61,7 +70,10 @@ function TabButton({ id }: { id: 'farm' | 'pantry' }) {
   const open = openTab.value === id
   // The farm's own button also leads back out, which the tutorial points at separately.
   const tut = id === 'farm' && open ? 'leave-farm' : `tab-${id}`
-  return <SlotButton icon={TABS[id].icon} label={TABS[id].label} tut={tut} open={open} onToggle={() => (openTab.value = open ? null : id)} />
+  // Subscribe: signals skip re-rendering when no prop changed, and crops ripen on their own.
+  void version.value
+  const ready = id === 'farm' && !open ? readyIngredient(controller().state) : null
+  return <SlotButton ready={ready} icon={TABS[id].icon} label={TABS[id].label} tut={tut} open={open} onToggle={() => (openTab.value = open ? null : id)} />
 }
 
 /** Shop, staff and decor share one button; it opens whichever of them was used last. */
@@ -135,27 +147,6 @@ function LocationSign() {
   )
 }
 
-/** Waiting customers against seats, one cell per seat; the count sits under the bar. */
-function SeatsBar() {
-  const s = controller().state
-  const cap = seatCapacity(s)
-  const used = Math.min(cap, s.queue.length)
-  return (
-    <div class="seats" role="img" aria-label={`${t('queue')} ${used}/${cap}`}>
-      <div class="bar seat-bar">
-        <span class="cells">
-          {Array.from({ length: cap }, (_, i) => (
-            <i key={i} class={i < used ? 'on' : undefined} />
-          ))}
-        </span>
-      </div>
-      <span class="cells-count">
-        {used}/{cap}
-      </span>
-    </div>
-  )
-}
-
 /** In-game day count and clock, e.g. "วันที่ 12 · 18:30", on a noon, dusk/dawn or night pill. */
 function DayBadge() {
   const s = controller().state
@@ -207,7 +198,6 @@ function HudBody() {
           <div class="bar cash" aria-live="off">
             <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
-          <SeatsBar />
           <div class="side-btns">
             <GiftButton />
             <MailButton />
@@ -266,6 +256,7 @@ function HudBody() {
 
       <LocationMap />
       <UnlockModal />
+      <HarvestModal />
       <VisitorModal />
       <OfflineModal />
       <GiftShop />

@@ -4,7 +4,7 @@ import { hireChef, hireManager } from '../../src/core/actions'
 import { D } from '../../src/core/decimal'
 import { offlineIncomePerSec } from '../../src/core/offline'
 import {
-  cookSec, cookSecFor, globalMultiplier, levelCost, milestonesReached, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec, tierValue, upgradeCost,
+  cookSec, cookSecFor, globalMultiplier, levelCost, milestonesReached, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec, steadyDishesPerSec, steadyIncomePerSec, tierValue, upgradeCost,
 } from '../../src/core/economy'
 import { createInitialState } from '../../src/core/state'
 import type { GameState } from '../../src/core/types'
@@ -15,6 +15,35 @@ const somTam = STATION_BY_ID['som-tam']
 function makeState(over: Partial<GameState> = {}): GameState {
   return { ...createInitialState(0), ...over }
 }
+
+describe('steadyDishesPerSec', () => {
+  it('follows the customers when the cooks keep up', () => {
+    const s = makeState()
+    expect(steadyDishesPerSec(s, false)).toBeCloseTo(1 / spawnIntervalSec(s))
+  })
+
+  it('follows the cooks when the customers come faster', () => {
+    const s = makeState({ boosts: { rush: 60 } })
+    expect(spawnIntervalSec(s)).toBeLessThan(cookSec(mooPing, 1))
+    expect(steadyDishesPerSec(s, false)).toBeCloseTo(1 / cookSec(mooPing, 1))
+  })
+
+  it('never outnumbers the customers, even when the pricier dish holds the income back', () => {
+    const s = makeState()
+    s.stations['som-tam'].level = 1
+    expect(steadyDishesPerSec(s, false)).toBeCloseTo(1 / spawnIntervalSec(s))
+  })
+
+  it('times the price of a dish gives the income', () => {
+    const s = makeState()
+    const price = profitPerDish(mooPing, 1).mul(globalMultiplier(s))
+    expect(price.mul(steadyDishesPerSec(s, false)).toNumber()).toBeCloseTo(steadyIncomePerSec(s, false).toNumber())
+  })
+
+  it('is zero when nobody cooks', () => {
+    expect(steadyDishesPerSec(makeState(), true)).toBe(0)
+  })
+})
 
 describe('economy', () => {
   it('counts milestones reached', () => {

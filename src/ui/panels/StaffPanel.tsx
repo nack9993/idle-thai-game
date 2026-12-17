@@ -5,7 +5,7 @@ import { D } from '../../core/decimal'
 import { hasPerk } from '../../core/perks'
 import type { GameState } from '../../core/types'
 import { formatCash } from '../format'
-import { t } from '../i18n'
+import { nameOf, t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
 import { actCue, controller, version } from '../store'
 
@@ -44,7 +44,7 @@ export function StaffPanel() {
           key={def.id}
           tut={`hire-chef-${def.id}`}
           icon={ICON.chef}
-          title={`${t('chefFor')} ${dishFor(s.locationIndex, def.id).nameTh}`}
+          title={t('chefFor').replace('{dish}', nameOf(dishFor(s.locationIndex, def.id)))}
           desc={t('chefDesc')}
           cost={def.chefCost}
           hired={s.stations[def.id].hasChef}

@@ -5,7 +5,7 @@ import { dishFor } from '../../core/data'
 import { dishesUsing, isInDemand, pantryCap, sellPrice, shownIngredients } from '../../core/farm'
 import type { IngredientId } from '../../core/types'
 import { formatCashFine } from '../format'
-import { type I18nKey, t } from '../i18n'
+import { type I18nKey, nameOf, t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
 import { actCue, controller, version } from '../store'
 
@@ -52,7 +52,7 @@ export function PantryPanel() {
                         ...uses.map(({ def, units }) => {
                           const dish = dishFor(s.locationIndex, def.id)
                           return (
-                            <span class="recipe-item" key={def.id} aria-label={`${dish.nameTh} ×${units}`}>
+                            <span class="recipe-item" key={def.id} aria-label={`${nameOf(dish)} ×${units}`}>
                               <PixelIcon sprite={DISH[dish.id]} scale={0.75} />×{units}
                             </span>
                           )

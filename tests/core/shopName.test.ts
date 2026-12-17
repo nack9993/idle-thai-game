@@ -3,7 +3,7 @@ import { prestige, renameShop } from '../../src/core/actions'
 import { LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { checksum, deserialize, serialize } from '../../src/core/save'
-import { cleanShopName, SHOP_NAME_MAX } from '../../src/core/shopName'
+import { cleanShopName, DEFAULT_SHOP_NAMES, SHOP_NAME_MAX, shopNameOrDefault } from '../../src/core/shopName'
 import { createInitialState } from '../../src/core/state'
 
 describe('cleanShopName', () => {
@@ -15,6 +15,21 @@ describe('cleanShopName', () => {
   it('caps the length, Thai marks included', () => {
     const long = 'หมูปิ้งป้าแดงอร่อยที่สุดในซอย'
     expect(Array.from(cleanShopName(long)).length).toBe(SHOP_NAME_MAX)
+  })
+})
+
+describe('shopNameOrDefault', () => {
+  it('names an unnamed shop in the language of the game', () => {
+    expect(shopNameOrDefault('', 'th')).toBe('อร่อยริมทาง')
+    expect(shopNameOrDefault('', 'en')).toBe('Tasty Street Eats')
+  })
+
+  it("keeps the player's own name in every language", () => {
+    expect(shopNameOrDefault('ร้านป้าแดง', 'en')).toBe('ร้านป้าแดง')
+  })
+
+  it('has defaults the player could have typed', () => {
+    for (const name of Object.values(DEFAULT_SHOP_NAMES)) expect(cleanShopName(name)).toBe(name)
   })
 })
 

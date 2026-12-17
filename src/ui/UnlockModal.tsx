@@ -3,7 +3,7 @@ import { buyStationLevel, canAfford } from '../core/actions'
 import { dishFor, STATION_BY_ID } from '../core/data'
 import { globalMultiplier, levelCost, profitPerDish } from '../core/economy'
 import { formatCash } from './format'
-import { t } from './i18n'
+import { nameOf, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { actCue, controller, unlockPrompt, version } from './store'
@@ -31,7 +31,7 @@ export function UnlockModal() {
     <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && close()}>
       <div class="panel modal" role="dialog" aria-labelledby="unlock-title">
         <h2 id="unlock-title" class="panel-title">
-          {t('unlock')} {view.dish.nameTh}
+          {t('unlock')} {nameOf(view.dish)}
         </h2>
         <div class="panel-body">
           <p class="big unlock-dish">

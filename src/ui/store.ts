@@ -4,7 +4,7 @@ import { type SeedTap, type SeedTray } from '../app/seedTray'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
 import { createMailbox } from '../app/mailbox'
-import { createShop } from '../app/shop'
+import { createShop, type WarpPay } from '../app/shop'
 import { storeBackend } from '../platform/iap'
 import { fetchMail } from '../platform/mail'
 import { localStorageStore } from '../platform/storage'
@@ -17,8 +17,9 @@ import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import { spawnIntervalSec } from '../core/economy'
+import { type HarvestSpot, harvestWaste } from '../core/farm'
 import { plant } from '../core/actions'
-import type { AnimalId, GameState, StationId } from '../core/types'
+import type { AnimalId, GameState, IngredientId, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
@@ -49,6 +50,17 @@ export const offlineReward = signal<Decimal | null>(null)
 export const mapOpen = signal(false)
 /** Locked station the player tapped on the cart; drives the unlock dialog. */
 export const unlockPrompt = signal<StationId | null>(null)
+/** A harvest that would be thrown away because its shelf is full, waiting for the player to confirm; `run` does it. */
+export const harvestPrompt = signal<{ lost: Partial<Record<IngredientId, number>>; run: () => void } | null>(null)
+
+/** Harvests `spot` with `run`, asking first when its shelf is full. */
+export function harvestOrAsk(spot: HarvestSpot, run: () => void): void {
+  const lost = harvestWaste(controller().state, spot)
+  if (!lost) return run()
+  feedback.emit('open')
+  harvestPrompt.value = { lost, run }
+}
+
 /** The visitor's offer is open; they wait by the cart until it is claimed or turned down. */
 export const visitorPrompt = signal(false)
 /** Title screen shown on every launch; a saved shop runs behind it, a new one waits (see `shopHeld`). */
@@ -161,9 +173,7 @@ export const shop =
     store: localStorageStore,
     changed: bump,
     save: () => controller().save(),
-    recovered: (cash) => {
-      shopNotice.value = { ok: true, title: t('thanksTitle'), body: `${t('thanksCash')} ${formatCash(cash)}` }
-    },
+    recovered: (paid) => (shopNotice.value = warpNotice(paid)),
   })
 export const giftShopOpen = signal(false)
 export const GIFT_SEEN_KEY = 'sfi.giftShop.seen'
@@ -181,8 +191,14 @@ export const mailbox = createMailbox({
 })
 export const mailOpen = signal(false)
 export const starterOfferOpen = signal(false)
-/** How the last purchase or restore ended; set until the player dismisses it. */
-export const shopNotice = signal<{ ok: boolean; title: string; body: string } | null>(null)
+/** How the last purchase or restore ended; set until the player dismisses it. `cash` is what a time-warp paid, ready to show. */
+export const shopNotice = signal<{ ok: boolean; title: string; body: string; cash?: string } | null>(null)
+
+/** The notice for a time-warp paid out: the cash, and the dishes it stands for. */
+export function warpNotice({ cash, dishes, hours }: WarpPay): { ok: boolean; title: string; body: string; cash: string } {
+  const body = t('warpSold').replace('{dishes}', dishes.toLocaleString('en-US')).replace('{n}', String(hours))
+  return { ok: true, title: t('thanksTitle'), body, cash: `+${formatCash(cash)}` }
+}
 
 /** In the shop with nothing on top of it, so an offer may open without interrupting. */
 export function screenClear(): boolean {

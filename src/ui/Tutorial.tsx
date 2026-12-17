@@ -25,6 +25,7 @@ import {
   starterOfferOpen,
   stationRect,
   tutorialStep,
+  harvestPrompt,
   unlockPrompt,
   version,
 } from './store'
@@ -187,7 +188,7 @@ export function Tutorial() {
   }, [targetKey])
 
   if (!view || offlineReward.value || mapOpen.value || giftShopOpen.value || starterOfferOpen.value || shopNotice.value) return null
-  if (farmPopover.value) return null
+  if (farmPopover.value || harvestPrompt.value) return null
   // A modal covers the cart; only the unlock step points into it.
   if (unlockPrompt.value && !(view.kind === 'point' && view.step.id === 'unlock')) return null
 
