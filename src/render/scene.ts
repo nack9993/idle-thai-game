@@ -53,6 +53,7 @@ import { dishFor, STATIONS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import { cookSec, levelCost, patienceSec } from '../core/economy'
 import { SHEET_CUSTOMERS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
+import { drawnFidgets, sheetFidgetFrame, sheetFidgetSec } from '../art/sheetFidgets'
 import type { ArchetypeId } from '../core/customers'
 import type { BoostId, Customer, GameEvent, GameState, StationId, UpgradeId } from '../core/types'
 import { visitorLook } from './visitorLook'
@@ -181,6 +182,8 @@ function dishContextOf(key: string, s: Sprite, swap: Palette = {}): GraphicsCont
   return ctx
 }
 
+/** The anger mark over a customer is drawn smaller than the other emotes. */
+const ANGER_DRAW = 0.55
 /** Order bubble: the drawn ORDER_BUBBLE, its ring recoloured. Drawn at EMOTE_DRAW. */
 function bubbleContext(ring: number = C.bubbleRing): GraphicsContext {
   return spriteContext(`bubble:${ring}`, ORDER_BUBBLE, ring === C.bubbleRing ? {} : { o: ring })
@@ -1012,11 +1015,11 @@ export class ShopScene {
     if (view !== 'back') return 'idle'
     if (v.fidget) {
       // Done once the clock would wrap past its last frame.
-      if (v.anim === v.fidget && v.animClock + dtSec >= fidgetSec(v.fidget)) {
+      if (v.anim === v.fidget && v.animClock + dtSec >= ((v.sheet && sheetFidgetSec(v.sheet, v.fidget)) ?? fidgetSec(v.fidget))) {
         v.fidget = null
         v.fidgetIn = fidgetGap(v.seed, ++v.fidgets, v.archetype)
       }
-    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood, v.archetype)
+    } else if ((v.fidgetIn -= dtSec) <= 0) v.fidget = pickFidget(v.seed, v.fidgets, v.feeling.mood, v.archetype, v.sheet ? drawnFidgets(v.sheet) : [])
     return v.fidget ?? 'wait'
   }
 
@@ -1034,14 +1037,15 @@ export class ShopScene {
     let sprite: () => Sprite
     let shape: string
     if (v.sheet) {
-      // A sheet character only walks; anything else shows its standing frame.
+      // A sheet character walks and plays the fidgets drawn for it; anything else shows its standing frame.
       const id = v.sheet
       const sf = sheetFrameIndex(id, view, anim, v.animClock)
-      shape = `sheet:${id}:${view}:${sf}`
-      sprite = () => sheetSprite(id, view, sf)
+      const fidget = anim === v.fidget && view === 'back' ? sheetFidgetFrame(id, v.fidget, v.animClock) : null
+      shape = fidget ? `sheet:${fidget.key}` : `sheet:${id}:${view}:${sf}`
+      sprite = () => fidget?.sprite ?? sheetSprite(id, view, sf)
       if (shape !== v.key) {
         v.key = shape
-        v.body.context = spriteContext(shape, sprite(), SHEET_CUSTOMERS[id].palette)
+        v.body.context = spriteContext(shape, sprite(), fidget?.palette ?? SHEET_CUSTOMERS[id].palette)
       }
       v.body.y = v.rim.y = -SHEET_CUSTOMERS[id].footRow
     } else {
@@ -1070,6 +1074,9 @@ export class ShopScene {
       if (emote) {
         v.emoteBubble.visible = EMOTES[emote].bubble
         v.emoteIcon.context = spriteContext(`emote:${emote}`, EMOTES[emote].icon)
+        // The anger mark stays on for a long wait, so it sits small at the corner of the head, clear of the fidgets.
+        v.emote.x = emote === 'anger' ? 3 : -8
+        v.emote.scale.set(emote === 'anger' ? ANGER_DRAW : EMOTE_DRAW)
       }
     }
     v.emote.y = -33 - (Math.floor(this.clock * 3 + v.seed) % 2)
@@ -1378,7 +1385,8 @@ export class ShopScene {
         if (v.t >= 1 && v.path.length > 0) this.startLeg(v, v.path.shift()!)
         continue
       }
-      const view = queueView(this.clock, v.seed)
+      // Sheet characters have no head turn, so a glance would flip the whole body sideways: they keep facing the cart.
+      const view = v.sheet ? 'back' : queueView(this.clock, v.seed)
       this.pose(v, view, this.queueAnim(v, view, dtSec), v.feeling.mood, v.feeling.emote, dtSec)
     }
 

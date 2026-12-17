@@ -20,7 +20,7 @@ export interface Feeling {
 export function queueFeeling(waitedSec: number, dishReady: boolean, archetype?: ArchetypeId): Feeling {
   if (dishReady) return { mood: 'excited', emote: archetype === 'foodie' ? 'heart' : 'excl' }
   if (waitedSec >= ANGRY_SEC) return { mood: 'angry', emote: 'anger' }
-  if (waitedSec >= BORED_SEC) return { mood: 'bored', emote: 'dots' }
+  if (waitedSec >= BORED_SEC) return { mood: 'bored', emote: null }
   return { mood: 'neutral', emote: null }
 }
 
@@ -91,11 +91,14 @@ export function fidgetGap(seed: number, n: number, archetype?: ArchetypeId): num
   return lo + (mixHash(seed * 131 + n * 7919) % 1000) / 1000 * (hi - lo)
 }
 
-/** Which fidget comes `n`th. Bored and angry customers mostly tap their foot. */
-export function pickFidget(seed: number, n: number, mood: Mood, archetype?: ArchetypeId): Fidget {
+/**
+ * Which fidget comes `n`th. Bored and angry customers mostly tap their foot.
+ * `drawn` lists the fidgets a sheet character has frames for; if it has any, only those are picked.
+ */
+export function pickFidget(seed: number, n: number, mood: Mood, archetype?: ArchetypeId, drawn: readonly Fidget[] = []): Fidget {
   const r = mixHash(seed * 977 + n * 31 + 5)
-  if ((mood === 'bored' || mood === 'angry') && r % 3 !== 0) return 'tap'
-  const pool = idleStyle(archetype).fidgets
+  if ((mood === 'bored' || mood === 'angry') && r % 3 !== 0 && (drawn.length === 0 || drawn.includes('tap'))) return 'tap'
+  const pool = drawn.length > 0 ? drawn : idleStyle(archetype).fidgets
   return pool[r % pool.length]
 }
 
