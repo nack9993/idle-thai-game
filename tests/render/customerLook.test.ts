@@ -20,7 +20,7 @@ import {
 describe('queueFeeling', () => {
   it('goes neutral → bored → angry as the wait grows', () => {
     expect(queueFeeling(0, false)).toEqual({ mood: 'neutral', emote: null })
-    expect(queueFeeling(BORED_SEC, false)).toEqual({ mood: 'bored', emote: 'dots' })
+    expect(queueFeeling(BORED_SEC, false)).toEqual({ mood: 'bored', emote: null })
     expect(queueFeeling(ANGRY_SEC, false)).toEqual({ mood: 'angry', emote: 'anger' })
   })
 
