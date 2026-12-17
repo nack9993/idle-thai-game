@@ -71,6 +71,7 @@ export function globalMultiplier(state: GameState): Decimal {
     .mul(1 + 0.1 * state.stars)
     .mul(tierValue('tips', state.upgrades.tips))
     .mul(boostActive(state, 'income') ? BOOST_FACTOR : 1)
+    .mul(state.perks.doubleIncome ? 2 : 1)
 }
 
 /**

@@ -4,12 +4,16 @@ import {
   GoogleAuthProvider,
   OAuthProvider,
   connectAuthEmulator,
+  deleteUser as fbDeleteUser,
   getAuth,
   indexedDBLocalPersistence,
   initializeAuth,
   linkWithCredential,
   linkWithPopup,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  revokeAccessToken,
   signInAnonymously,
   signInWithCredential,
   signOut as fbSignOut,
@@ -38,6 +42,10 @@ export interface AuthPort {
   signInAnon(): Promise<Account>
   link(p: Provider): Promise<{ account: Account; switched: boolean }>
   signOut(): Promise<Account>
+  /** Signs the current linked user in again with their provider; account deletion needs a recent sign-in. */
+  reauthenticate(): Promise<void>
+  /** Deletes the current Firebase user (after `reauthenticate`), revoking Apple tokens when it can. */
+  deleteUser(): Promise<void>
 }
 
 type Env = Record<string, string | boolean | undefined>
@@ -50,6 +58,17 @@ function toAccount(user: User): Account {
 
 function errorCode(e: unknown): string | undefined {
   return (e as { code?: string } | null)?.code
+}
+
+/** Revoking the Apple token is best effort and must never hold up the account's deletion. */
+export const REVOKE_TIMEOUT_MS = 4000
+
+function revokeWithin(p: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('revoke timeout')), ms)
+  })
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer))
 }
 
 export function createAuthPort(auth: Auth): AuthPort {
@@ -66,6 +85,9 @@ export function createAuthPort(auth: Auth): AuthPort {
     return toAccount(cred.user)
   }
 
+  /** An Apple token from the last re-authentication, revoked when the user is deleted (Apple requires it). */
+  let appleToken: string | null = null
+
   /** Native flow: the plugin returns provider tokens, which we turn into a Firebase credential. */
   async function nativeCredential(p: Provider): Promise<AuthCredential> {
     const { FirebaseAuthentication } = await import('@capacitor-firebase/authentication')
@@ -73,6 +95,10 @@ export function createAuthPort(auth: Auth): AuthPort {
       const r = await FirebaseAuthentication.signInWithApple({ skipNativeAuth: true })
       const idToken = r.credential?.idToken
       if (!idToken) throw new Error('No idToken from apple sign-in')
+      // Only a real Apple access token can go to revokeAccessToken. The plugin usually gives just an
+      // authorizationCode, which that endpoint rejects; then revocation is skipped. Follow-up: native
+      // revocation needs Auth.revokeToken(withAuthorizationCode:) through a bridge, or a server route.
+      appleToken = r.credential?.accessToken ?? null
       return new OAuthProvider('apple.com').credential({ idToken, rawNonce: r.credential?.nonce ?? undefined })
     }
     const r = await FirebaseAuthentication.signInWithGoogle({ skipNativeAuth: true })
@@ -112,8 +138,17 @@ export function createAuthPort(auth: Auth): AuthPort {
       // credential from the error: an Apple credential is single-use, so `cred` may be spent.
       const existing = credentialFromError(p, e) ?? cred
       if (!existing) throw e
-      const res = await signInWithCredential(auth, existing)
-      return { account: toAccount(res.user), switched: true }
+      try {
+        const res = await signInWithCredential(auth, existing)
+        return { account: toAccount(res.user), switched: true }
+      } catch (again) {
+        // The failed link spent the Apple token, and the server's reply may lack what is needed to
+        // reuse it. Only a new one from Apple works then, so the player confirms a second time.
+        if (p !== 'apple' || !Capacitor.isNativePlatform() || errorCode(again) === 'auth/network-request-failed') throw again
+        console.warn('[auth] sign-in with the spent Apple credential failed:', errorCode(again))
+        const res = await signInWithCredential(auth, await nativeCredential('apple'))
+        return { account: toAccount(res.user), switched: true }
+      }
     }
   }
 
@@ -129,6 +164,32 @@ export function createAuthPort(auth: Auth): AuthPort {
     signOut: async () => {
       await fbSignOut(auth)
       return signInAnon()
+    },
+    reauthenticate: async () => {
+      const user = needUser()
+      const p = toAccount(user).provider
+      if (!p) throw new Error('no provider to re-authenticate with')
+      appleToken = null
+      if (Capacitor.isNativePlatform()) {
+        await reauthenticateWithCredential(user, await nativeCredential(p))
+        if (p !== 'apple') appleToken = null
+        return
+      }
+      const res = await reauthenticateWithPopup(user, webProvider(p))
+      if (p === 'apple') appleToken = OAuthProvider.credentialFromResult(res)?.accessToken ?? null
+    },
+    deleteUser: async () => {
+      const user = needUser()
+      const token = appleToken
+      appleToken = null
+      if (token) {
+        try {
+          await revokeWithin(revokeAccessToken(auth, token), REVOKE_TIMEOUT_MS)
+        } catch {
+          // Best effort: the account is still deleted; the player can also revoke in Apple ID settings.
+        }
+      }
+      await fbDeleteUser(user)
     },
   }
 }

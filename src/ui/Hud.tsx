@@ -20,6 +20,7 @@ import { StationsPanel } from './panels/StationsPanel'
 import { PantryPanel } from './panels/PantryPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { FarmHud } from './FarmHud'
+import { GiftButton, GiftShop, ShopNotice, StarterOfferModal } from './GiftShop'
 import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
 import { SavePickModal } from './SavePickModal'
 import { ShopNameModal } from './ShopNameModal'
@@ -158,6 +159,7 @@ function HudBody() {
             <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
           <SeatsBar />
+          <GiftButton />
           <BoostChips />
         </div>
         <div class="soi">
@@ -217,6 +219,9 @@ function HudBody() {
       <UnlockModal />
       <VisitorModal />
       <OfflineModal />
+      <GiftShop />
+      <StarterOfferModal />
+      <ShopNotice />
     </>
   )
 }

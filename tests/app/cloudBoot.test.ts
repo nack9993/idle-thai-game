@@ -32,6 +32,10 @@ function fakeAuth(net: { online: boolean }, start: Account | null) {
       cur = null
       return signInAnon()
     },
+    reauthenticate: async () => {},
+    deleteUser: async () => {
+      cur = null
+    },
   }
   return auth
 }
@@ -42,6 +46,7 @@ function offlineBackend(net: { online: boolean }): CloudBackend & { docs: Map<st
     docs: base.docs,
     fetch: (uid) => (net.online ? base.fetch(uid) : Promise.reject(new Error('offline'))),
     push: (uid, doc) => (net.online ? base.push(uid, doc) : Promise.reject(new Error('offline'))),
+    remove: (uid) => (net.online ? base.remove(uid) : Promise.reject(new Error('offline'))),
   }
 }
 
@@ -193,5 +198,46 @@ describe('startCloud reset', () => {
     await new Promise((r) => setTimeout(r, 0))
     expect(controller.state.stars).toBe(0)
     expect(backend.docs.get('u1')?.blob).toBe(controller.serialized())
+  })
+})
+
+describe('startCloud account deletion', () => {
+  it('starts no reconcile while deleting, so nothing recreates the removed cloud save', async () => {
+    const net = { online: true }
+    const { hooks, auth, backend } = await setup(net, linked)
+    expect(backend.docs.has('u1')).toBe(true)
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const del = auth.deleteUser
+    auth.deleteUser = async () => {
+      await gate
+      await del()
+    }
+    const done = cloudActions.value!.deleteAccount()
+    // A second request (a double tap on Retry) joins the first.
+    expect(cloudActions.value!.deleteAccount()).toBe(done)
+    await new Promise((r) => setTimeout(r, 0))
+    expect(backend.docs.has('u1')).toBe(false)
+    // The sync is disarmed for u1, but no retry or visibility reconcile may run until the deletion ends.
+    expect(hooks.needsRetry()).toBe(false)
+    hooks.visible()
+    hooks.tick(121)
+    await hooks.idle()
+    await new Promise((r) => setTimeout(r, 0))
+    expect(backend.docs.has('u1')).toBe(false)
+    release()
+    expect(await done).toBe('done')
+    expect(backend.docs.has('u1')).toBe(false)
+  })
+
+  it('reads the cloud save again after a cancelled re-sign-in', async () => {
+    const net = { online: true }
+    const { hooks, auth } = await setup(net, linked)
+    auth.reauthenticate = async () => {
+      throw Object.assign(new Error('cancelled'), { code: 'auth/popup-closed-by-user' })
+    }
+    expect(await cloudActions.value!.deleteAccount()).toBe('cancelled')
+    await hooks.idle()
+    expect(hooks.needsRetry()).toBe(false)
   })
 })

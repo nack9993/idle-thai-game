@@ -11,6 +11,7 @@ import {
   STATIONS,
   UPGRADE_IDS,
 } from './data'
+import { isPerkId } from './perks'
 import { cleanShopName } from './shopName'
 import { maxTier } from './economy'
 import { D } from './decimal'
@@ -168,6 +169,16 @@ function migrateFarm(d: Record<string, unknown>): boolean {
   return INGREDIENT_IDS.every((id) => isTime(pantry[id]))
 }
 
+/** Saves from before the store own no perks and have watched no ads; an unknown perk means a bad save. */
+function migratePerks(d: Record<string, unknown>): boolean {
+  if (d.perks === undefined) d.perks = {}
+  if (d.adsToday === undefined) d.adsToday = { day: 0, count: 0 }
+  const p = d.perks
+  if (!isRecord(p) || !Object.entries(p).every(([k, v]) => isPerkId(k) && v === true)) return false
+  const a = d.adsToday
+  return isRecord(a) && Number.isInteger(a.day) && Number.isInteger(a.count) && isTime(a.day) && isTime(a.count)
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -179,6 +190,7 @@ export function deserialize(raw: string): GameState | null {
     if (!migrateQueue(d.queue as unknown[])) return null
     if (!migrateVisitors(d)) return null
     if (!migrateFarm(d)) return null
+    if (!migratePerks(d)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

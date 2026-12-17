@@ -117,6 +117,9 @@ export interface StationState {
   readyMarketUnits: number
 }
 
+/** Things bought in the store; they outlive every move. */
+export type PerkId = 'vip' | 'doubleIncome' | 'starter'
+
 export interface GameState {
   version: 1
   rngSeed: number
@@ -150,6 +153,10 @@ export interface GameState {
   farm: FarmState
   /** Ingredient stock; reset on prestige. */
   pantry: Record<IngredientId, number>
+  /** Store purchases owned (cached from the store, which is the source of truth). */
+  perks: Partial<Record<PerkId, true>>
+  /** Rewarded ads watched on `day` (days since epoch, UTC); caps ads per day. */
+  adsToday: { day: number; count: number }
 }
 
 export type GameEvent =

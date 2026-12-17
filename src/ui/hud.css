@@ -534,6 +534,13 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 }
 .settings-foot .btn { margin-left: auto; }
 .settings .home-reset { color: var(--brick-lo); opacity: 1; }
+.account-delete { min-height: 44px; font-size: 13px; }
+.delete-list { margin: 0 0 6px; padding: 10px 12px 10px 30px; background: #f6dfbf; text-align: left; font: 600 14px/1.4 var(--thai); }
+.delete-list li::marker { content: '✕  '; color: var(--brick-lo); font-weight: 700; }
+.hold-btn { position: relative; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.hold-btn::before { content: ''; position: absolute; inset: 0 auto 0 0; width: var(--hold, 0%); background: #7a2c18; }
+.hold-btn .btn-verb { position: relative; }
+.delete-hint { display: block; margin-top: 8px; font: 600 12px/1.3 var(--thai); color: #6b4a3a; }
 .home-lang { display: flex; box-shadow: var(--edge); background: var(--well); }
 .home-lang button { min-width: 56px; min-height: 40px; padding: 0 12px 3px; font: 700 15px/1 var(--thai); color: var(--peach); }
 .home-lang button.on { background: var(--peach); color: var(--ink); box-shadow: inset 0 -4px 0 0 var(--peach-lo), inset 0 2px 0 0 var(--peach-hi); }
@@ -599,6 +606,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .boost-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px 2px 4px; background: var(--well); color: var(--gold); box-shadow: inset 0 0 0 2px var(--gold-lo); animation: reward-pop 360ms var(--ease-pop) both; }
 .boost-chip-label { font: 600 11px/1 var(--thai); color: var(--paper); }
 .boost-chip-time { font: 400 14px/1 var(--pixel); font-variant-numeric: tabular-nums; }
+.modal .ad-note { margin: 8px 0 2px; font-size: 13px; }
 .modal .visitor-prop { margin: 12px 0 0; }
 .modal .visitor-prop .slot { width: 72px; height: 72px; display: grid; place-items: center; }
 @media (prefers-reduced-motion: reduce) { .boost-chip { animation: none; } }
@@ -921,3 +929,42 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
   .farm-harvest-all, .farm-pop, .farm-stuck-bubble { animation: none; }
   .seed-btn[aria-pressed='true'] > .px-icon { animation: none; }
 }
+
+/* ---------- Gift shop: things sold for real money ---------- */
+.gift-btn { width: 64px; margin: 4px 0 14px 3px; background: var(--gold); box-shadow: var(--edge), inset 0 0 0 4px var(--brick), inset 0 0 0 6px var(--brick-lo), inset 0 -10px 0 0 var(--gold-lo), var(--drop); }
+.awning { flex: none; height: 18px; background: repeating-linear-gradient(90deg, var(--brick) 0 29px, var(--paper) 29px 58px); border-bottom: 3px solid var(--ink); }
+.gift-shop { width: min(100% - 32px, 420px); max-height: calc(100% - var(--safe-top) - var(--safe-bottom) - 32px); padding: 0; box-shadow: 0 -4px 0 0 var(--ink), 0 4px 0 0 var(--ink), -4px 0 0 0 var(--ink), 4px 0 0 0 var(--ink), 0 12px 0 0 rgb(42 23 18 / .35); animation: modal-pop 420ms var(--ease-pop) both; }
+/* Bounds the row, so the shop's max-height holds and its list scrolls on short phones. */
+.modal-backdrop:has(> .gift-shop) { grid-template-rows: minmax(0, 1fr); }
+.modal-backdrop.leaving .gift-shop { animation: modal-out 160ms var(--ease-in) both; }
+.gift-shop .panel-title { flex: none; padding: 8px 12px 12px 14px; font-size: 21px; background: var(--wood); text-shadow: 0 2px 0 var(--wood-lo); box-shadow: inset 0 -4px 0 0 var(--wood-lo); border-bottom: 0; }
+.gift-shop .close { width: 44px; height: 44px; background: none; box-shadow: none; }
+.gift-shop .panel-body { min-height: 0; padding: 17px 16px 8px; }
+.gift-shop .row { gap: 13px; padding: 12px 3px; }
+.gift-starter { display: flex; align-items: center; gap: 13px; padding: 12px; margin: 0 3px; background: var(--gold); box-shadow: var(--edge), inset 0 -5px 0 0 #e0a92a; }
+.gift-starter .info, .starter-offer .info { flex: 1; min-width: 0; text-align: left; }
+.gift-starter b, .starter-offer b { display: block; font: 700 17px/1.25 var(--thai); }
+.gift-starter small, .starter-offer small { display: block; font: 600 13px/1.35 var(--thai); }
+.gift-head { margin: 0; padding: 14px 0 0; font: 700 15px/1.2 var(--thai); color: var(--brick-lo); }
+.gift-buy { min-width: 92px; padding-inline: 6px; }
+.btn.gift-buy .btn-price { font-size: 24px; }
+.gift-buy.wide { flex: none; width: 230px; max-width: 100%; }
+.btn.gift-buy.wide .btn-price { font-size: 28px; }
+.gift-owned { display: flex; align-items: center; gap: 6px; }
+.warps { list-style: none; margin: 22px 3px 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.warp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 13px 7px 10px; background: var(--peach-hi); box-shadow: var(--edge); }
+.warp b { font: 700 15px/1.2 var(--thai); }
+.warp .gift-buy { min-width: 0; width: 100%; }
+.warp-cash { font: 400 20px/1 var(--pixel); color: #7a4a00; white-space: nowrap; }
+.warp-tag { position: absolute; top: -13px; left: 50%; translate: -50% 0; padding: 2px 7px 3px; background: var(--ink); color: var(--gold); font: 700 12px/1.3 var(--thai); white-space: nowrap; }
+.gift-link { display: block; margin: 12px auto 0; min-height: 44px; padding: 0 12px; font: 700 14px/1 var(--thai); color: var(--brick-lo); text-decoration: underline; text-underline-offset: 3px; }
+.gift-link.later { margin: 0; color: #6b4636; text-decoration: none; font-size: 15px; }
+.gift-link:disabled { opacity: .5; cursor: default; }
+#notice-body { white-space: pre-line; text-wrap: balance; }
+.starter-offer { padding: 0; }
+.starter-offer .awning { height: 26px; }
+.starter-offer .panel-body { display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 24px 22px 10px; }
+.starter-offer h2 { margin: 0; font: 700 26px/1.15 var(--thai); }
+.starter-offer ul { list-style: none; width: 100%; margin: 0 0 6px; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.starter-offer li { display: flex; align-items: center; gap: 12px; }
+@media (prefers-reduced-motion: reduce) { .gift-shop { animation: none; } }

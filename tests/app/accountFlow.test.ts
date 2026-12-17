@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLOUD_FETCH_TIMEOUT_MS, choose, linkAccount, reconcile, resetGame, type SyncDeps } from '../../src/app/accountFlow'
+import { CLOUD_FETCH_TIMEOUT_MS, choose, deleteAccount, linkAccount, reconcile, resetGame, type SyncDeps } from '../../src/app/accountFlow'
 import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBackend, type CloudDoc } from '../../src/app/cloudSync'
 import { CLOUD_BASE_KEY, GameController, REPLACED_KEY } from '../../src/app/controller'
 import { D } from '../../src/core/decimal'
@@ -24,6 +24,10 @@ function fakeAuth(uid: string | null, link?: { uid: string; switched: boolean })
       return { account: cur, switched: link!.switched }
     },
     signOut: async () => (cur = acct('anon')),
+    reauthenticate: async () => {},
+    deleteUser: async () => {
+      cur = null
+    },
   }
 }
 
@@ -659,6 +663,7 @@ describe('reconcile and an in-flight push for the same account', () => {
     let release: () => void = () => {}
     const backend: MemBackend = {
       docs: mem.docs,
+      remove: mem.remove,
       fetch: async (uid) => {
         log.push('fetch')
         return mem.fetch(uid)
@@ -712,5 +717,134 @@ describe('reconcile and an in-flight push for the same account', () => {
     await pushing
     expect(await store.get(CLOUD_BASE_KEY)).toBe(before)
     expect(await store.get(CLOUD_BASE_KEY)).not.toBe(JSON.stringify({ uid: 'u1', sum: checksum(g.backend.docs.get('u1')!.blob) }))
+  })
+})
+
+describe('deleteAccount', () => {
+  const linked = () => {
+    const auth = fakeAuth('u1')
+    return auth
+  }
+
+  it('re-authenticates, removes the cloud save, deletes the user, erases local, then starts a fresh guest', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    const auth = linked()
+    const calls: string[] = []
+    auth.reauthenticate = async () => void calls.push('reauth')
+    const del = auth.deleteUser
+    auth.deleteUser = async () => {
+      calls.push('delete')
+      await del()
+    }
+    const { controller, store, deps } = await setup({ local: progressed(5000), backend, auth })
+    await deleteAccount(deps)
+    expect(calls).toEqual(['reauth', 'delete'])
+    expect(backend.docs.has('u1')).toBe(false)
+    expect(controller.state.lifetimeEarned.toNumber()).toBe(0)
+    expect(await store.get(REPLACED_KEY)).toBe('')
+    // Nothing still claims to descend from the deleted account's cloud save.
+    expect((await controller.readCloudBase())?.uid).not.toBe('u1')
+    expect(auth.current()?.uid).toBe('anon')
+  })
+
+  it('removes the cloud save before deleting the user, so the rules still allow it', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    const auth = linked()
+    let docAtDelete: boolean | null = null
+    auth.deleteUser = async () => {
+      docAtDelete = backend.docs.has('u1')
+    }
+    const { deps } = await setup({ local: progressed(5000), backend, auth })
+    await deleteAccount(deps)
+    expect(docAtDelete).toBe(false)
+  })
+
+  it('changes nothing when re-authentication fails', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    const auth = linked()
+    auth.reauthenticate = async () => {
+      throw new Error('popup-closed-by-user')
+    }
+    const { controller, deps } = await setup({ local: progressed(5000), backend, auth })
+    await expect(deleteAccount(deps)).rejects.toThrow()
+    expect(backend.docs.has('u1')).toBe(true)
+    expect(controller.state.lifetimeEarned.toNumber()).toBe(5000)
+    expect(auth.current()?.uid).toBe('u1')
+  })
+
+  it('keeps the local save and the user when removing the cloud save fails', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    backend.remove = async () => {
+      throw new Error('offline')
+    }
+    const auth = linked()
+    const { controller, deps } = await setup({ local: progressed(5000), backend, auth })
+    await expect(deleteAccount(deps)).rejects.toThrow()
+    expect(controller.state.lifetimeEarned.toNumber()).toBe(5000)
+    expect(auth.current()?.uid).toBe('u1')
+  })
+
+  it('keeps the local save when deleting the user fails', async () => {
+    const backend = createMemoryBackend()
+    const auth = linked()
+    auth.deleteUser = async () => {
+      throw new Error('auth/network-request-failed')
+    }
+    const { controller, deps } = await setup({ local: progressed(5000), backend, auth })
+    await expect(deleteAccount(deps)).rejects.toThrow()
+    expect(controller.state.lifetimeEarned.toNumber()).toBe(5000)
+  })
+
+  it('refuses a guest account and changes nothing', async () => {
+    const auth = linked()
+    auth.current = () => ({ uid: 'anon', anonymous: true, provider: null, email: null })
+    const { controller, deps } = await setup({ local: progressed(5000), auth })
+    await expect(deleteAccount(deps)).rejects.toThrow()
+    expect(controller.state.lifetimeEarned.toNumber()).toBe(5000)
+  })
+
+  it('a reconcile already running cannot re-arm the sync and recreate the cloud save', async () => {
+    const backend = createMemoryBackend()
+    backend.docs.set('u1', toDoc(progressed(5000), 'dev'))
+    const auth = linked()
+    // The boot reconcile's read is slow: it settles only after the cloud save was removed.
+    let release!: () => void
+    const gate = new Promise<void>((r) => (release = r))
+    const fetch = backend.fetch.bind(backend)
+    backend.fetch = async (uid) => {
+      const doc = await fetch(uid)
+      await gate
+      return doc
+    }
+    const { controller, deps, sync } = await setup({ local: progressed(6000), backend, auth })
+    // This device last pushed the cloud save, so the read resolves to 'useLocal' and would push.
+    await controller.writeCloudBase('u1', backend.docs.get('u1')!.blob)
+    const boot = reconcile(deps)
+    const del = auth.deleteUser
+    auth.deleteUser = async () => {
+      // Between the removal and the user's deletion the account is still signed in.
+      release()
+      await boot
+      await sync.settled()
+      await del()
+    }
+    await deleteAccount(deps)
+    expect(backend.docs.has('u1')).toBe(false)
+  })
+
+  it('stops pushes before removing the cloud save, so no upload can recreate it', async () => {
+    const backend = createMemoryBackend()
+    const { deps, sync } = await setup({ local: progressed(5000), backend, auth: linked() })
+    sync.uid = 'u1'
+    await deleteAccount(deps)
+    // The old account is never pushed to again, even when the 120 s timer fires.
+    sync.markDirty()
+    sync.tick(CLOUD_PUSH_SEC + 1)
+    await sync.settled()
+    expect(backend.docs.has('u1')).toBe(false)
   })
 })

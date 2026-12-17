@@ -46,6 +46,7 @@ npm run dev        # เปิด URL ที่ Vite พิมพ์ (ปกต�
 
 ```bash
 npm run ios        # build → cap sync ios → เปิด Xcode
+npm run ios:release  # เหมือนกัน แต่ใช้โฆษณาจริง สำหรับส่ง App Store เท่านั้น (build อื่นเป็น test ad)
 npm run cap:sync   # build + copy ไป native อย่างเดียว (หลังแก้ code web)
 ```
 

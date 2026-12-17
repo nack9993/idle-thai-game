@@ -1,5 +1,5 @@
 import { expireBoosts } from './boosts'
-import { BASE_OFFLINE_CAP_SEC, LOCATIONS, MARKET_SHARE, STATION_BY_ID, STATIONS } from './data'
+import { BASE_OFFLINE_CAP_SEC, LOCATIONS, STARTER_OFFLINE_CAP_SEC, MARKET_SHARE, STATION_BY_ID, STATIONS } from './data'
 import { D, Decimal } from './decimal'
 import { globalMultiplier, profitPerDish, steadyIncomePerSec } from './economy'
 import { drawForDishes, farmhandOffline } from './farm'
@@ -9,8 +9,8 @@ export function offlineIncomePerSec(s: GameState): Decimal {
   return s.hasManager ? steadyIncomePerSec(s, true) : D(0)
 }
 
-export function offlineCapSec(_s: GameState): number {
-  return BASE_OFFLINE_CAP_SEC
+export function offlineCapSec(s: GameState): number {
+  return s.perks.starter ? STARTER_OFFLINE_CAP_SEC : BASE_OFFLINE_CAP_SEC
 }
 
 /** Draws the pantry units the gross income's dishes needed; returns the covered fraction. */

@@ -1,19 +1,19 @@
 import { VISITOR_PROPS } from '../art/characters'
 import { createVisitorClaim } from '../app/visitorClaim'
 import { boostCashAmount } from '../core/boosts'
-import { requestReward } from '../platform/rewards'
 import { visitorLook } from '../render/visitorLook'
+import { AdNote } from './AdNote'
 import { formatCash } from './format'
 import { t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { feedback } from '../app/feedback'
-import { bump, controller, version, visitorPrompt } from './store'
+import { bump, controller, rewards, version, visitorPrompt } from './store'
 
 /** One flow for the app: its pending guard must outlive re-renders. */
 const flow = createVisitorClaim({
   state: () => controller().state,
-  requestReward,
+  requestReward: () => rewards.request('visitor'),
   onClaimed: () => {
     feedback.emit('boost')
     void controller().save()
@@ -24,7 +24,7 @@ const flow = createVisitorClaim({
   },
 })
 
-/** A visitor's offer: claim their boost (later behind a rewarded ad) or send them off. */
+/** A visitor's offer: watch an ad for their boost (free with VIP) or send them off. */
 export function VisitorModal() {
   void version.value
   const s = controller().state
@@ -52,16 +52,17 @@ export function VisitorModal() {
             <button class="btn" disabled={leaving || flow.pending()} onClick={() => flow.dismiss()}>{t('noThanks')}</button>
             <button
               class="btn buy"
-              disabled={leaving || flow.pending()}
+              disabled={leaving || flow.pending() || !rewards.available()}
               onClick={() => {
                 const done = flow.claim()
                 bump()
-                void done
+                void done.then(bump)
               }}
             >
-              <span class="btn-verb">{t('claim')}</span>
+              <span class="btn-verb">{t(flow.pending() ? 'adLoading' : rewards.free() ? 'claim' : 'claimAd')}</span>
             </button>
           </div>
+          <AdNote failed={flow.unavailable()} />
         </div>
       </div>
     </div>

@@ -68,6 +68,51 @@ function sprite(rows: readonly string[]): Sprite {
 export const DISH: Record<DishId, Sprite> = DISH_ART
 
 export const ICON = {
+  /** Store: a red gift with a gold ribbon. */
+  gift: sprite([
+    '...kk..kk...',
+    '..kyyk.kyyk.',
+    '..kykkkkyk..',
+    '.kkkkkkkkkk.',
+    'kwrrkyykrrRk',
+    'krrrkyykrrRk',
+    'kkkkkkkkkkkk',
+    '.krrkyykrRk.',
+    '.krrkyykrRk.',
+    '.krrkyykrRk.',
+    '.kRRkYYkRRk.',
+    '.kkkkkkkkkk.',
+  ]),
+  /** VIP. */
+  crown: sprite([
+    '............',
+    '.....kk.....',
+    '.k..kyyk..k.',
+    'kyk.kyyk.kyk',
+    'kyykyyyykyyk',
+    'kywyyyyyyyYk',
+    'kyyyyyyyyyYk',
+    'kyyryyuyyrYk',
+    'kyyyyyyyyyYk',
+    'kYYYYYYYYYYk',
+    'kkkkkkkkkkkk',
+    '............',
+  ]),
+  /** Time-warp and offline hours. */
+  clock: sprite([
+    '...kkkkkk...',
+    '..kttttttk..',
+    '.ktwwwwwwtk.',
+    'ktwwwkwwwwtk',
+    'ktwwwkwwwwtk',
+    'ktwwwkwwwwtk',
+    'ktwwwkkkwwtk',
+    'ktwwwwwwwwtk',
+    'ktwwwwwwwwtk',
+    '.ktwwwwwwtk.',
+    '..kttttttk..',
+    '...kkkkkk...',
+  ]),
   cart: sprite([
     '............',
     '.kkkkkkkkkk.',

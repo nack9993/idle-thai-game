@@ -2,6 +2,7 @@ import { ICON, type Sprite } from '../../art/pixels'
 import { canAfford, hireChef, hireManager, hireWaiter } from '../../core/actions'
 import { dishFor, MANAGER_COST, STATIONS, WAITER_COST } from '../../core/data'
 import { D } from '../../core/decimal'
+import { hasPerk } from '../../core/perks'
 import type { GameState } from '../../core/types'
 import { formatCash } from '../format'
 import { t } from '../i18n'
@@ -37,7 +38,7 @@ export function StaffPanel() {
   return (
     <ul class="list">
       <HireRow icon={ICON.waiter} title={t('waiter')} desc={t('waiterDesc')} cost={WAITER_COST} hired={s.hasWaiter} onHire={hireWaiter} />
-      <HireRow icon={ICON.manager} title={t('manager')} desc={t('managerDesc')} cost={MANAGER_COST} hired={s.hasManager} onHire={hireManager} />
+      <HireRow icon={ICON.manager} title={t('manager')} desc={t(hasPerk(s, 'starter') ? 'managerDescStarter' : 'managerDesc')} cost={MANAGER_COST} hired={s.hasManager} onHire={hireManager} />
       {STATIONS.filter((d) => s.stations[d.id].level > 0).map((def) => (
         <HireRow
           key={def.id}

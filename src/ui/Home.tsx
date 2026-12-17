@@ -1,12 +1,13 @@
 import { Capacitor } from '@capacitor/core'
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { COIN, MOON, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { feedback } from '../app/feedback'
 import type { SaveSummary } from '../app/saveSync'
 import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
+import { ads } from '../platform/rewards'
 import { setSoundEnabled, SOUND_KEY, soundEnabled } from '../platform/sound'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
@@ -114,7 +115,7 @@ function syncTime(ms: number): string {
 }
 
 /** Who is signed in, when the save last reached the cloud, and link or sign-out buttons. */
-function AccountRow({ actions }: { actions: CloudActions }) {
+function AccountRow({ actions, onDelete }: { actions: CloudActions; onDelete: () => void }) {
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
   const a = account.value
@@ -153,9 +154,14 @@ function AccountRow({ actions }: { actions: CloudActions }) {
                 </button>
               </>
             ) : (
-              <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.signOut())}>
-                <span class="btn-verb">{t('signOut')}</span>
-              </button>
+              <>
+                <button class="btn account-btn" disabled={busy} onClick={() => void run(() => actions.signOut())}>
+                  <span class="btn-verb">{t('signOut')}</span>
+                </button>
+                <button class="home-reset account-delete" disabled={busy} onClick={onDelete}>
+                  {t('deleteAccount')}
+                </button>
+              </>
             )}
           </div>
         )}
@@ -208,6 +214,149 @@ function ResetConfirm({ open, onClose }: { open: boolean; onClose: () => void })
   )
 }
 
+const HOLD_MS = 1500
+
+/** Account deletion: hold to confirm, then the provider's re-sign-in, then everything is erased. */
+function DeleteAccountConfirm({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { item: shown, leaving } = usePresence(open ? true : null)
+  const [stage, setStage] = useState<'confirm' | 'working' | 'failed' | 'done'>('confirm')
+  const [hold, setHold] = useState(0)
+  const [timer, setTimer] = useState<ReturnType<typeof setInterval> | null>(null)
+  // Read inside the hold interval, which would otherwise see the `open` of the render that started it.
+  const openRef = useRef(open)
+  openRef.current = open
+  useEffect(() => {
+    if (open) setStage('confirm')
+    else if (timer) {
+      // Closed mid-hold (Escape, backdrop): the release never arrives, so stop the hold here.
+      clearInterval(timer)
+      setTimer(null)
+    }
+    setHold(0)
+  }, [open])
+  useEffect(() => () => {
+    if (timer) clearInterval(timer)
+  }, [timer])
+  useEffect(() => {
+    if (!open) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && stage !== 'working' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [open, onClose, stage])
+  if (!shown) return null
+
+  const erase = async () => {
+    // Never start a deletion the player can no longer see.
+    if (!openRef.current) return
+    setStage('working')
+    const actions = cloudActions.value
+    const r = actions ? await actions.deleteAccount() : 'failed'
+    if (r === 'cancelled') {
+      setStage('confirm')
+      return
+    }
+    if (r === 'failed') {
+      setStage('failed')
+      return
+    }
+    isNewGame.value = true
+    restartTutorial()
+    pendingOffline.value = null
+    bump()
+    setStage('done')
+  }
+  const startHold = () => {
+    if (timer || stage !== 'confirm') return
+    const t0 = Date.now()
+    const id = setInterval(() => {
+      const p = Math.min(1, (Date.now() - t0) / HOLD_MS)
+      setHold(p)
+      if (p >= 1 || !openRef.current) {
+        clearInterval(id)
+        setTimer(null)
+        setHold(0)
+        if (p >= 1) void erase()
+      }
+    }, 30)
+    setTimer(id)
+  }
+  const endHold = () => {
+    if (!timer) return
+    clearInterval(timer)
+    setTimer(null)
+    setHold(0)
+  }
+  const holdKey = (e: KeyboardEvent, down: boolean) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return
+    e.preventDefault()
+    if (down && !e.repeat) startHold()
+    if (!down) endHold()
+  }
+  const title = stage === 'done' ? t('deleteDoneTitle') : stage === 'failed' ? t('deleteFailedTitle') : stage === 'working' ? t('deleteWorking') : t('deleteAsk')
+  return (
+    <div class={`modal-backdrop${leaving ? ' leaving' : ''}`} onClick={(e) => e.target === e.currentTarget && stage !== 'working' && onClose()}>
+      <div class="panel modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-body">
+        <h2 id="delete-title" class="panel-title">{title}</h2>
+        <div class="panel-body">
+          {stage === 'confirm' && (
+            <>
+              <p id="delete-body">{t('deleteBody')}</p>
+              <ul class="delete-list">
+                <li>{t('deleteCloud')}</li>
+                <li>{t('deleteLink')}</li>
+                <li>{t('deleteLocal')}</li>
+              </ul>
+              <div class="actions">
+                <button class="btn" onClick={onClose}>
+                  <span class="btn-verb">{t('cancel')}</span>
+                </button>
+                <button
+                  class="btn go hold-btn"
+                  style={{ '--hold': `${Math.round(hold * 100)}%` }}
+                  onPointerDown={startHold}
+                  onPointerUp={endHold}
+                  onPointerLeave={endHold}
+                  onPointerCancel={endHold}
+                  onKeyDown={(e) => holdKey(e, true)}
+                  onKeyUp={(e) => holdKey(e, false)}
+                  onContextMenu={(e) => e.preventDefault()}
+                >
+                  <span class="btn-verb">{t('deleteHold')}</span>
+                </button>
+              </div>
+              <small class="delete-hint">{t('deleteHint')}</small>
+            </>
+          )}
+          {stage === 'working' && <p id="delete-body">{t('deleteWait')}</p>}
+          {stage === 'failed' && (
+            <>
+              <p id="delete-body">{t('deleteFailedBody')}</p>
+              <div class="actions">
+                <button class="btn" onClick={onClose}>
+                  <span class="btn-verb">{t('cancel')}</span>
+                </button>
+                <button class="btn go" onClick={() => void erase()}>
+                  <span class="btn-verb">{t('retry')}</span>
+                </button>
+              </div>
+            </>
+          )}
+          {stage === 'done' && (
+            <>
+              <p id="delete-body">{t('deleteDoneBody')}</p>
+              <div class="actions">
+                <button class="btn" onClick={onClose}>
+                  <span class="btn-verb">{t('ok')}</span>
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
 /** An on/off pair, so the current state is always shown, not implied by a toggle. */
 function OnOff({ on, set, label }: { on: boolean; set: (on: boolean) => void; label: string }) {
   return (
@@ -223,7 +372,7 @@ function OnOff({ on, set, label }: { on: boolean; set: (on: boolean) => void; la
 }
 
 /** Language, sound, haptics, and erasing the save, kept off the title screen. */
-function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => void; onReset: (() => void) | null }) {
+function Settings({ open, onClose, onReset, onDeleteAccount }: { open: boolean; onClose: () => void; onReset: (() => void) | null; onDeleteAccount: () => void }) {
   const replay = () => {
     onClose()
     storyOpen.value = 'replay'
@@ -261,7 +410,15 @@ function Settings({ open, onClose, onReset }: { open: boolean; onClose: () => vo
             <span>{t('haptics')}</span>
             <OnOff on={hapticsEnabled()} set={setHaptics} label={t('haptics')} />
           </div>
-          {actions && <AccountRow actions={actions} />}
+          {actions && <AccountRow actions={actions} onDelete={onDeleteAccount} />}
+          {ads?.privacyOptionsRequired() && (
+            <div class="settings-row">
+              <span>{t('adPrivacy')}</span>
+              <button class="btn settings-story" onClick={() => void ads?.showPrivacyOptions().catch(() => {})}>
+                <span class="btn-verb">{t('adPrivacyOpen')}</span>
+              </button>
+            </div>
+          )}
           <div class="settings-row">
             <span>{t('storyLabel')}</span>
             <button class="btn settings-story" onClick={replay}>
@@ -292,6 +449,7 @@ export function Home() {
   const { item: shown, leaving } = usePresence(up ? true : null, HOME_EXIT_MS)
   const [settings, setSettings] = useState(false)
   const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   if (!shown) return null
   const fresh = isNewGame.value
   return (
@@ -314,6 +472,10 @@ export function Home() {
       <Settings
         open={settings}
         onClose={() => setSettings(false)}
+        onDeleteAccount={() => {
+          setSettings(false)
+          setDeleting(true)
+        }}
         onReset={
           fresh
             ? null
@@ -324,6 +486,7 @@ export function Home() {
         }
       />
       <ResetConfirm open={confirming} onClose={() => setConfirming(false)} />
+      <DeleteAccountConfirm open={deleting} onClose={() => setDeleting(false)} />
     </div>
   )
 }

@@ -53,13 +53,19 @@ describe('firestore rules for saves/{uid}', () => {
     const db = env.authenticatedContext('u1').firestore()
     await assertFails(setDoc(doc(db, 'saves/u1'), save('a'.repeat(200001))))
   })
-  it('denies the owner deleting their save', async () => {
-    // Pins today's behaviour. TODO(App Store): account deletion must remove saves/{uid}, e.g. via a server function.
+  it('lets the owner delete their save, for account deletion', async () => {
     await env.withSecurityRulesDisabled(async (ctx) => {
       await setDoc(doc(ctx.firestore(), 'saves/u1'), save())
     })
     const db = env.authenticatedContext('u1').firestore()
-    await assertFails(deleteDoc(doc(db, 'saves/u1')))
+    await assertSucceeds(deleteDoc(doc(db, 'saves/u1')))
+  })
+  it('denies deleting another uid\'s save, or deleting signed out', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), 'saves/u1'), save())
+    })
+    await assertFails(deleteDoc(doc(env.authenticatedContext('u2').firestore(), 'saves/u1')))
+    await assertFails(deleteDoc(doc(env.unauthenticatedContext().firestore(), 'saves/u1')))
   })
   it('denies a non-int v', async () => {
     const db = env.authenticatedContext('u1').firestore()

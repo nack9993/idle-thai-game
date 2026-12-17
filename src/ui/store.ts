@@ -1,5 +1,14 @@
 import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
+import { TUTORIAL_DONE } from '../app/tutorial'
+import { createRewardGate } from '../app/rewardGate'
+import { createShop } from '../app/shop'
+import { storeBackend } from '../platform/iap'
+import { localStorageStore } from '../platform/storage'
+import { formatCash } from './format'
+import { t } from './i18n'
+import { track } from '../platform/analytics'
+import { showRewardedAd } from '../platform/rewards'
 import type { Resolution } from '../app/saveSync'
 import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
@@ -70,6 +79,8 @@ export interface CloudActions {
   pick(which: 'local' | 'cloud'): Promise<void>
   /** Erases progress; also erases the cloud save while the sync is armed. */
   reset(): Promise<void>
+  /** Deletes the linked account, its cloud save and this device's save. 'cancelled' = re-sign-in dismissed. */
+  deleteAccount(): Promise<'done' | 'cancelled' | 'failed'>
 }
 export const cloudActions = signal<CloudActions | null>(null)
 
@@ -89,6 +100,7 @@ export function goHome(): void {
   farmPopover.value = null
   unlockPrompt.value = null
   mapOpen.value = false
+  giftShopOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
   isNewGame.value = false
   void controller().save()
@@ -109,6 +121,42 @@ export function setController(c: GameController): void {
 export function controller(): GameController {
   if (!controllerRef) throw new Error('controller not set')
   return controllerRef
+}
+
+/** The one reward gate: VIP, the daily ad cap and one-ad-at-a-time apply to every placement. */
+export const rewards = createRewardGate({
+  state: () => controller().state,
+  now: () => Date.now(),
+  showAd: showRewardedAd,
+  onResult: (placement, outcome) => track('ad_result', { placement, outcome }),
+})
+
+/** The real-money store; null hides every way into it. */
+export const shop =
+  storeBackend &&
+  createShop({
+    state: () => controller().state,
+    backend: storeBackend,
+    store: localStorageStore,
+    changed: bump,
+    save: () => controller().save(),
+    recovered: (cash) => {
+      shopNotice.value = { ok: true, title: t('thanksTitle'), body: `${t('thanksCash')} ${formatCash(cash)}` }
+    },
+  })
+export const giftShopOpen = signal(false)
+export const starterOfferOpen = signal(false)
+/** How the last purchase or restore ended; set until the player dismisses it. */
+export const shopNotice = signal<{ ok: boolean; title: string; body: string } | null>(null)
+
+/** In the shop with nothing on top of it, so an offer may open without interrupting. */
+export function screenClear(): boolean {
+  return (
+    !homeOpen.value && !storyOpen.value && !nameDialog.value && !savePick.value &&
+    openTab.value === null && !mapOpen.value && !unlockPrompt.value && !visitorPrompt.value && !offlineReward.value &&
+    !giftShopOpen.value && !starterOfferOpen.value && !shopNotice.value &&
+    tutorialStep.value >= TUTORIAL_DONE
+  )
 }
 
 /** Runs an action against game state and re-renders. */

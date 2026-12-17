@@ -15,8 +15,13 @@ const keep = (uid: string | null): SyncOutcome => ({ resolution: { kind: 'keep' 
 /** Bumped by every reconcile; a call whose fetch settles after a newer call started is stale. */
 let gen = 0
 
+/** Makes every reconcile still running stale, so none of them arms the sync or adopts a save. */
+export function invalidateReconciles(): void {
+  ++gen
+}
+
 /** Settles like `p`, or rejects after CLOUD_FETCH_TIMEOUT_MS. */
-async function withTimeout<T>(p: Promise<T>): Promise<T> {
+export async function withTimeout<T>(p: Promise<T>): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error('cloud timeout')), CLOUD_FETCH_TIMEOUT_MS)
@@ -159,5 +164,34 @@ export async function linkAccount(p: Provider, deps: SyncDeps): Promise<SyncOutc
     return await reconcile(deps)
   } catch {
     return keep(account.uid)
+  }
+}
+
+/**
+ * Deletes the signed-in, linked account and all its progress. Order matters: re-authenticate first
+ * (deleting a user needs a recent sign-in), stop uploads, remove the cloud save while the rules still
+ * allow it, delete the user, and only then erase this device's save. Rejects, with the local save
+ * untouched, if any step up to deleting the user fails. Ends signed in as a fresh guest when online.
+ */
+export async function deleteAccount(deps: SyncDeps): Promise<void> {
+  const { auth, backend, controller, sync } = deps
+  const a = auth.current()
+  if (!a || a.anonymous) throw new Error('no linked account to delete')
+  await auth.reauthenticate()
+  // A reconcile still running must not arm the sync (and push to saves/{uid}) between the removal
+  // and the user's deletion; the caller also keeps new reconciles from starting meanwhile.
+  invalidateReconciles()
+  // Bump the arm epoch: no push may reach this account again, and one in flight records no base.
+  sync.uid = null
+  const uploading = sync.settled()
+  if (uploading) await withTimeout(uploading).catch(() => undefined)
+  await withTimeout(backend.remove(a.uid))
+  await auth.deleteUser()
+  await controller.eraseAll()
+  try {
+    await auth.signInAnon()
+    await reconcile(deps)
+  } catch {
+    // Offline: the boot retry signs in and reconciles once the network is back.
   }
 }

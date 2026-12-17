@@ -1,4 +1,4 @@
-import { choose, linkAccount, reconcile, resetGame, type SyncDeps, type SyncOutcome } from './app/accountFlow'
+import { choose, deleteAccount, invalidateReconciles, linkAccount, reconcile, resetGame, withTimeout, type SyncDeps, type SyncOutcome } from './app/accountFlow'
 import { CloudSync, type CloudBackend } from './app/cloudSync'
 import type { GameController } from './app/controller'
 import type { AuthPort } from './platform/firebase'
@@ -65,7 +65,11 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
 
   // Only one boot or retry reconcile at a time.
   let running: Promise<void> | null = null
+  // True while an account deletion runs: no reconcile may start, or it could re-arm the sync and
+  // recreate saves/{uid} between the removal and the user's deletion.
+  let deleting = false
   const connect = (): Promise<void> => {
+    if (deleting) return running ?? Promise.resolve()
     running ??= (async () => {
       try {
         if (!(await auth.ready())) await auth.signInAnon()
@@ -79,7 +83,7 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
     })()
     return running
   }
-  const needsRetry = () => sync.uid === null && !cloudTooNew.value && running === null
+  const needsRetry = () => !deleting && sync.uid === null && !cloudTooNew.value && running === null
 
   let lastUid: string | null = null
   auth.onChange((a) => {
@@ -102,7 +106,10 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
         apply(await linkAccount(p, deps))
         return 'done'
       } catch (e) {
-        return isCancel(e) ? 'done' : 'failed'
+        if (isCancel(e)) return 'done'
+        const err = e as { code?: unknown; message?: unknown } | null
+        console.warn(`[auth] link ${p} failed:`, String(err?.code ?? ''), String(err?.message ?? e))
+        return 'failed'
       } finally {
         // Linking keeps the uid, so onChange does not fire for it.
         account.value = auth.current()
@@ -136,6 +143,33 @@ export function startCloud(fb: { auth: AuthPort; backend: CloudBackend }, contro
       if (savePick.value === p) savePick.value = null
     },
     reset: () => resetGame(deps),
+    deleteAccount: () => (deletion ??= runDeletion().finally(() => (deletion = null))),
+  }
+
+  /** The account deletion in progress; a second request (a double tap on Retry) joins it. */
+  let deletion: Promise<'done' | 'cancelled' | 'failed'> | null = null
+  async function runDeletion(): Promise<'done' | 'cancelled' | 'failed'> {
+    deleting = true
+    let result: 'done' | 'cancelled' | 'failed'
+    try {
+      // Stop the boot reconcile from arming or adopting, then let it finish (bounded: offline it may not).
+      invalidateReconciles()
+      if (running) await withTimeout(running).catch(() => undefined)
+      await deleteAccount(deps)
+      cloudTooNew.value = false
+      savePick.value = null
+      result = 'done'
+    } catch (e) {
+      result = isCancel(e) ? 'cancelled' : 'failed'
+    } finally {
+      deleting = false
+      account.value = auth.current()
+    }
+    // The reconcile invalidated above may have left the sync disarmed or a picker unanswerable, so read
+    // the cloud save again (this re-opens the picker). If the cloud save was already removed, this pushes
+    // this device's save back while the account still exists; the failure copy says so.
+    if (result !== 'done') void connect()
+    return result
   }
 
   void connect()

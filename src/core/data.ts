@@ -93,6 +93,14 @@ export const BASE_SPAWN_SEC = 3
 export const WALK_IN_SEC = 1.5
 export const MILESTONES = [25, 50, 100] as const
 export const BASE_OFFLINE_CAP_SEC = 7200
+/** Offline cap with the starter pack. */
+export const STARTER_OFFLINE_CAP_SEC = 6 * 3600
+
+// Monetization.
+/** Rewarded ads a player can watch per day, all placements together. */
+export const AD_DAILY_CAP = 15
+/** Hours of income each time-warp pack pays. */
+export const TIME_WARP_HOURS = [4, 12, 24] as const
 export const STEP_SEC = 0.1
 /** Real seconds per in-game day (day/night is visual only). */
 export const DAY_SEC = 600
