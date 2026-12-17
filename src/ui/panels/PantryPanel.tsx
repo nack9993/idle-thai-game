@@ -9,12 +9,14 @@ import { type I18nKey, t } from '../i18n'
 import { PixelIcon } from '../PixelIcon'
 import { actCue, controller, version } from '../store'
 
+/** Selling from the pantry is kept for a later feature: new players took the button for something they had to press. */
+const SELL_SHOWN: boolean = false
 /** Units one tap of the sell button sells. */
 const SELL_STEP = 10
 
 const ingName = (id: IngredientId) => t(`ing_${id}` as I18nKey)
 
-/** The pantry: stock per ingredient, the open dishes that use it, and a button to sell surplus. */
+/** The pantry: stock per ingredient, and the open dishes that use it. */
 export function PantryPanel() {
   void version.value
   const s = controller().state
@@ -34,7 +36,7 @@ export function PantryPanel() {
               <div class="info">
                 <span class="stock-head">
                   <b>{ingName(id)}</b>
-                  <span class="stock-n">
+                  <span class="stock-n" data-tut={`stock-${id}`}>
                     {n}
                     <span class="stock-cap">/{cap}</span>
                   </span>
@@ -58,7 +60,7 @@ export function PantryPanel() {
                       ]}
                 </small>
               </div>
-              <button
+              {SELL_SHOWN && <button
                 class="btn buy"
                 disabled={n === 0}
                 aria-label={`${t('sell')} ${ingName(id)} ${k}`}
@@ -66,7 +68,7 @@ export function PantryPanel() {
               >
                 <span class="btn-verb">{t('sell')} {k}</span>
                 <span class="btn-price">{formatCashFine(sellPrice(s, id, k))}</span>
-              </button>
+              </button>}
             </li>
           )
         })}
