@@ -13,7 +13,7 @@ export interface CharacterDef {
 export const CHARACTERS: Record<CharId, CharacterDef> = {
   chef: {
     id: 'chef',
-    name: { th: 'ริม', en: 'Rim' },
+    name: { th: 'เสก', en: 'Sek' },
     defaultPosition: 'left',
     defaultExpression: 'neutral',
     expressions: [
@@ -39,7 +39,7 @@ export const CHARACTERS: Record<CharId, CharacterDef> = {
   },
   partner: {
     id: 'partner',
-    name: { th: 'ตังค์', en: 'Tang' },
+    name: { th: 'ราตรี', en: 'Ratree' },
     defaultPosition: 'right',
     defaultExpression: 'neutral',
     expressions: ['neutral', 'smile', 'laugh', 'excited', 'caring', 'worried', 'sad', 'surprised', 'confident'],

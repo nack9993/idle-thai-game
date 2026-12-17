@@ -253,7 +253,7 @@ const LOOP = script[script.length - 1].until
     wave: 'No customers: calls out every 6 s',
   }
   const root = $('vendors')
-  for (const [who, label, sheet] of [['vendor', 'ริม · Rim', rim], ['auntie', 'ป้า · auntie', auntie]] as const) {
+  for (const [who, label, sheet] of [['vendor', 'เสก · Sek', rim], ['auntie', 'ป้า · auntie', auntie]] as const) {
     const row = labelledRow(root, label)
     for (const anim of VENDOR_ANIMS) {
       const s0 = vendorFrame({ anim, frame: 0, who })
