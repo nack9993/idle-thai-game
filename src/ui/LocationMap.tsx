@@ -6,7 +6,7 @@ import { LOCATIONS, MENUS } from '../core/data'
 import { D } from '../core/decimal'
 import { canPrestige, prestigeStarsFor } from '../core/offline'
 import { formatCash } from './format'
-import { t } from './i18n'
+import { nameOf, t } from './i18n'
 import { legPoints, MAP_H, MAP_W, nodeAt, type Pt, pointAlong, signAt } from './mapLayout'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
@@ -163,11 +163,11 @@ export function LocationMap() {
                   class={`lm-sign ${ns}${i === sel ? ' sel' : ''}${ns === 'next' && ready ? ' ready' : ''}`}
                   style={pct(signAt(i))}
                   aria-pressed={i === sel}
-                  aria-label={`${l.nameTh} ${l.nameEn}`}
+                  aria-label={nameOf(l)}
                   disabled={driving}
                   onClick={() => setPicked(i)}
                 >
-                  <b>{l.nameTh}</b>
+                  <b>{nameOf(l)}</b>
                   {(ns === 'next' || ns === 'locked') && <small>{formatCash(D(l.leaseCost))}</small>}
                 </button>
               )
@@ -202,7 +202,7 @@ export function LocationMap() {
 
           <ul class="map-menu" aria-label={t('menu')}>
             {Object.values(MENUS[loc.id]).map((d) => (
-              <li key={d.id} title={d.nameTh}>
+              <li key={d.id} title={nameOf(d)}>
                 <PixelIcon sprite={DISH[d.id]} scale={1} />
               </li>
             ))}
@@ -216,7 +216,7 @@ export function LocationMap() {
             <div class="actions">
               <button class="btn go wide" onClick={close}>
                 <span class="btn-verb">
-                  {t('startSelling')} {loc.nameTh}
+                  {t('startSelling')} {nameOf(loc)}
                 </span>
               </button>
             </div>
@@ -253,7 +253,7 @@ export function LocationMap() {
               <div class="actions">
                 <button class="btn go wide" disabled={!ready} onClick={move}>
                   <span class="btn-verb">
-                    {t('prestigeTitle')} {loc.nameTh}
+                    {t('prestigeTitle')} {nameOf(loc)}
                   </span>
                   <span class="btn-price">
                     {t('lease')} {formatCash(D(loc.leaseCost))}
@@ -267,7 +267,7 @@ export function LocationMap() {
             <p>
               {t('lease')} <b class="map-cash">{formatCash(D(loc.leaseCost))}</b>
               <br />
-              {t('lockedPre')} {LOCATIONS[sel - 1].nameTh} {t('lockedPost')}
+              {t('lockedPre')} {nameOf(LOCATIONS[sel - 1])} {t('lockedPost')}
             </p>
           )}
         </div>

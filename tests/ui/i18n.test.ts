@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { parseLang } from '../../src/ui/i18n'
+import { LOCATIONS, MENUS } from '../../src/core/data'
+import { en, nameOf, parseLang } from '../../src/ui/i18n'
 
 describe('parseLang', () => {
   it('keeps the language the player picked, whatever the device speaks', () => {
@@ -28,5 +29,18 @@ describe('parseLang', () => {
 
   it('ignores a stored value it does not know', () => {
     expect(parseLang('fr', ['th-TH'])).toBe('th')
+  })
+})
+
+describe('names in the language of the game', () => {
+  const named = [...LOCATIONS, ...Object.values(MENUS).flatMap((menu) => Object.values(menu))]
+
+  it('picks the name for the language', () => {
+    expect(nameOf(LOCATIONS[0], 'th')).toBe('ซอยหน้าบ้าน')
+    expect(nameOf(LOCATIONS[0], 'en')).toBe('Home Alley')
+  })
+
+  it('has no Thai letters in English', () => {
+    for (const text of [...named.map((n) => nameOf(n, 'en')), ...Object.values(en)]) expect(text).not.toMatch(/[ก-๎]/)
   })
 })

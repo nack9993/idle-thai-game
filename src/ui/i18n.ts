@@ -11,7 +11,7 @@ export const th = {
   perDish: 'ต่อจาน',
   hire: 'จ้าง',
   hired: 'จ้างแล้ว',
-  chefFor: 'แม่ครัว',
+  chefFor: 'แม่ครัว {dish}',
   chefDesc: 'ทำอาหารให้อัตโนมัติ',
   waiter: 'เด็กเสิร์ฟ',
   waiterDesc: 'เสิร์ฟอาหารที่เสร็จแล้วให้อัตโนมัติ',
@@ -299,7 +299,7 @@ export const en: Record<I18nKey, string> = {
   perDish: 'per dish',
   hire: 'Hire',
   hired: 'Hired',
-  chefFor: 'Chef',
+  chefFor: '{dish} chef',
   chefDesc: 'Cooks automatically',
   waiter: 'Waiter',
   waiterDesc: 'Serves finished dishes automatically',
@@ -591,6 +591,11 @@ const isLang = (s: string | null): s is Lang => s === 'th' || s === 'en'
 export function parseLang(raw: string | null, deviceLangs: readonly string[]): Lang {
   if (isLang(raw)) return raw
   return deviceLangs.map((tag) => tag.toLowerCase().split('-')[0]).find(isLang) ?? 'en'
+}
+
+/** The name of a dish or location in the player's language. */
+export function nameOf(item: { nameTh: string; nameEn: string }, lang: Lang = current): string {
+  return lang === 'th' ? item.nameTh : item.nameEn
 }
 
 export function t(key: I18nKey, lang: Lang = current): string {
