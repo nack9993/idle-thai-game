@@ -19,8 +19,9 @@ export function ShopNameModal() {
   useEffect(() => {
     if (!mode) return
     setDraft(controller().state.shopName)
-    // Wait a frame so the dialog is laid out before the keyboard comes up.
-    const id = requestAnimationFrame(() => input.current?.focus())
+    // Only a rename brings the keyboard up: there the player asked to type. In a new game they tap the field if they want to.
+    // Wait a frame so the dialog is laid out first.
+    const id = mode === 'rename' ? requestAnimationFrame(() => input.current?.focus()) : 0
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && mode === 'rename' && close()
     window.addEventListener('keydown', onKey)
     return () => {
