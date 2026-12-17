@@ -137,3 +137,12 @@ export function farmPx(framePx: number, dpr: number, L: FarmLayout): number {
   while (device > 1 && (CROP_H * device) / dpr > cellH) device--
   return device / dpr
 }
+
+/** Outer radius of the badge naming a growing crop, in its own pixels: room for the widest ingredient icon. */
+export const BADGE_R = 11
+
+/** Scale of the crop badge inside the farm world: about 0.6 of the art pixel, in whole device pixels so its icon stays crisp. */
+export function badgeScale(px: number, dpr: number): number {
+  const device = Math.max(1, Math.round(px * dpr))
+  return Math.max(1, Math.round(device * 0.6)) / device
+}
