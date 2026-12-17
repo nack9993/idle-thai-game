@@ -1033,7 +1033,7 @@ export const EMOTE_BUBBLE: Sprite = sprite([
 /** Emotes are hand-drawn at about 1.6x the old 11px bubble, so they are drawn at this scale. */
 export const EMOTE_DRAW = 0.75
 
-export type Emote = 'dots' | 'heart' | 'excl' | 'note' | 'anger' | 'sweat'
+export type Emote = 'dots' | 'heart' | 'excl' | 'note' | 'anger'
 
 /** Each icon is a full EMOTE_BUBBLE-sized frame, drawn at 0,0 over the bubble (when it has one). */
 export const EMOTES: Record<Emote, { icon: Sprite; bubble: boolean }> = {
@@ -1152,30 +1152,6 @@ export const EMOTES: Record<Emote, { icon: Sprite; bubble: boolean }> = {
       '......krk.krRk....',
       '......krk..krk....',
       '......kk....k.....',
-      '..................',
-      '..................',
-      '..................',
-    ]),
-  },
-  sweat: {
-    bubble: false,
-    icon: sprite([
-      '.........k........',
-      '........kk........',
-      '.......kuuk.......',
-      '.......kuuk.......',
-      '......kuuuuk......',
-      '......kuuuuk......',
-      '.....kuwuuuuk.....',
-      '.....kuwuuuuk.....',
-      '....kuwuuuuuUk....',
-      '....kuwuuuuuUk....',
-      '....kuuuuuuuUk....',
-      '....kUuuuuwuUk....',
-      '.....kUuuuuUk.....',
-      '......kUUUUk......',
-      '.......kkkk.......',
-      '..................',
       '..................',
       '..................',
       '..................',
