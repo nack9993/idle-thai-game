@@ -14,6 +14,7 @@ import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
 import { OfflineModal } from './OfflineModal'
 import { Tutorial } from './Tutorial'
+import { HarvestModal } from './HarvestModal'
 import { UnlockModal } from './UnlockModal'
 import { VisitorModal } from './VisitorModal'
 import { BoostChips } from './BoostChips'
@@ -278,6 +279,7 @@ function HudBody() {
 
       <LocationMap />
       <UnlockModal />
+      <HarvestModal />
       <VisitorModal />
       <OfflineModal />
       <GiftShop />

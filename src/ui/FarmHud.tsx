@@ -15,7 +15,7 @@ import { frame, type Rect, uiZoom } from '../render/layout'
 import { formatCash, formatCashFine } from './format'
 import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
-import { act, actCue, applySeedTap, controller, type FarmObject, farmPopover, farmTip, safeInsets, seedTray, version } from './store'
+import { act, actCue, applySeedTap, controller, type FarmObject, farmPopover, farmTip, harvestOrAsk, safeInsets, seedTray, version } from './store'
 
 const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', shrimp: 'penShrimp', oyster: 'penOyster', duck: 'penDuck', crab: 'penCrab' }
 /** What starting an empty pen is called. */
@@ -139,7 +139,7 @@ export function FarmHud() {
         <button
           class="farm-harvest-all"
           style={{ top: `${(L.field.y - 15) / z}px` }}
-          onClick={() => feedback.emitAll(cuesFromTap(act(harvestAll)))}
+          onClick={() => harvestOrAsk('all', () => feedback.emitAll(cuesFromTap(act(harvestAll))))}
         >
           {t('harvestAll')} ({ripe})
         </button>

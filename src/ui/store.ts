@@ -17,8 +17,9 @@ import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import { spawnIntervalSec } from '../core/economy'
+import { type HarvestSpot, harvestWaste } from '../core/farm'
 import { plant } from '../core/actions'
-import type { AnimalId, GameState, StationId } from '../core/types'
+import type { AnimalId, GameState, IngredientId, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
@@ -49,6 +50,17 @@ export const offlineReward = signal<Decimal | null>(null)
 export const mapOpen = signal(false)
 /** Locked station the player tapped on the cart; drives the unlock dialog. */
 export const unlockPrompt = signal<StationId | null>(null)
+/** A harvest that would be thrown away because its shelf is full, waiting for the player to confirm; `run` does it. */
+export const harvestPrompt = signal<{ lost: Partial<Record<IngredientId, number>>; run: () => void } | null>(null)
+
+/** Harvests `spot` with `run`, asking first when its shelf is full. */
+export function harvestOrAsk(spot: HarvestSpot, run: () => void): void {
+  const lost = harvestWaste(controller().state, spot)
+  if (!lost) return run()
+  feedback.emit('open')
+  harvestPrompt.value = { lost, run }
+}
+
 /** The visitor's offer is open; they wait by the cart until it is claimed or turned down. */
 export const visitorPrompt = signal(false)
 /** Title screen shown on every launch; a saved shop runs behind it, a new one waits (see `shopHeld`). */

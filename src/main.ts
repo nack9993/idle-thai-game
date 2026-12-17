@@ -32,7 +32,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -145,7 +145,7 @@ async function boot() {
       return
     }
     seedTray.value = plot.crop === null ? tapEmptyPlot(i) : null
-    if (isRipe(s, i)) farmHarvest((x) => harvest(x, i))
+    if (isRipe(s, i)) harvestOrAsk({ plot: i }, () => farmHarvest((x) => harvest(x, i)))
   })
   farm.onPenTap((a) => {
     const s = controller.state
@@ -155,7 +155,7 @@ async function boot() {
       feedback.emit('deny')
       if (!canGrow(s, a)) farmTip.value = { pen: a }
     }
-    else if (penReady(s, a)) farmHarvest((x) => collectPen(x, a))
+    else if (penReady(s, a)) harvestOrAsk({ pen: a }, () => farmHarvest((x) => collectPen(x, a)))
   })
   farm.onObjectTap((id) => {
     seedTray.value = farmTip.value = null
