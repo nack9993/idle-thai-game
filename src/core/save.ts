@@ -179,6 +179,13 @@ function migratePerks(d: Record<string, unknown>): boolean {
   return isRecord(a) && Number.isInteger(a.day) && Number.isInteger(a.count) && isTime(a.day) && isTime(a.count)
 }
 
+/** Saves from before the mailbox have read and claimed nothing. */
+function migrateMail(d: Record<string, unknown>): boolean {
+  if (d.mail === undefined) d.mail = { read: [], claimed: [] }
+  const ids = (x: unknown) => Array.isArray(x) && x.every((id) => typeof id === 'string')
+  return isRecord(d.mail) && ids(d.mail.read) && ids(d.mail.claimed)
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -191,6 +198,7 @@ export function deserialize(raw: string): GameState | null {
     if (!migrateVisitors(d)) return null
     if (!migrateFarm(d)) return null
     if (!migratePerks(d)) return null
+    if (!migrateMail(d)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

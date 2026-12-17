@@ -14,6 +14,9 @@ export interface AnalyticsEvents {
   ad_result: { placement: Placement; outcome: AdOutcome }
   iap_view: { source: 'shop' | 'starter_offer' }
   iap_result: { product: ProductId; outcome: ShopOutcome['kind'] }
+  /** A letter was opened, or its gifts taken; `mail` is the letter's id. */
+  mail_open: { mail: string }
+  mail_claim: { mail: string }
   /** The shop moved; `location` is the index it moved to. */
   shop_move: { location: number }
 }

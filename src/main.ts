@@ -12,6 +12,7 @@ import type { GameEvent, GameState } from './core/types'
 import { HAPTICS_KEY, hapticSink, parseHaptics, setHapticsEnabled } from './platform/haptics'
 import { parseSound, setSoundEnabled, SOUND_KEY, soundSink, suspendAudio, unlockAudio } from './platform/sound'
 import { playMusic, resumeMusic, setMusicQuiet } from './platform/music'
+import { MAIL_STALE_MS } from './app/mailbox'
 import { trackFor } from './app/musicTrack'
 import { LOCATIONS } from './core/data'
 import { hourOfDay, isNight } from './core/daytime'
@@ -31,7 +32,7 @@ import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, selectedSeed, setController, screenClear, setStationRect, shop, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -60,6 +61,7 @@ async function boot() {
   isNewGame.value = isNew
   tutorialStep.value = parseProgress(await localStorageStore.get(TUTORIAL_KEY), isNew || beforeFirstSale(controller.state))
   moveHintSeen.value = (await localStorageStore.get(MOVE_HINT_KEY)) === '1'
+  giftSeen.value = (await localStorageStore.get(GIFT_SEEN_KEY)) === '1'
   const starterOffer = createStarterOffer({ state: () => controller.state, store: localStorageStore })
   await starterOffer.load()
   // Home is up at launch, so this is held until the player taps play.
@@ -232,6 +234,7 @@ async function boot() {
     }
     unlockAudio()
     cloud?.visible()
+    void mailbox.refresh(MAIL_STALE_MS)
     // Frames are dropped while hidden; credit that time as offline earnings.
     const r = controller.dispatch((s) => applyOffline(s, Date.now()))
     if (!hiddenByAd) creditOffline(r.earned)
@@ -239,6 +242,8 @@ async function boot() {
   })
 
   render(h(Hud, {}), document.getElementById('hud')!)
+
+  void mailbox.load()
 
   // The cloud save loads after Home is up and never blocks play; without config no Firebase code loads.
   if (import.meta.env.VITE_FIREBASE_API_KEY) {

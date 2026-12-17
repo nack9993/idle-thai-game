@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { advance, beforeFirstSale, parseProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
-import { LOCATIONS } from '../../src/core/data'
+import { advance, beforeFirstSale, parseProgress, serializeProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
+import { CROPS, LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
+import { harvest } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 
 const idx = (id: string) => STEPS.findIndex((s) => s.id === id)
@@ -51,19 +52,51 @@ describe('tutorial steps', () => {
     s.stations['som-tam'].level = 1
     p = advance(p, s)
     expect(STEPS[p].id).toBe('farm')
-    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ dom: 'tab-farm' }] } })
-    s.farm.plots[0].crop = 'rice'
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ farm: 'pen' }, { dom: 'tab-farm' }] } })
+  })
+
+  it('leads through the manage button, then its inner tab, to the buy button', () => {
+    expect(STEPS[idx('level')].targets).toEqual([{ dom: 'buy-moo-ping' }, { dom: 'tab-shop' }, { dom: 'tab-manage' }])
+    expect(STEPS[idx('chef')].targets).toEqual([{ dom: 'hire-chef-moo-ping' }, { dom: 'tab-staff' }, { dom: 'tab-manage' }])
+  })
+
+  it('walks feed → sow → wait → harvest → done on the farm', () => {
+    const s = fresh()
+    s.farm.pens.pork.startedAtSec = s.worldTimeSec
+    let p = advance(idx('farm'), s)
+    expect(STEPS[p].id).toBe('sow')
+    expect(viewFor(p, s, false)?.kind).toBe('point')
+    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
+    p = advance(p, s)
+    expect(STEPS[p].id).toBe('harvest')
+    s.worldTimeSec += 10.5
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'wait', sec: CROPS.papaya.growSec - 10 })
+    s.worldTimeSec += CROPS.papaya.growSec
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { id: 'harvest' } })
+    harvest(s, 0)
     expect(advance(p, s)).toBe(TUTORIAL_DONE)
   })
 
-  it('farm step is done once any plot is planted', () => {
+  it('counts down to the plot that ripens first', () => {
     const s = fresh()
-    expect(STEPS[idx('farm')].done(s)).toBe(false)
-    s.farm.plots[0].crop = 'rice'
-    expect(STEPS[idx('farm')].done(s)).toBe(true)
+    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
+    s.farm.plots[1] = { crop: 'chili', plantedAtSec: s.worldTimeSec }
+    expect(viewFor(idx('harvest'), s, false)).toMatchObject({ kind: 'wait', sec: CROPS.chili.growSec })
   })
 
-  it('farm step is also done by feeding a pen, but not by holding stock (a new game starts with some)', () => {
+  it('sowing before feeding still asks for the pen, then skips the sow step', () => {
+    const s = fresh()
+    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
+    expect(advance(idx('farm'), s)).toBe(idx('farm'))
+    s.farm.pens.pork.startedAtSec = s.worldTimeSec
+    expect(advance(idx('farm'), s)).toBe(idx('harvest'))
+  })
+
+  it('shows the sow step again when there is nothing left to harvest', () => {
+    expect(viewFor(idx('harvest'), fresh(), false)).toMatchObject({ kind: 'point', step: { id: 'sow' } })
+  })
+
+  it('farm step is done by feeding a pen, but not by holding stock (a new game starts with some)', () => {
     const a = fresh()
     a.farm.pens.pork.startedAtSec = 1
     expect(STEPS[idx('farm')].done(a)).toBe(true)
@@ -72,7 +105,7 @@ describe('tutorial steps', () => {
     expect(STEPS[idx('farm')].done(b)).toBe(false)
   })
 
-  it('a save at the old finished value still shows the farm step', () => {
+  it('a save at the finished value from before the farm existed still shows the farm step', () => {
     expect(parseProgress('5', false)).toBe(idx('farm'))
     expect(advance(5, fresh())).toBe(idx('farm'))
   })
@@ -118,6 +151,14 @@ describe('parseProgress', () => {
     expect(parseProgress(null, beforeFirstSale(s))).toBe(0)
     s.lifetimeEarned = D(1)
     expect(parseProgress(null, beforeFirstSale(s))).toBe(TUTORIAL_DONE)
+  })
+
+  it('keeps a save finished before the sow and harvest steps finished', () => {
+    expect(parseProgress('6', false)).toBe(TUTORIAL_DONE)
+  })
+
+  it('reads back every value it writes', () => {
+    for (let p = 0; p <= TUTORIAL_DONE; p++) expect(parseProgress(serializeProgress(p), false)).toBe(p)
   })
 
   it('reads a stored step and treats junk as done', () => {

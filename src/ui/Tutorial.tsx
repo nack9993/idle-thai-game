@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { feedback } from '../app/feedback'
-import { advance, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
+import { advance, type FarmSpot, serializeProgress, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
 import { HAND } from '../art/pixels'
-import { dishFor } from '../core/data'
+import { dishFor, pensFor } from '../core/data'
+import { canGrow, isRipe } from '../core/farm'
+import { farmLayout } from '../render/farmLayout'
 import { uiZoom } from '../render/layout'
 import { track } from '../platform/analytics'
 import { localStorageStore } from '../platform/storage'
@@ -11,10 +13,14 @@ import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
 import {
   controller,
+  farmPopover,
   giftShopOpen,
   mapOpen,
   moveHintSeen,
   offlineReward,
+  openTab,
+  safeInsets,
+  selectedSeed,
   shopNotice,
   starterOfferOpen,
   stationRect,
@@ -26,22 +32,26 @@ import {
 export const TUTORIAL_KEY = 'sfi.tutorial'
 export const MOVE_HINT_KEY = 'sfi.tutorial.move'
 
-/** Bubble text while the step can be done now, and the tail of its "save ฿X more…" goal line. */
-const TEXT: Record<Step['id'], { point: I18nKey; goal?: I18nKey }> = {
+/** Bubble text while the step can be done now (`farm`: once on the farm), and the tail of its "save ฿X more…" goal line. */
+const TEXT: Record<Step['id'], { point: I18nKey; farm?: I18nKey; goal?: I18nKey }> = {
   cook: { point: 'tutCook' },
   serve: { point: 'tutServe' },
   level: { point: 'tutLevel', goal: 'tutLevelGoal' },
   chef: { point: 'tutChef', goal: 'tutChefGoal' },
   unlock: { point: 'tutUnlock', goal: 'tutUnlockGoal' },
-  farm: { point: 'tutFarm' },
+  farm: { point: 'tutFarm', farm: 'tutFeed' },
+  sow: { point: 'tutSowGo', farm: 'tutSow' },
+  harvest: { point: 'tutHarvestGo', farm: 'tutHarvest' },
 }
 
 /** Keeps the bubble this far from the screen edges (CSS px). */
 const EDGE = 12
+/** A target closer to the top than this has no room for the hand and bubble above it, so they go below. */
+const ROOM_ABOVE = 120
 
 function setProgress(n: number): void {
   tutorialStep.value = n
-  void localStorageStore.set(TUTORIAL_KEY, String(n))
+  void localStorageStore.set(TUTORIAL_KEY, serializeProgress(n))
 }
 
 function markMoveSeen(): void {
@@ -61,23 +71,51 @@ export function restartTutorial(): void {
   void localStorageStore.set(MOVE_HINT_KEY, '')
 }
 
+/** Where the hand goes; `below` puts it under the target, pointing up. */
+interface Spot { rect: DOMRect; below?: boolean }
+
+/** Where a farm spot is on screen; null when no such spot is free. */
+function farmSpot(spot: FarmSpot): Spot | null {
+  const s = controller().state
+  const pens = pensFor(s.locationIndex)
+  const L = farmLayout(innerWidth, innerHeight, safeInsets.value, pens)
+  if (spot === 'pen') {
+    const a = pens.find((id) => s.farm.pens[id].startedAtSec === null && canGrow(s, id))
+    const r = a && L.pens[a]
+    // Its lower half, so the fingertip lands in the middle of the pen.
+    return r ? { rect: new DOMRect(r.x, r.y + r.h / 2, r.w, r.h / 2) } : null
+  }
+  if (spot === 'empty-plot' && !canGrow(s, selectedSeed.value)) return null
+  const r = L.plots[s.farm.plots.findIndex((p, i) => (spot === 'ripe-plot' ? isRipe(s, i) : p.crop === null))]
+  // From below, so the hand and bubble never cover the crop.
+  return r ? { rect: new DOMRect(r.x, r.y, r.w, r.h), below: true } : null
+}
+
 /** The first candidate that is on screen right now. */
-function findTarget(targets: readonly Target[]): DOMRect | null {
+function findTarget(targets: readonly Target[]): Spot | null {
+  const onFarm = openTab.value === 'farm'
   for (const tg of targets) {
+    // The farm hides the cart, and its tab would lead back out.
+    if (onFarm ? 'station' in tg || ('dom' in tg && tg.dom === 'tab-farm') : 'farm' in tg) continue
+    if ('farm' in tg) {
+      const spot = farmSpot(tg.farm)
+      if (spot) return spot
+      continue
+    }
     if ('station' in tg) {
-      const r = stationRect(tg.station)
-      if (r) return r
+      const rect = stationRect(tg.station)
+      if (rect) return { rect }
       continue
     }
     const el = document.querySelector(`[data-tut="${tg.dom}"]`)
     if (!el) continue
-    const r = el.getBoundingClientRect()
-    if (r.width > 0 && r.height > 0) return r
+    const rect = el.getBoundingClientRect()
+    if (rect.width > 0 && rect.height > 0) return { rect }
   }
   return null
 }
 
-/** A pixel hand that points at what to tap next, with a short bubble above it. */
+/** A pixel hand that points at what to tap next, with a short bubble beside it. */
 export function Tutorial() {
   void version.value
   const s = controller().state
@@ -110,14 +148,17 @@ export function Tutorial() {
     const place = () => {
       const el = root.current
       const b = bubble.current
-      const r = findTarget(targets)
+      const spot = findTarget(targets)
+      const r = spot?.rect
       if (el && b) {
         el.style.visibility = r ? 'visible' : 'hidden'
         if (r) {
           // Target rects are in screen pixels; the HUD is scaled by its zoom, so convert into its own.
           const z = uiZoom(innerWidth, innerHeight)
           const x = Math.round((r.left + r.width / 2) / z)
-          el.style.transform = `translate(${x}px, ${Math.round(r.top / z + 6)}px)`
+          const below = spot?.below || r.top / z < ROOM_ABOVE
+          el.classList.toggle('below', below)
+          el.style.transform = `translate(${x}px, ${Math.round(below ? r.bottom / z - 6 : r.top / z + 6)}px)`
           const w = b.offsetWidth
           const left = Math.min(Math.max(EDGE - x, -w / 2), innerWidth / z - EDGE - x - w)
           b.style.left = `${Math.round(left)}px`
@@ -130,6 +171,7 @@ export function Tutorial() {
   }, [targetKey])
 
   if (!view || offlineReward.value || mapOpen.value || giftShopOpen.value || starterOfferOpen.value || shopNotice.value) return null
+  if (farmPopover.value) return null
   // A modal covers the cart; only the unlock step points into it.
   if (unlockPrompt.value && !(view.kind === 'point' && view.step.id === 'unlock')) return null
 
@@ -144,14 +186,18 @@ export function Tutorial() {
     </button>
   )
 
+  const onFarm = openTab.value === 'farm'
   let text: string
   if (view.kind === 'move') text = t('tutMove')
   else {
     const d = dishFor(s.locationIndex, view.step.dish)
     const fill = (k: I18nKey) => t(k).replace('{dish}', getLang() === 'th' ? d.nameTh : d.nameEn)
     const keys = TEXT[view.step.id]
-    if (view.kind === 'point') text = fill(keys.point)
-    else if (view.kind === 'wait') text = t('tutServeWait')
+    if (view.kind === 'point') {
+      const seed = selectedSeed.value
+      if (onFarm && view.step.id === 'sow' && !canGrow(s, seed)) text = t('tutSeed')
+      else text = fill((onFarm && keys.farm) || keys.point).replace('{crop}', t(`ing_${seed}` as I18nKey))
+    } else if (view.kind === 'wait') text = view.sec === undefined ? t('tutServeWait') : t('tutGrowWait').replace('{n}', String(view.sec))
     else text = `${t('tutNeed')} ${formatCash(view.need)} ${fill(keys.goal ?? keys.point)}`
   }
 
@@ -159,7 +205,7 @@ export function Tutorial() {
   // Keyed apart from the pointer, so the pointer's inline transform never carries over.
   if (!targets)
     return (
-      <div key="goal" class="hint tut-goal" role="status">
+      <div key="goal" class={`hint tut-goal${onFarm ? ' on-farm' : ''}`} role="status">
         {text}
         {skipBtn}
       </div>

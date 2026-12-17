@@ -5,7 +5,7 @@ import { darkness, dayNumber, hourOfDay } from '../core/daytime'
 import { seatCapacity } from '../core/economy'
 import { canPrestige, nextLeaseCost } from '../core/offline'
 import { formatCash } from './format'
-import { type I18nKey, t } from './i18n'
+import { getLang, type I18nKey, t } from './i18n'
 import { Home } from './Home'
 import { LocationMap } from './LocationMap'
 import { usePresence } from './motion'
@@ -14,6 +14,7 @@ import { Tutorial } from './Tutorial'
 import { UnlockModal } from './UnlockModal'
 import { VisitorModal } from './VisitorModal'
 import { BoostChips } from './BoostChips'
+import { Mailbox, MailButton } from './Mailbox'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
@@ -21,7 +22,7 @@ import { PantryPanel } from './panels/PantryPanel'
 import { UpgradesPanel } from './panels/UpgradesPanel'
 import { FarmHud } from './FarmHud'
 import { GiftButton, GiftShop, ShopNotice, StarterOfferModal } from './GiftShop'
-import { controller, goHome, homeOpen, mapOpen, openTab, type Tab, version } from './store'
+import { controller, goHome, homeOpen, isManageTab, MANAGE_TABS, type ManageTab, manageTab, mapOpen, openTab, type Tab, version } from './store'
 import { SavePickModal } from './SavePickModal'
 import { ShopNameModal } from './ShopNameModal'
 import { VNPlayer } from './vn/VNPlayer'
@@ -34,54 +35,100 @@ type SheetTab = Exclude<PanelTab, 'farm'>
 const TABS: Record<PanelTab, { icon: Sprite; label: I18nKey; skin: string }> = {
   shop: { icon: TAB_ICON.cart, label: 'tabShop', skin: 'board' },
   staff: { icon: TAB_ICON.chef, label: 'tabStaff', skin: 'clip' },
-  upgrades: { icon: TAB_ICON.up, label: 'tabUpgrades', skin: 'card' },
+  upgrades: { icon: TAB_ICON.decor, label: 'tabUpgrades', skin: 'card' },
   farm: { icon: TAB_ICON.farm, label: 'tabFarm', skin: '' },
   pantry: { icon: TAB_ICON.crate, label: 'tabPantry', skin: 'crate' },
 }
 
-function TabButton({ id }: { id: PanelTab }) {
-  const open = openTab.value === id
+function SlotButton({ icon, label, tut, open, onToggle }: { icon: Sprite; label: I18nKey; tut: string; open: boolean; onToggle: () => void }) {
   return (
     <button
       class={`slot-btn${open ? ' pressed' : ''}`}
-      data-tut={`tab-${id}`}
+      data-tut={tut}
       aria-pressed={open}
       onClick={() => {
         feedback.emit(open ? 'close' : 'open')
-        openTab.value = open ? null : id
+        onToggle()
       }}
     >
-      <PixelIcon sprite={TABS[id].icon} scale={1.5} />
-      <span class="slot-label">{t(TABS[id].label)}</span>
+      <PixelIcon sprite={icon} scale={1.5} />
+      <span class="slot-label">{t(label)}</span>
     </button>
   )
 }
 
-function MoveButton() {
+function TabButton({ id }: { id: 'farm' | 'pantry' }) {
+  const open = openTab.value === id
+  return <SlotButton icon={TABS[id].icon} label={TABS[id].label} tut={`tab-${id}`} open={open} onToggle={() => (openTab.value = open ? null : id)} />
+}
+
+/** Shop, staff and decor share one button; it opens whichever of them was used last. */
+function ManageButton() {
+  const open = isManageTab(openTab.value)
+  return (
+    <SlotButton icon={TAB_ICON.cart} label="tabManage" tut="tab-manage" open={open} onToggle={() => (openTab.value = open ? null : manageTab.value)} />
+  )
+}
+
+function ManageTabs({ current }: { current: ManageTab }) {
+  return (
+    <div class="manage-tabs" role="tablist" aria-label={t('tabManage')}>
+      {MANAGE_TABS.map((id) => (
+        <button
+          key={id}
+          class="manage-tab"
+          role="tab"
+          data-tut={`tab-${id}`}
+          aria-selected={id === current}
+          onClick={() => {
+            if (id === current) return
+            feedback.emit('open')
+            manageTab.value = id
+            openTab.value = id
+          }}
+        >
+          <PixelIcon sprite={TABS[id].icon} scale={1} />
+          {t(TABS[id].label)}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** The location's name board; tapping it opens the map, and the meter fills with cash saved toward the next lease. */
+function LocationSign() {
+  // Subscribe: signals skip re-rendering a prop-less child that reads no changed signal.
+  void version.value
   const s = controller().state
+  const loc = LOCATIONS[s.locationIndex]
   const lease = nextLeaseCost(s)
-  const last = lease === null
   const ready = canPrestige(s)
-  // Meter fills with cash saved toward the next lease.
-  const progress = last ? 0 : Math.min(1, s.cash.div(lease).toNumber())
+  const progress = lease === null ? 0 : Math.min(1, s.cash.div(lease).toNumber())
+  const name = getLang() === 'th' ? loc.nameTh : loc.nameEn
   return (
     <button
-      class={`slot-btn move${ready ? ' ready' : ''}`}
+      class={`soi-move${ready ? ' ready' : ''}`}
       data-tut="move"
       aria-haspopup="dialog"
+      aria-label={lease === null ? `${name}, ${t('prestige')}` : `${name}, ${t('prestige')} ${Math.floor(progress * 100)}%`}
       onClick={() => {
         feedback.emit('open')
         mapOpen.value = true
       }}
-      aria-label={last ? t('prestige') : `${t('prestige')} ${Math.floor(progress * 100)}%`}
     >
-      <PixelIcon sprite={ICON.truck} scale={3} />
-      {!last && (
-        <span class="meter" aria-hidden="true">
-          <i style={{ width: `${progress * 100}%` }} />
+      <span class="soi-sign">
+        <span class="soi-th">{loc.nameTh}</span>
+        <span class="soi-en">{loc.nameEn}</span>
+      </span>
+      {lease !== null && (
+        <span class="soi-meter" aria-hidden="true">
+          <PixelIcon sprite={ICON.truck} scale={2} />
+          <span class="meter">
+            <i style={{ width: `${progress * 100}%` }} />
+          </span>
         </span>
       )}
-      <span class="slot-label">{t('prestige')}</span>
+      {ready && <span class="red-dot" aria-hidden="true" />}
     </button>
   )
 }
@@ -148,7 +195,7 @@ function HudBody() {
   const tab = openTab.value
   const farm = tab === 'farm'
   const { item: shown, leaving } = usePresence<SheetTab>(farm ? null : tab)
-  const loc = LOCATIONS[s.locationIndex]
+  const managing = shown && isManageTab(shown) ? shown : null
   return (
     <>
       {farm && <FarmHud />}
@@ -159,14 +206,14 @@ function HudBody() {
             <span class="cash-amount">{formatCash(s.cash)}</span>
           </div>
           <SeatsBar />
-          <GiftButton />
+          <div class="side-btns">
+            <GiftButton />
+            <MailButton />
+          </div>
           <BoostChips />
         </div>
         <div class="soi">
-          <div class="soi-sign">
-            <span class="soi-th">{loc.nameTh}</span>
-            <span class="soi-en">{loc.nameEn}</span>
-          </div>
+          <LocationSign />
           <div class="soi-row">
             <button class="home-btn" aria-label={t('home')} onClick={goHome} />
             <div class="soi-stars" aria-label={`${s.stars} ${t('stars')}`}>
@@ -177,19 +224,22 @@ function HudBody() {
         </div>
       </header>}
 
-      {/* The shop tutorial points at the cart, which the farm hides. */}
-      {!farm && <Tutorial />}
+      <Tutorial />
 
       {shown && (
         <section
-          class={`panel sheet ${TABS[shown].skin} at-${shown}${leaving ? ' leaving' : ''}`}
-          aria-label={t(TABS[shown].label)}
+          class={`panel sheet ${TABS[shown].skin} ${managing ? 'manage' : `at-${shown}`}${leaving ? ' leaving' : ''}`}
+          aria-label={t(managing ? 'tabManage' : TABS[shown].label)}
         >
           <h2 class="panel-title">
-            <span key={shown} class="title-swap">
-              <PixelIcon sprite={TABS[shown].icon} scale={1} />
-              {t(TABS[shown].label)}
-            </span>
+            {managing ? (
+              <ManageTabs current={managing} />
+            ) : (
+              <span class="title-swap">
+                <PixelIcon sprite={TABS[shown].icon} scale={1} />
+                {t(TABS[shown].label)}
+              </span>
+            )}
             <button class="close" aria-label={t('close')} onClick={() => {
               feedback.emit('close')
               openTab.value = null
@@ -197,7 +247,7 @@ function HudBody() {
               <PixelIcon sprite={ICON.close} scale={2} />
             </button>
           </h2>
-          <div key={shown} class="panel-body scroll">
+          <div key={shown} class="panel-body scroll" role={managing ? 'tabpanel' : undefined} aria-label={managing ? t(TABS[managing].label) : undefined}>
             {shown === 'shop' && <StationsPanel />}
             {shown === 'staff' && <StaffPanel />}
             {shown === 'upgrades' && <UpgradesPanel />}
@@ -207,12 +257,9 @@ function HudBody() {
       )}
 
       <nav class="hotbar">
-        <TabButton id="shop" />
-        <TabButton id="staff" />
-        <TabButton id="upgrades" />
+        <ManageButton />
         <TabButton id="farm" />
         <TabButton id="pantry" />
-        <MoveButton />
       </nav>
 
       <LocationMap />
@@ -220,6 +267,7 @@ function HudBody() {
       <VisitorModal />
       <OfflineModal />
       <GiftShop />
+      <Mailbox />
       <StarterOfferModal />
       <ShopNotice />
     </>

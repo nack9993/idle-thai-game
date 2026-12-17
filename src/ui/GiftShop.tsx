@@ -8,7 +8,8 @@ import { formatCash } from './format'
 import { type I18nKey, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
-import { controller, giftShopOpen, shop, shopNotice, starterOfferOpen, tutorialStep, version } from './store'
+import { localStorageStore } from '../platform/storage'
+import { controller, GIFT_SEEN_KEY, giftSeen, giftShopOpen, shop, shopNotice, starterOfferOpen, tutorialStep, version } from './store'
 
 const NAME: Record<ProductId, () => string> = {
   starter: () => t('starterName'),
@@ -98,17 +99,18 @@ export function GiftButton() {
   if (!shop || tutorialStep.value < TUTORIAL_DONE) return null
   return (
     <button
-      class="slot-btn gift-btn"
+      class={`street-btn gift-btn${giftSeen.value ? '' : ' lit'}`}
       aria-haspopup="dialog"
       onClick={() => {
         feedback.emit('open')
         giftShopOpen.value = true
+        giftSeen.value = true
+        void localStorageStore.set(GIFT_SEEN_KEY, '1')
         track('iap_view', { source: 'shop' })
         // Prices may not have loaded at launch.
         void shop!.sync()
       }}
     >
-      <PixelIcon sprite={ICON.gift} scale={3} />
       <span class="slot-label">{t('giftShop')}</span>
     </button>
   )

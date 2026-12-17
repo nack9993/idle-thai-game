@@ -2,8 +2,10 @@ import { signal } from '@preact/signals'
 import type { GameController } from '../app/controller'
 import { TUTORIAL_DONE } from '../app/tutorial'
 import { createRewardGate } from '../app/rewardGate'
+import { createMailbox } from '../app/mailbox'
 import { createShop } from '../app/shop'
 import { storeBackend } from '../platform/iap'
+import { fetchMail } from '../platform/mail'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
 import { t } from './i18n'
@@ -24,6 +26,12 @@ export const bump = () => {
 
 export type Tab = 'shop' | 'staff' | 'upgrades' | 'farm' | 'pantry' | null
 export const openTab = signal<Tab>(null)
+/** Tabs inside the manage sheet. */
+export const MANAGE_TABS = ['shop', 'staff', 'upgrades'] as const
+export type ManageTab = (typeof MANAGE_TABS)[number]
+export const isManageTab = (tab: Tab): tab is ManageTab => (MANAGE_TABS as readonly Tab[]).includes(tab)
+/** The manage tab used last; the manage button opens it again. */
+export const manageTab = signal<ManageTab>('shop')
 /** Seed the farm's empty plots are sown with. */
 export const selectedSeed = signal<PlantId>('papaya')
 /** Farm object whose upgrade popover is open (tapped in the farm scene). */
@@ -101,6 +109,7 @@ export function goHome(): void {
   unlockPrompt.value = null
   mapOpen.value = false
   giftShopOpen.value = false
+  mailOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
   isNewGame.value = false
   void controller().save()
@@ -145,6 +154,20 @@ export const shop =
     },
   })
 export const giftShopOpen = signal(false)
+export const GIFT_SEEN_KEY = 'sfi.giftShop.seen'
+/** The store was opened on this device before; until then its button glows. */
+export const giftSeen = signal(false)
+
+/** News and gifts from the team. */
+export const mailbox = createMailbox({
+  state: () => controller().state,
+  store: localStorageStore,
+  fetch: fetchMail,
+  now: () => Date.now(),
+  changed: bump,
+  save: () => controller().save(),
+})
+export const mailOpen = signal(false)
 export const starterOfferOpen = signal(false)
 /** How the last purchase or restore ended; set until the player dismisses it. */
 export const shopNotice = signal<{ ok: boolean; title: string; body: string } | null>(null)
@@ -154,7 +177,7 @@ export function screenClear(): boolean {
   return (
     !homeOpen.value && !storyOpen.value && !nameDialog.value && !savePick.value &&
     openTab.value === null && !mapOpen.value && !unlockPrompt.value && !visitorPrompt.value && !offlineReward.value &&
-    !giftShopOpen.value && !starterOfferOpen.value && !shopNotice.value &&
+    !giftShopOpen.value && !mailOpen.value && !starterOfferOpen.value && !shopNotice.value &&
     tutorialStep.value >= TUTORIAL_DONE
   )
 }
