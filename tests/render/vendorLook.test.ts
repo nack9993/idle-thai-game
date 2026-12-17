@@ -27,7 +27,6 @@ const base: VendorState = {
   excitedSec: 0,
   cooking: false,
   queueEmpty: false,
-  busy: false,
   clock: WAVE_SEC + 1,
 }
 
@@ -43,11 +42,6 @@ describe('vendorLook', () => {
   it('waves now and then when nobody is queuing', () => {
     expect(vendorLook({ ...base, queueEmpty: true, clock: 0.2 }).anim).toBe('wave')
     expect(vendorLook({ ...base, queueEmpty: true, clock: WAVE_EVERY - 0.1 }).anim).toBe('idle')
-  })
-
-  it('sweats when the queue is full', () => {
-    expect(vendorLook({ ...base, busy: true }).emote).toBe('sweat')
-    expect(vendorLook({ ...base, busy: true, cooking: true }).emote).toBe('sweat')
   })
 
   it('gets excited when a dish is ready', () => {

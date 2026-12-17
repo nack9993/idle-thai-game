@@ -16,6 +16,7 @@ they start again. The same system plays any future conversation, NPC event or tu
 
 ## Flow
 - New game: Home "เริ่ม" → story (`storyOpen='new'`) → title card START, or Skip → shop-name dialog → tutorial.
+- The shop stands still (no customers, clock or visitors) until the name is confirmed; the first customer then walks up at once (`shopHeld` in `src/ui/store.ts`).
 - Settings → "เรื่องราว / ดูอีกครั้ง" replays it (`storyOpen='replay'`), then returns to Home.
 
 ## Structure

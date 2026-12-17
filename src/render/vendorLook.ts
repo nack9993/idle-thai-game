@@ -29,8 +29,6 @@ export interface VendorState {
   /** Standing at a station that is cooking. */
   cooking: boolean
   queueEmpty: boolean
-  /** Queue is nearly full. */
-  busy: boolean
   clock: number
 }
 
@@ -45,13 +43,12 @@ export const WAVE_EVERY = 6
 export const WAVE_SEC = 1.5
 
 export function vendorLook(s: VendorState): VendorLook {
-  const emote: Emote | null = s.busy ? 'sweat' : null
   if (s.cheerSec > 0) return { anim: 'cheer', mood: 'excited', emote: 'note' }
-  if (s.serveSec > 0) return { anim: 'serve', mood: 'happy', emote }
-  if (s.moving) return { anim: 'walk', mood: s.excitedSec > 0 ? 'excited' : undefined, emote }
-  if (s.cooking) return { anim: 'cook', mood: s.excitedSec > 0 ? 'excited' : undefined, emote }
+  if (s.serveSec > 0) return { anim: 'serve', mood: 'happy', emote: null }
+  if (s.moving) return { anim: 'walk', mood: s.excitedSec > 0 ? 'excited' : undefined, emote: null }
+  if (s.cooking) return { anim: 'cook', mood: s.excitedSec > 0 ? 'excited' : undefined, emote: null }
   if (s.queueEmpty && s.clock % WAVE_EVERY < WAVE_SEC) return { anim: 'wave', mood: 'happy', emote: null }
-  return { anim: 'idle', mood: s.excitedSec > 0 ? 'excited' : undefined, emote }
+  return { anim: 'idle', mood: s.excitedSec > 0 ? 'excited' : undefined, emote: null }
 }
 
 export interface AuntieSpot {

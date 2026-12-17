@@ -31,14 +31,20 @@ Ordered by price, so each one is reachable right after the last (Lv 2 moo-ping à
 ### Farm steps (added 2026-12-17)
 The hand also works on the farm screen. From the shop, each of these points at the Farm tab instead.
 
-| # | id | Points at (on the farm) | Done when |
+| When | id | Points at (on the farm) | Done when |
 |---|---|---|---|
-| 6 | `farm` | first empty pen that can be fed | any pen is running |
-| 7 | `sow` | first empty plot; a growable seed first if the selected one is locked | a plot is sown, or the pantry holds a plant |
-| 8 | `harvest` | first ripe plot; a countdown with no hand while it grows | the pantry holds a plant |
+| after `level` | `farm` | first empty pen that can be fed | any pen is running |
+| after `farm` | `pantry` | not on the farm: the Pantry tab, then the pork count with a note on the market fee | the pantry was opened and left (button, X or another tab) |
+| after `unlock` | `sow` | first empty plot; a growable seed first if the selected one is locked | a plot is sown, or the pantry holds a plant |
+| after `sow` | `harvest` | first ripe plot; a countdown with no hand while it grows | the pantry holds a plant |
 
+- `pantry` is ended by the UI, because looking at the pantry changes no `GameState`; closing the app mid-step shows it again.
+- Feeding comes before `chef`, so the pigs grow while the player saves up. Sowing stays after `unlock`: no plant can
+  be grown until som-tam uses it.
+- On the farm, `chef` (and `unlock` once affordable) points at the Farm tab to lead back to the shop (`leavesFarm`).
 - With nothing sown at `harvest` (e.g. after a move), `sow` shows again.
-- `sfi.tutorial` now stores the step id or `done`. Older values were an index: 0-5 still work, 6 and up mean done.
+- `sfi.tutorial` now stores the step id or `done`. Older values were an index: 0-2 still work, 3-5
+  (chef, unlock, farm) resume at `farm`, 6 and up mean done.
 
 ## Approach
 - **Logic** `src/app/tutorial.ts`, pure: `STEPS` with `ready(s)`, `done(s)`, `target(s, ui)` and text keys;

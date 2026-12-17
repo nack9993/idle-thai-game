@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { advance, beforeFirstSale, parseProgress, serializeProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
+import { advance, beforeFirstSale, leavesFarm, parseProgress, serializeProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
 import { CROPS, LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
+import { plant, startPen } from '../../src/core/actions'
 import { harvest } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 
@@ -39,20 +40,38 @@ describe('tutorial steps', () => {
     expect(viewFor(p, s, false)?.kind).toBe('point')
   })
 
-  it('walks level → chef → unlock → done', () => {
+  it('walks level → feed the pigs → pantry → chef → unlock → sow', () => {
     const s = fresh()
     s.lifetimeEarned = D(1)
     let p = advance(0, s)
     s.stations['moo-ping'].level = 2
     p = advance(p, s)
+    expect(STEPS[p].id).toBe('farm')
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ farm: 'pen' }, { dom: 'tab-farm' }] } })
+    expect(startPen(s, 'pork')).toBe(true)
+    p = advance(p, s)
+    expect(STEPS[p].id).toBe('pantry')
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ dom: 'stock-pork' }, { dom: 'tab-pantry' }] } })
+    p = advance(p + 1, s)
     expect(STEPS[p].id).toBe('chef')
     s.stations['moo-ping'].hasChef = true
     p = advance(p, s)
     expect(STEPS[p].id).toBe('unlock')
     s.stations['som-tam'].level = 1
     p = advance(p, s)
-    expect(STEPS[p].id).toBe('farm')
-    expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ farm: 'pen' }, { dom: 'tab-farm' }] } })
+    expect(STEPS[p].id).toBe('sow')
+    expect(plant(s, 0, 'papaya')).toBe(true)
+  })
+
+  it('leads back to the shop from the farm when the step needs it', () => {
+    const s = fresh()
+    expect(leavesFarm(viewFor(idx('chef'), s, false))).toBe(true)
+    // Saving up for the dish goes on by itself once there is a chef, so the player may stay.
+    expect(leavesFarm(viewFor(idx('unlock'), s, false))).toBe(false)
+    s.cash = D(1000)
+    expect(leavesFarm(viewFor(idx('unlock'), s, false))).toBe(true)
+    for (const id of ['farm', 'sow']) expect(leavesFarm(viewFor(idx(id), s, false))).toBe(false)
+    expect(leavesFarm(null)).toBe(false)
   })
 
   it('leads through the manage button, then its inner tab, to the buy button', () => {
@@ -60,10 +79,9 @@ describe('tutorial steps', () => {
     expect(STEPS[idx('chef')].targets).toEqual([{ dom: 'hire-chef-moo-ping' }, { dom: 'tab-staff' }, { dom: 'tab-manage' }])
   })
 
-  it('walks feed → sow → wait → harvest → done on the farm', () => {
+  it('walks sow → wait → harvest → done on the farm', () => {
     const s = fresh()
-    s.farm.pens.pork.startedAtSec = s.worldTimeSec
-    let p = advance(idx('farm'), s)
+    let p = advance(idx('sow'), s)
     expect(STEPS[p].id).toBe('sow')
     expect(viewFor(p, s, false)?.kind).toBe('point')
     s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
@@ -84,12 +102,10 @@ describe('tutorial steps', () => {
     expect(viewFor(idx('harvest'), s, false)).toMatchObject({ kind: 'wait', sec: CROPS.chili.growSec })
   })
 
-  it('sowing before feeding still asks for the pen, then skips the sow step', () => {
+  it('skips the sow step when something is already planted', () => {
     const s = fresh()
     s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
-    expect(advance(idx('farm'), s)).toBe(idx('farm'))
-    s.farm.pens.pork.startedAtSec = s.worldTimeSec
-    expect(advance(idx('farm'), s)).toBe(idx('harvest'))
+    expect(advance(idx('sow'), s)).toBe(idx('harvest'))
   })
 
   it('shows the sow step again when there is nothing left to harvest', () => {
@@ -107,7 +123,11 @@ describe('tutorial steps', () => {
 
   it('a save at the finished value from before the farm existed still shows the farm step', () => {
     expect(parseProgress('5', false)).toBe(idx('farm'))
-    expect(advance(5, fresh())).toBe(idx('farm'))
+  })
+
+  it('a save numbered at the chef or unlock step, from when the farm came last, still shows the farm step', () => {
+    expect(parseProgress('3', false)).toBe(idx('farm'))
+    expect(parseProgress('4', false)).toBe(idx('farm'))
   })
 
   it('skips steps the player finished early', () => {
@@ -115,7 +135,20 @@ describe('tutorial steps', () => {
     s.lifetimeEarned = D(1)
     s.stations['moo-ping'].hasChef = true
     s.stations['moo-ping'].level = 2
-    expect(STEPS[advance(idx('level'), s)].id).toBe('unlock')
+    expect(STEPS[advance(idx('level'), s)].id).toBe('farm')
+    expect(STEPS[advance(idx('chef'), s)].id).toBe('unlock')
+  })
+
+  it('never skips the pantry step by itself: only opening the pantry ends it', () => {
+    const s = fresh()
+    s.lifetimeEarned = D(1)
+    s.stations['moo-ping'].hasChef = true
+    s.stations['moo-ping'].level = 2
+    s.stations['som-tam'].level = 1
+    s.farm.pens.pork.startedAtSec = 0
+    s.pantry.pork = 0
+    s.pantry.papaya = 10
+    expect(advance(0, s)).toBe(idx('pantry'))
   })
 
   it('never goes back once past a step', () => {

@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef } from 'preact/hooks'
 import { feedback } from '../app/feedback'
-import { advance, type FarmSpot, serializeProgress, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
+import { advance, type FarmSpot, leavesFarm, serializeProgress, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
 import { HAND } from '../art/pixels'
-import { dishFor, pensFor } from '../core/data'
+import { dishFor, MARKET_SHARE, pensFor } from '../core/data'
 import { canGrow, isRipe } from '../core/farm'
 import { farmLayout } from '../render/farmLayout'
 import { uiZoom } from '../render/layout'
@@ -37,7 +37,8 @@ const TEXT: Record<Step['id'], { point: I18nKey; farm?: I18nKey; goal?: I18nKey 
   cook: { point: 'tutCook' },
   serve: { point: 'tutServe' },
   level: { point: 'tutLevel', goal: 'tutLevelGoal' },
-  chef: { point: 'tutChef', goal: 'tutChefGoal' },
+  pantry: { point: 'tutPantryGo' },
+  chef: { point: 'tutChef', farm: 'tutBack', goal: 'tutChefGoal' },
   unlock: { point: 'tutUnlock', goal: 'tutUnlockGoal' },
   farm: { point: 'tutFarm', farm: 'tutFeed' },
   sow: { point: 'tutSowGo', farm: 'tutSow' },
@@ -95,8 +96,8 @@ function farmSpot(spot: FarmSpot): Spot | null {
 function findTarget(targets: readonly Target[]): Spot | null {
   const onFarm = openTab.value === 'farm'
   for (const tg of targets) {
-    // The farm hides the cart, and its tab would lead back out.
-    if (onFarm ? 'station' in tg || ('dom' in tg && tg.dom === 'tab-farm') : 'farm' in tg) continue
+    // The farm hides the cart.
+    if (onFarm ? 'station' in tg : 'farm' in tg) continue
     if ('farm' in tg) {
       const spot = farmSpot(tg.farm)
       if (spot) return spot
@@ -135,8 +136,24 @@ export function Tutorial() {
     if (view?.kind === 'move' && mapOpen.value) markMoveSeen()
   })
 
-  const targets: readonly Target[] | null =
-    view?.kind === 'point' ? view.step.targets : view?.kind === 'move' ? [{ dom: 'move' }] : null
+  // The pantry step ends once the pantry was opened and left again, however it was closed.
+  const atPantry = view?.kind === 'point' && view.step.id === 'pantry'
+  const reading = atPantry && openTab.value === 'pantry'
+  const wasReading = useRef(false)
+  useEffect(() => {
+    const left = atPantry && wasReading.current && !reading
+    wasReading.current = reading
+    if (!left) return
+    setProgress(next + 1)
+    track('tutorial_step', { step: 'pantry' })
+    feedback.emit('unlock')
+  }, [atPantry, reading])
+
+  const onFarm = openTab.value === 'farm'
+  const leaving = onFarm && leavesFarm(view)
+  const targets: readonly Target[] | null = leaving
+    ? [{ dom: 'leave-farm' }]
+    : view?.kind === 'point' ? view.step.targets : view?.kind === 'move' ? [{ dom: 'move' }] : null
   const targetKey = targets ? JSON.stringify(targets) : ''
   const root = useRef<HTMLDivElement>(null)
   const bubble = useRef<HTMLDivElement>(null)
@@ -181,19 +198,19 @@ export function Tutorial() {
     setProgress(TUTORIAL_DONE)
   }
   const skipBtn = (
-    <button class="tut-skip" onClick={skip}>
-      {t('tutSkip')}
+    <button class="tut-skip" onClick={reading ? () => (openTab.value = null) : skip}>
+      {t(reading ? 'tutGotIt' : 'tutSkip')}
     </button>
   )
 
-  const onFarm = openTab.value === 'farm'
   let text: string
   if (view.kind === 'move') text = t('tutMove')
+  else if (reading) text = t('tutPantry').replace('{n}', String(Math.round(MARKET_SHARE * 100)))
   else {
     const d = dishFor(s.locationIndex, view.step.dish)
     const fill = (k: I18nKey) => t(k).replace('{dish}', getLang() === 'th' ? d.nameTh : d.nameEn)
     const keys = TEXT[view.step.id]
-    if (view.kind === 'point') {
+    if (view.kind === 'point' || leaving) {
       const seed = selectedSeed.value
       if (onFarm && view.step.id === 'sow' && !canGrow(s, seed)) text = t('tutSeed')
       else text = fill((onFarm && keys.farm) || keys.point).replace('{crop}', t(`ing_${seed}` as I18nKey))
