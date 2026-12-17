@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { D } from '../../src/core/decimal'
-import { formatCash, formatCountdown } from '../../src/ui/format'
+import { formatCash, formatPriceTag, formatCountdown } from '../../src/ui/format'
 
 describe('formatCash', () => {
   it.each([
@@ -27,5 +27,20 @@ describe('formatCountdown', () => {
     expect(formatCountdown(5.2)).toBe('0:06')
     expect(formatCountdown(0)).toBe('0:00')
     expect(formatCountdown(-1)).toBe('0:00')
+  })
+})
+
+describe('formatPriceTag', () => {
+  it.each([
+    [10, '฿10'],
+    [1000, '฿1,000'],
+    [15000, '฿15K'],
+    [250000, '฿250K'],
+    [15010, '฿15.1K'],
+    [999_990, '฿1M'],
+    [1_500_000, '฿1.5M'],
+    [81e6, '฿81M'],
+  ])('writes %d as %s', (n, want) => {
+    expect(formatPriceTag(D(n))).toBe(want)
   })
 })

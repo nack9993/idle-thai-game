@@ -23,7 +23,7 @@ import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
 import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
-import { formatCash, formatCashFine } from './ui/format'
+import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
 import { Hud } from './ui/Hud'
 import { measureSafeInsets } from './ui/safeInsets'
 import { LANG_KEY, parseLang, setLang, t } from './ui/i18n'
@@ -113,7 +113,7 @@ async function boot() {
     bump()
   }
   // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
-  const farm = new FarmScene(app, formatCash, devicePixelRatio)
+  const farm = new FarmScene(app, formatPriceTag, devicePixelRatio)
   effect(() => {
     farm.visible = openTab.value === 'farm'
     scene.visible = !farm.visible

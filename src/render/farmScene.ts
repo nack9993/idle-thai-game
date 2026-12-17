@@ -46,6 +46,8 @@ const BABY_SCALE = 0.5
 const PEN_TOP_ROOM = 22
 const PEN_BOTTOM_ROOM = 14
 const FLOAT_SEC = 0.9
+/** Middle of the price sign's board, in rows from the sprite's top; its post is below. */
+const SIGN_BOARD_MID = 8
 const PIXEL_FONT = '"Jersey 10", monospace'
 
 const BUBBLE = 0xfffaf0
@@ -155,7 +157,8 @@ export class FarmScene {
 
   constructor(
     app: Application,
-    private readonly formatCash: (d: Decimal) => string,
+    /** Writes a price short enough for the sign's board. */
+    private readonly formatPrice: (d: Decimal) => string,
     private readonly dpr = 1,
   ) {
     this.world.addChild(this.ground, this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
@@ -237,8 +240,8 @@ export class FarmScene {
       v.cropKey = ''
       v.barFill = -1
       // Centred on the sign's board (its top rows).
-      v.price.position.set((v.cell.x + v.cell.w / 2) * px, (this.signTop(v.cell) + 5) * px)
-      v.price.setStyle({ fontSize: Math.round(6 * px) })
+      v.price.position.set((v.cell.x + Math.floor(v.cell.w / 2) + 0.5) * px, (this.signTop(v.cell) + SIGN_BOARD_MID) * px)
+      v.price.setStyle({ fontSize: Math.round(8 * px), stroke: { color: INK, width: Math.max(2, Math.round(1.2 * px)) } })
       this.addHit(v.cell, () => this.plotTap(i))
     })
     this.penIds.forEach((a, i) => {
@@ -423,7 +426,7 @@ export class FarmScene {
       plus: plusBadge(PLUS_R, BUBBLE, PLUS_GREEN),
       bar: new Graphics(),
       sign: new Graphics(spriteContext('farm:price-sign', PRICE_SIGN)),
-      price: new CashText({ fontFamily: PIXEL_FONT, fontSize: 12, fill: INK }),
+      price: new CashText({ fontFamily: PIXEL_FONT, fontSize: 12, fill: PAPER }),
       cell: { x: 0, y: 0, w: 0, h: 0 },
       holeKey: '',
       cropKey: '',
@@ -520,7 +523,7 @@ export class FarmScene {
       if (next) {
         // Where resize() put the price text: on the board.
         v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), this.signTop(cell))
-        const price = this.formatCash(plotCost(s))
+        const price = this.formatPrice(plotCost(s))
         v.price.text = price
         v.price.scale.set(1)
         const room = (PRICE_SIGN.w - 2) * this.f.px
