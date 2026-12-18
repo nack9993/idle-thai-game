@@ -45,6 +45,7 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
       fertilizer: 0,
       barn: 0,
       hasFarmhand: false,
+      plantHarvests: 0,
     },
     pantry: starterPantry(0),
     perks: {},

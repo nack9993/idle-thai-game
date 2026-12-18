@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { buyStationLevel, buyUpgrade, hireChef, hireManager, hireWaiter } from '../../src/core/actions'
-import { STATION_BY_ID } from '../../src/core/data'
+import { STATION_BY_ID, UNLOCK_DISHES } from '../../src/core/data'
+import { pantryCap } from '../../src/core/farm'
 import { D } from '../../src/core/decimal'
 import { createInitialState } from '../../src/core/state'
 
@@ -42,6 +43,23 @@ describe('purchases', () => {
     s.cash = D(cost)
     expect(buyStationLevel(s, 'som-tam')).toBe(true)
     expect(s.stations['som-tam'].level).toBe(1)
+  })
+
+  it('stocks a newly opened dish with UNLOCK_DISHES of each ingredient, up to the shelf cap', () => {
+    const s = createInitialState(0)
+    s.pantry.chili = 55
+    s.cash = D(STATION_BY_ID['som-tam'].unlockCost)
+    expect(buyStationLevel(s, 'som-tam')).toBe(true)
+    expect(s.pantry.papaya).toBe(UNLOCK_DISHES)
+    expect(s.pantry.chili).toBe(pantryCap(s))
+  })
+
+  it('stocks nothing on later levels', () => {
+    const s = createInitialState(0)
+    const pork = s.pantry.pork
+    s.cash = D(5)
+    expect(buyStationLevel(s, 'moo-ping')).toBe(true)
+    expect(s.pantry.pork).toBe(pork)
   })
 
   it('refuses a chef for a locked station', () => {

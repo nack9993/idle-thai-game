@@ -107,6 +107,8 @@ export interface FarmState {
   fertilizer: number
   barn: number
   hasFarmhand: boolean
+  /** Plots harvested ever (pens not counted); the tutorial reads it, since opened dishes also stock plants. */
+  plantHarvests: number
 }
 
 export interface StationState {

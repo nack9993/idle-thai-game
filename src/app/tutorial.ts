@@ -39,8 +39,8 @@ const SECOND: StationId = 'som-tam'
 const short = (s: GameState, cost: Decimal): Decimal | null => (s.cash.gte(cost) ? null : cost.sub(s.cash))
 
 const sown = (s: GameState): boolean => s.farm.plots.some((p) => p.crop !== null)
-/** A new game stocks only meat, so any plant in the pantry was harvested. */
-const hasHarvest = (s: GameState): boolean => PLANT_IDS.some((id) => s.pantry[id] > 0)
+/** Not read from the pantry: opening a dish stocks its plants too. */
+const hasHarvest = (s: GameState): boolean => s.farm.plantHarvests > 0
 
 /** Whole seconds until the first growing plot is ripe; 0 once one is, or when nothing is sown. */
 function ripeInSec(s: GameState): number {

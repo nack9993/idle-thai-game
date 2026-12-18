@@ -206,6 +206,18 @@ describe('save', () => {
     expect(s.farm.pens.shrimp).toEqual({ startedAtSec: null })
   })
 
+  it('counts a harvest for saves from before the count only when they hold plants', () => {
+    const load = (papaya: number) => {
+      const obj = JSON.parse(serialize(createInitialState(0)))
+      delete obj.data.farm.plantHarvests
+      obj.data.pantry.papaya = papaya
+      obj.sum = checksum(JSON.stringify(obj.data))
+      return deserialize(JSON.stringify(obj))!
+    }
+    expect(load(0).farm.plantHarvests).toBe(0)
+    expect(load(3).farm.plantHarvests).toBe(1)
+  })
+
   it('migrates the old broad ingredients', () => {
     const obj = JSON.parse(serialize(createInitialState(0)))
     const d = obj.data
