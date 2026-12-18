@@ -1,3 +1,4 @@
+import { unlocksFor } from './customers'
 import { CROPS, MANAGER_COST, STATION_BY_ID, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
@@ -25,7 +26,22 @@ export function buyStationLevel(s: GameState, id: StationId): boolean {
   const st = s.stations[id]
   if (!pay(s, levelCost(STATION_BY_ID[id], st.level))) return false
   st.level += 1
+  if (st.level === 1) meetCustomers(s, id)
   return true
+}
+
+/** Adds the characters this dish brings at this location to the album, the first time only. */
+function meetCustomers(s: GameState, id: StationId): void {
+  for (const c of unlocksFor(s.locationIndex, id)) {
+    if (s.album.met.includes(c)) continue
+    s.album.met.push(c)
+    s.album.unseen.push(c)
+  }
+}
+
+/** The player opened the album: nobody in it is new any more. */
+export function markAlbumSeen(s: GameState): void {
+  s.album.unseen = []
 }
 
 export function hireChef(s: GameState, id: StationId): boolean {
@@ -146,6 +162,7 @@ export function prestige(s: GameState, nowMs: number): boolean {
     farm: s.farm,
     perks: s.perks,
     mail: s.mail,
+    album: s.album,
     adsToday: s.adsToday,
     hasManager: !!s.perks.starter,
   }

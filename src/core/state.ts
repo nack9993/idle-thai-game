@@ -1,4 +1,5 @@
 import { initialEventSeed } from './boosts'
+import { STARTER_CHARACTERS } from './customers'
 import { ANIMAL_IDS, dishFor, FIRST_VISITOR_SEC, INGREDIENT_IDS, RECIPES, START_PLOTS, STARTER_DISHES, STATIONS } from './data'
 import { D } from './decimal'
 import type { FarmState, GameState, IngredientId, StationId, StationState } from './types'
@@ -49,5 +50,6 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     perks: {},
     adsToday: { day: 0, count: 0 },
     mail: { read: [], claimed: [] },
+    album: { met: [...STARTER_CHARACTERS], unseen: [], served: {} },
   }
 }

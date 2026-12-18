@@ -1,3 +1,4 @@
+import { ALBUM_BONUS, STARTER_CHARACTERS } from './customers'
 import { BASE_PATIENCE_SEC, MARKET_SHARE, BASE_SEATS, BASE_SPAWN_SEC, BOOST_FACTOR, LOCATIONS, MILESTONES, STATION_BY_ID, STATIONS, UPGRADES } from './data'
 import { D, Decimal } from './decimal'
 import type { GameState, StationDef, StationId, TimedBoostId, UpgradeId } from './types'
@@ -66,12 +67,18 @@ export function spawnIntervalSec(state: GameState): number {
   return boostActive(state, 'rush') ? base / BOOST_FACTOR : base
 }
 
+/** +ALBUM_BONUS per character met by opening a dish; the starters every game begins with add nothing. */
+export function albumMultiplier(state: GameState): number {
+  return 1 + ALBUM_BONUS * state.album.met.filter((c) => !STARTER_CHARACTERS.includes(c)).length
+}
+
 export function globalMultiplier(state: GameState): Decimal {
   return D(LOCATIONS[state.locationIndex].profitMultiplier)
     .mul(1 + 0.1 * state.stars)
     .mul(tierValue('tips', state.upgrades.tips))
     .mul(boostActive(state, 'income') ? BOOST_FACTOR : 1)
     .mul(state.perks.doubleIncome ? 2 : 1)
+    .mul(albumMultiplier(state))
 }
 
 /**

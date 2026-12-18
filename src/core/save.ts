@@ -1,5 +1,5 @@
 import { initialEventSeed, isBoostId, isTimedBoostId } from './boosts'
-import { customerIdentity, isArchetypeId } from './customers'
+import { CHARACTER_IDS, CHARACTERS, characterOf, type CharacterId, customerIdentity, isArchetypeId, isCharacterId } from './customers'
 import {
   ANIMAL_IDS,
   FARM_UPGRADES,
@@ -74,6 +74,10 @@ function migrateQueue(queue: unknown[]): boolean {
     if (typeof q.id !== 'number' || !Number.isFinite(q.id)) return false
     const seedOk = Number.isInteger(q.appearanceSeed) && (q.appearanceSeed as number) >= 0 && (q.appearanceSeed as number) <= 0xffffffff
     if (!isArchetypeId(q.archetype) || !seedOk) Object.assign(q, customerIdentity(0, q.id))
+    // Saves from before the album have customers without a character; give them one of their archetype.
+    if (!isCharacterId(q.character) || !CHARACTERS[q.character].archetypes.includes(q.archetype as never)) {
+      q.character = characterOf(q.archetype as never, q.appearanceSeed as number)
+    }
     // Saves from before the walk-in have everyone already at the cart.
     if (typeof q.walkInSec !== 'number' || !Number.isFinite(q.walkInSec) || q.walkInSec < 0) q.walkInSec = 0
   }
@@ -186,6 +190,27 @@ function migrateMail(d: Record<string, unknown>): boolean {
   return isRecord(d.mail) && ids(d.mail.read) && ids(d.mail.claimed)
 }
 
+/**
+ * Saves from before the album get every character their progress would have met: all from earlier
+ * locations, and those of the dishes open here. They have seen them all already, so none is new.
+ */
+function migrateAlbum(d: Record<string, unknown>): boolean {
+  if (d.album === undefined) {
+    const loc = d.locationIndex as number
+    const stations = d.stations as Record<string, { level: number }>
+    const met = CHARACTER_IDS.filter((id) => {
+      const { location, station } = CHARACTERS[id].unlock
+      return location < loc || (location === loc && stations[station].level > 0)
+    })
+    d.album = { met, unseen: [], served: Object.fromEntries(met.map((id) => [id, 1])) }
+  }
+  const a = d.album
+  if (!isRecord(a) || !Array.isArray(a.met) || !Array.isArray(a.unseen) || !isRecord(a.served)) return false
+  const ids = (xs: unknown[]): xs is CharacterId[] => xs.every(isCharacterId) && new Set(xs).size === xs.length
+  if (!ids(a.met) || !ids(a.unseen)) return false
+  return Object.entries(a.served).every(([k, n]) => isCharacterId(k) && Number.isInteger(n) && isTime(n))
+}
+
 export function deserialize(raw: string): GameState | null {
   try {
     const parsed = JSON.parse(raw)
@@ -199,6 +224,7 @@ export function deserialize(raw: string): GameState | null {
     if (!migrateFarm(d)) return null
     if (!migratePerks(d)) return null
     if (!migrateMail(d)) return null
+    if (!migrateAlbum(d)) return null
     // Saves from before day/night have no clock; start them at day 1.
     if (d.worldTimeSec === undefined) d.worldTimeSec = 0
     if (typeof d.worldTimeSec !== 'number' || !Number.isFinite(d.worldTimeSec) || d.worldTimeSec < 0) return null

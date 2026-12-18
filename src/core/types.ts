@@ -1,4 +1,4 @@
-import type { ArchetypeId } from './customers'
+import type { ArchetypeId, CharacterId } from './customers'
 import type { Decimal } from './decimal'
 
 export type StationId = 'moo-ping' | 'som-tam' | 'pad-thai' | 'kuay-tiew' | 'cha-thai'
@@ -68,6 +68,8 @@ export interface Visitor {
 export interface Customer {
   id: number
   stationId: StationId
+  /** Which drawn character they are; only met ones come. */
+  character: CharacterId
   /** Who they are; picks their look and idle behaviour. No effect on the economy. */
   archetype: ArchetypeId
   /** Picks the look within the archetype; stable for the visit. */
@@ -159,6 +161,17 @@ export interface GameState {
   adsToday: { day: number; count: number }
   /** Ids of letters read, and of those whose gifts were taken. */
   mail: { read: string[]; claimed: string[] }
+  /** Customers met; kept across moves. */
+  album: Album
+}
+
+export interface Album {
+  /** Characters unlocked, in the order they were met. */
+  met: CharacterId[]
+  /** Met but not yet looked at in the album: they get a "new" mark. */
+  unseen: CharacterId[]
+  /** Dishes served to each character, ever; 0 or missing means they haven't been served yet. */
+  served: Partial<Record<CharacterId, number>>
 }
 
 export type GameEvent =
@@ -167,6 +180,7 @@ export type GameEvent =
   | { type: 'dishReady'; stationId: StationId; customerId: number }
   | { type: 'served'; stationId: StationId; customerId: number; amount: Decimal; marketCost: Decimal }
   | { type: 'customerLeft'; customerId: number }
+  | { type: 'customerMet'; character: CharacterId }
   | { type: 'harvested'; from: { plot: number } | { pen: AnimalId }; crop: IngredientId; amount: number }
   | { type: 'visitorArrived'; boost: BoostId }
   | { type: 'visitorLeft' }
