@@ -4,7 +4,7 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { buyAnimal, buyPlot, collectPen, harvest, tapCustomer, tapStation } from './core/actions'
+import { buyAnimal, collectPen, harvest, tapCustomer, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
 import { canGrow, isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
@@ -24,7 +24,7 @@ import { uiZoom } from './render/layout'
 import { fitGameBox, gameSize } from './app/viewport'
 import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
-import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
+import { formatCash, formatCashFine } from './ui/format'
 import { Hud } from './ui/Hud'
 import { measureSafeInsets } from './ui/safeInsets'
 import { getLang, LANG_KEY, parseLang, setLang, t } from './ui/i18n'
@@ -128,7 +128,7 @@ async function boot() {
     if (!homeOpen.value) shopTap((s) => tapCustomer(s, id))
   }
   // The farm tab swaps the stage to the farm; the shop keeps simulating (and selling) underneath.
-  const farm = new FarmScene(app, formatPriceTag, devicePixelRatio)
+  const farm = new FarmScene(app, devicePixelRatio)
   effect(() => {
     farm.visible = openTab.value === 'farm'
     scene.visible = !farm.visible
@@ -146,12 +146,7 @@ async function boot() {
     farmTip.value = null
     const s = controller.state
     const plot = s.farm.plots[i]
-    if (!plot) {
-      seedTray.value = null
-      // The slots after the next one are still grass.
-      if (i === s.farm.plots.length && !actCue('buy', buyPlot)) feedback.emit('deny')
-      return
-    }
+    if (!plot) return
     seedTray.value = plot.crop === null ? tapEmptyPlot(i) : null
     if (plot.crop === null) return
     // A plant with something on it is collected; one still growing opens its level card.

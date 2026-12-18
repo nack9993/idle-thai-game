@@ -317,12 +317,12 @@ describe('ingredients and the market', () => {
     s.stations['som-tam'].level = 1 // som-tam uses chili; moo-ping uses pork
     s.pantry.chili = 0
     s.pantry.pork = 0
-    buyPlant(s, 0, 'chili')
+    buyPlant(s, 1, 'chili')
     buyAnimal(s, 'pork')
     run(s, CROPS.pork.growSec * 3 + 1)
     expect(s.pantry.chili).toBe(Math.floor((CROPS.pork.growSec * 3 + 1) / CROPS.chili.growSec))
     expect(s.pantry.pork).toBe(3)
-    expect(s.farm.plots[0].crop).toBe('chili')
+    expect(s.farm.plots[1].crop).toBe('chili')
     expect(s.farm.pens.pork.level).toBe(1)
   })
 

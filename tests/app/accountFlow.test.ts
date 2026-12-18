@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { CLOUD_FETCH_TIMEOUT_MS, choose, deleteAccount, linkAccount, reconcile, resetGame, type SyncDeps } from '../../src/app/accountFlow'
 import { CLOUD_PUSH_SEC, CloudSync, createMemoryBackend, toDoc, type CloudBackend, type CloudDoc } from '../../src/app/cloudSync'
 import { CLOUD_BASE_KEY, GameController, REPLACED_KEY } from '../../src/app/controller'
+import { emptyPlots } from '../../src/core/farm'
 import { D } from '../../src/core/decimal'
 import { CURRENT_SAVE_VERSION, checksum, serialize } from '../../src/core/save'
 import { createInitialState } from '../../src/core/state'
@@ -35,6 +36,7 @@ function progressed(earned: number, seed = 1) {
   const s = createInitialState(NOW, seed)
   s.stars = 3
   s.locationIndex = 1
+  s.farm.plots = emptyPlots(1)
   s.lifetimeEarned = D(earned)
   return serialize(s)
 }

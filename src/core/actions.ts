@@ -1,9 +1,9 @@
 import { unlocksFor } from './customers'
-import { CROPS, MANAGER_COST, STATION_BY_ID, UNLOCK_DISHES, WAITER_COST } from './data'
+import { MANAGER_COST, STATION_BY_ID, UNLOCK_DISHES, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
 import {
-  addToPantry, allSpots, buyCost, canGrow, hasPlant, collect, collectPen, type FarmSpot, farmUpgradeCost, farmhandCost, harvest, levelUpCost, plotCost, recipeFor, sellPrice,
+  addToPantry, allSpots, buyCost, canGrow, hasPlant, collect, collectPen, emptyPlots, type FarmSpot, farmUpgradeCost, farmhandCost, harvest, levelUpCost, plotPlant, recipeFor, sellPrice,
 } from './farm'
 
 export { collect, collectPen, harvest }
@@ -82,10 +82,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   return true
 }
 
-/** Buys a plant for an empty plot: only plants, never animals, one of each, and only what an open dish here uses. */
+/** Buys the plant of an empty plot (each plot grows one plant of this menu), when an open dish here uses it. */
 export function buyPlant(s: GameState, i: number, crop: PlantId): boolean {
   const plot = s.farm.plots[i]
-  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop) || hasPlant(s, crop)) return false
+  if (!plot || plot.crop !== null || crop !== plotPlant(s, i) || !canGrow(s, crop) || hasPlant(s, crop)) return false
   if (!pay(s, buyCost(s, crop))) return false
   plot.crop = crop
   plot.level = 1
@@ -114,12 +114,6 @@ export function levelUpSpot(s: GameState, spot: FarmSpot): boolean {
 /** Collects every plot and pen with a pile. */
 export function harvestAll(s: GameState): GameEvent[] {
   return allSpots(s).flatMap((spot) => collect(s, spot))
-}
-
-export function buyPlot(s: GameState): boolean {
-  if (!pay(s, plotCost(s))) return false
-  s.farm.plots.push({ crop: null, level: 0, startedAtSec: 0 })
-  return true
 }
 
 export function buyFarmUpgrade(s: GameState, id: FarmUpgradeId): boolean {
@@ -179,10 +173,10 @@ export function prestige(s: GameState, nowMs: number): boolean {
     worldTimeSec: s.worldTimeSec,
     shopName: s.shopName,
     eventSeed: s.eventSeed,
-    // Plants and animals stay behind; bought plots, the barn and the farmhand move along.
+    // Plants and animals stay behind; the barn and the farmhand move along. The new menu brings its own plots.
     farm: {
       ...s.farm,
-      plots: s.farm.plots.map(() => ({ crop: null, level: 0, startedAtSec: 0 })),
+      plots: emptyPlots(s.locationIndex + 1),
       pens: Object.fromEntries(Object.keys(s.farm.pens).map((a) => [a, { level: 0, startedAtSec: 0 }])) as GameState['farm']['pens'],
     },
     perks: s.perks,

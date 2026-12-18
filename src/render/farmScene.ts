@@ -1,17 +1,14 @@
 import { Application, Container, Graphics, GraphicsContext, Sprite as PixiSprite, Rectangle, Text, Texture } from 'pixi.js'
-import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, INGREDIENT, PLANT_STAGES, plantStage, PRICE_SIGN, TREE, TREE_FRUIT } from '../art/farm'
+import { ANIMAL, ANIMAL_STEP, BARN, COMPOST, FARMHAND, INGREDIENT, PLANT_STAGES, plantStage, TREE, TREE_FRUIT } from '../art/farm'
 import { FIELD_KIT } from '../art/fieldKit'
 import { GRASS_TILES } from '../art/grassTiles'
 import { PEN_DECOR } from '../art/penDecor'
 import { PEN_KIT } from '../art/penKit'
 import { hex, spriteRuns, type Sprite } from '../art/pixels'
-import { canAfford } from '../core/actions'
-import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
+import { ANIMAL_IDS, CROPS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
-import type { Decimal } from '../core/decimal'
-import { isPlotStuck, isRipe, pantryCap, penProgress, penReady, pileFull, plotCost, plotProgress } from '../core/farm'
+import { canGrow, isPlotStuck, isRipe, pantryCap, penProgress, penReady, pileFull, plotPlant, plotProgress } from '../core/farm'
 import type { AnimalId, GameEvent, GameState, IngredientId } from '../core/types'
-import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
 import { BADGE_R, badgeScale, farmLayout, type FarmLayout, farmPx, type Insets, NO_INSETS, OBJECT_LABEL_ROOM } from './farmLayout'
 import { frame, type Frame, type Rect } from './layout'
@@ -46,8 +43,6 @@ const PLAIN_GRASS = 0.6
 const PEN_TOP_ROOM = 22
 const PEN_BOTTOM_ROOM = 14
 const FLOAT_SEC = 0.9
-/** Middle of the price sign's board, in rows from the sprite's top; its post is below. */
-const SIGN_BOARD_MID = 8
 const PIXEL_FONT = '"Jersey 10", monospace'
 
 const BUBBLE = 0xfffaf0
@@ -121,8 +116,6 @@ interface PlotView {
   badgeKey: string
   plus: Graphics
   bar: Graphics
-  sign: Graphics
-  price: CashText
   /** Art-pixel cell. */
   cell: Rect
   holeKey: string
@@ -202,13 +195,12 @@ export class FarmScene {
 
   constructor(
     app: Application,
-    /** Writes a price short enough for the sign's board. */
-    private readonly formatPrice: (d: Decimal) => string,
     private readonly dpr = 1,
   ) {
     this.world.addChild(this.ground, this.bg, this.trees, this.field, this.pensLayer, this.objectsLayer, this.lamps, this.night, this.nightLit, this.hits)
     app.stage.addChild(this.world, this.labels)
-    for (let i = 0; i < MAX_PLOTS; i++) this.plots.push(this.makePlot())
+    // One view per cell of the field; a location fills the first few.
+    for (let i = 0; i < farmLayout(app.screen.width, app.screen.height).plots.length; i++) this.plots.push(this.makePlot())
     for (const a of ANIMAL_IDS) this.pens.set(a, this.makePen(a))
     for (const id of OBJECTS) {
       const g = new Graphics()
@@ -285,9 +277,6 @@ export class FarmScene {
       v.cropKey = ''
       v.barFill = -1
       v.badge.scale.set(badgeScale(px, this.dpr))
-      // Centred on the sign's board (its top rows).
-      v.price.position.set((v.cell.x + Math.floor(v.cell.w / 2) + 0.5) * px, (this.signTop(v.cell) + SIGN_BOARD_MID) * px)
-      v.price.setStyle({ fontSize: Math.round(8 * px), stroke: { color: INK, width: Math.max(2, Math.round(1.2 * px)) } })
       this.addHit(v.cell, () => this.plotTap(i))
     })
     this.penIds.forEach((a, i) => {
@@ -309,11 +298,6 @@ export class FarmScene {
     for (const id of OBJECTS) this.addHit(this.art(this.layout[id]), () => this.objectTap(id))
     this.drawPenFloors()
     this.drawLamps()
-  }
-
-  /** Top of the price sign on the next plot, in art px. */
-  private signTop(cell: Rect): number {
-    return cell.y + Math.round((cell.h - PRICE_SIGN.h) / 2) + 2
   }
 
   /** Where a building's sprite stands: above its name plate, in art px. */
@@ -478,15 +462,12 @@ export class FarmScene {
       badgeKey: '',
       plus: plusBadge(PLUS_R, BUBBLE, PLUS_GREEN),
       bar: new Graphics(),
-      sign: new Graphics(spriteContext('farm:price-sign', PRICE_SIGN)),
-      price: new CashText({ fontFamily: PIXEL_FONT, fontSize: 12, fill: PAPER }),
       cell: { x: 0, y: 0, w: 0, h: 0 },
       holeKey: '',
       cropKey: '',
       barFill: -1,
     }
-    this.field.addChild(v.hole, v.glow, v.crop, v.badge, v.plus, v.sign, v.bar)
-    this.labels.addChild(v.price)
+    this.field.addChild(v.hole, v.glow, v.crop, v.badge, v.plus, v.bar)
     return v
   }
 
@@ -524,7 +505,7 @@ export class FarmScene {
       this.penIds = pens
       this.resize(this.size.w, this.size.h, this.size.insets)
     }
-    const shown = Math.min(MAX_PLOTS, s.farm.plots.length + 1)
+    const shown = s.farm.plots.length
     if (shown !== this.shownPlots) {
       // The yard grew. Not a resize(), which would also put the animals back.
       this.shownPlots = shown
@@ -554,15 +535,15 @@ export class FarmScene {
   }
 
   private updatePlots(s: GameState): void {
-    const owned = s.farm.plots.length
     const glow = this.glowAlpha()
     this.plots.forEach((v, i) => {
       const { cell } = v
       const cx = cell.x + Math.floor(cell.w / 2)
       const plot = s.farm.plots[i]
-      const locked = i >= owned
-      const next = i === owned
-      const crop = !locked ? plot?.crop ?? null : null
+      // Each plot grows one plant of this menu; it stays locked until a dish that uses it opens.
+      const plant = plotPlant(s, i)
+      const crop = plot?.crop ?? null
+      const locked = !crop && (!plant || !canGrow(s, plant))
       // A growing plant's bed is watered; an empty one, or one whose pile is full, is dry.
       const variant = locked ? 'bedLocked' : crop && !pileFull(s, { plot: i }) ? 'bedWet' : 'bed'
       const bed = bedBox(cell, FIELD_KIT[variant])
@@ -575,32 +556,16 @@ export class FarmScene {
         v.holeKey = holeKey
       }
       v.hole.visible = i < this.shownPlots
-      v.sign.visible = next
-      v.price.visible = next && this.visible
       v.glow.visible = false
       v.glow.alpha = glow
-      if (next) {
-        // Where resize() put the price text: on the board.
-        v.sign.position.set(cx - Math.floor(PRICE_SIGN.w / 2), this.signTop(cell))
-        if (canAfford(s, plotCost(s))) {
-          v.glow.visible = true
-          v.glow.context = haloContext('price-sign', PRICE_SIGN)
-          v.glow.position.copyFrom(v.sign.position)
-        }
-        const price = this.formatPrice(plotCost(s))
-        v.price.text = price
-        v.price.scale.set(1)
-        const room = (PRICE_SIGN.w - 2) * this.f.px
-        if (v.price.width > room) v.price.scale.set(room / v.price.width)
-      }
       v.plus.visible = !locked && crop === null
       if (v.plus.visible) v.plus.position.set(cx, bottom - 4)
-      // The HUD's level tag sits where the crop badge was; a bought plant is always grown, so it shows what it is.
-      v.badge.visible = false
-      if (crop && v.badge.visible) {
-        if (v.badgeKey !== crop) {
-          setIcon(v.badgeIcon, crop)
-          v.badgeKey = crop
+      // An empty plot shows which plant it is for; a bought plant is grown, so it shows itself.
+      v.badge.visible = !crop && plant !== null && i < this.shownPlots
+      if (plant && v.badge.visible) {
+        if (v.badgeKey !== plant) {
+          setIcon(v.badgeIcon, plant)
+          v.badgeKey = plant
         }
         // Over the bed's top-left corner, clear of the "full" tag on the right; snapped to device pixels.
         const r = BADGE_R * v.badge.scale.x

@@ -8,9 +8,8 @@ import {
   LOCATIONS,
   locationIngredients,
   MAX_FARM_LEVEL,
-  MAX_PLOTS,
   PLANT_IDS,
-  START_PLOTS,
+  plotsFor,
   STATIONS,
   UPGRADE_IDS,
 } from './data'
@@ -161,10 +160,21 @@ function toBoughtFarm(d: Record<string, unknown>, f: Record<string, unknown>): v
   }
 }
 
+/**
+ * One plot per plant of the location's menu, in plotsFor order. Saves from when plots were bought kept
+ * plants in any plot; each plant goes to its own plot (a second one of a kind is dropped).
+ */
+function fitPlotsToMenu(d: Record<string, unknown>, f: Record<string, unknown>): boolean {
+  if (!Number.isInteger(d.locationIndex) || !LOCATIONS[d.locationIndex as number]) return false
+  const old = f.plots as Record<string, unknown>[]
+  f.plots = plotsFor(d.locationIndex as number).map((id) => old.find((p) => p.crop === id) ?? { crop: null, level: 0, startedAtSec: 0 })
+  return true
+}
+
 function migrateFarm(d: Record<string, unknown>): boolean {
   if (d.farm === undefined) {
     d.farm = {
-      plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, plantedAtSec: 0 })),
+      plots: [],
       pens: Object.fromEntries(ANIMAL_IDS.map((id) => [id, { startedAtSec: null }])),
       barn: 0,
       hasFarmhand: false,
@@ -188,13 +198,12 @@ function migrateFarm(d: Record<string, unknown>): boolean {
   // Saves from before the count: back then, a new game stocked no plants, so any in the pantry were harvested.
   if (f.plantHarvests === undefined) f.plantHarvests = PLANT_IDS.some((id) => (d.pantry as Record<string, number>)[id] > 0) ? 1 : 0
   if (!Number.isInteger(f.plantHarvests) || !isTime(f.plantHarvests)) return false
-  if (f.plots.length < START_PLOTS || f.plots.length > MAX_PLOTS) return false
   toBoughtFarm(d, f)
   const levelOk = (x: unknown, owned: boolean) =>
     Number.isInteger(x) && (owned ? (x as number) >= 1 && (x as number) <= MAX_FARM_LEVEL : x === 0)
   const plotOk = (p: unknown) =>
     isRecord(p) && (p.crop === null || (PLANT_IDS as readonly unknown[]).includes(p.crop)) && levelOk(p.level, p.crop !== null) && isTime(p.startedAtSec)
-  if (!f.plots.every(plotOk)) return false
+  if (!f.plots.every(plotOk) || !fitPlotsToMenu(d, f)) return false
   const pens = f.pens
   const penOk = (p: unknown) => isRecord(p) && Number.isInteger(p.level) && (p.level as number) >= 0 && (p.level as number) <= MAX_FARM_LEVEL && isTime(p.startedAtSec)
   if (!ANIMAL_IDS.every((id) => penOk(pens[id]))) return false

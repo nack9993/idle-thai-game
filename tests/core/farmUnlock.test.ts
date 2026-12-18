@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { buyAnimal, buyPlant, collectPen, harvest, prestige } from '../../src/core/actions'
-import { CROPS, LOCATIONS, STARTER_DISHES } from '../../src/core/data'
+import { CROPS, LOCATIONS, plotsFor, STARTER_DISHES } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { canGrow, farmhandPass, ripeCount, shownIngredients, unlockingDish } from '../../src/core/farm'
 import { createInitialState, starterPantry } from '../../src/core/state'
@@ -43,8 +43,8 @@ describe('farm unlocks follow the open menu', () => {
   it('opening ส้มตำ unlocks chili and papaya', () => {
     const s = rich()
     s.stations['som-tam'].level = 1
-    expect(buyPlant(s, 0, 'chili')).toBe(true)
-    expect(buyPlant(s, 1, 'papaya')).toBe(true)
+    expect(buyPlant(s, 1, 'chili')).toBe(true)
+    expect(buyPlant(s, 0, 'papaya')).toBe(true)
     expect(canGrow(s, 'watermelon')).toBe(false)
     expect(canGrow(s, 'flour')).toBe(false)
   })
@@ -60,18 +60,17 @@ describe('farm unlocks follow the open menu', () => {
 })
 
 describe('moving location', () => {
-  it('leaves plants and animals behind; plots, barn and farmhand move along', () => {
+  it('leaves plants and animals behind; barn and farmhand move along; the new menu brings its plots', () => {
     const s = rich0()
     s.stations['som-tam'].level = 1
     buyPlant(s, 0, 'papaya')
     buyAnimal(s, 'pork')
     s.farm.barn = 1
     s.farm.hasFarmhand = true
-    s.farm.plots.push({ crop: null, level: 0, startedAtSec: 0 })
     s.locationIndex = 1
     s.cash = D(LOCATIONS[2].leaseCost)
     expect(prestige(s, 0)).toBe(true)
-    expect(s.farm.plots).toEqual([0, 1, 2].map(() => ({ crop: null, level: 0, startedAtSec: 0 })))
+    expect(s.farm.plots).toEqual(plotsFor(2).map(() => ({ crop: null, level: 0, startedAtSec: 0 })))
     expect(s.farm.pens.pork).toEqual({ level: 0, startedAtSec: 0 })
     expect(s.farm.barn).toBe(1)
     expect(s.farm.hasFarmhand).toBe(true)

@@ -2,13 +2,13 @@ import { useEffect } from 'preact/hooks'
 import { FARMHAND, INGREDIENT, PLANT_RIPE } from '../art/farm'
 import { ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand, levelUpSpot, sellIngredient } from '../core/actions'
-import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, MAX_FARM_LEVEL, pensFor, PLANT_IDS } from '../core/data'
+import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, MAX_FARM_LEVEL, pensFor } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import {
-  buyCost, canGrow, type FarmSpot, hasPlant, farmhandCost, farmUpgradeCost, isInDemand, isSpotStuck, levelUpCost, pantryCap, pileCap, pileFor, pileFull, pileOf,
+  buyCost, canGrow, type FarmSpot, hasPlant, farmhandCost, farmUpgradeCost, isInDemand, isSpotStuck, levelUpCost, pantryCap, pileCap, pileFor, pileFull, pileOf, plotPlant,
   ripeCount, sellPrice, spotCrop, spotLevel, stuckIngredients, unlockingDish,
 } from '../core/farm'
-import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
+import type { AnimalId, FarmUpgradeId, GameState, IngredientId } from '../core/types'
 import { cuesFromTap, feedback } from '../app/feedback'
 import { tapSeed } from '../app/seedTray'
 import { FARM_OVERLAY, farmLayout, farmPx, OBJECT_LABEL_ROOM } from '../render/farmLayout'
@@ -180,15 +180,17 @@ function PenTip({ s, pen, x, y, width }: { s: GameState; pen: AnimalId; x: numbe
   )
 }
 
-/** The seeds to pick from for the plot just tapped. */
+/** The plant of the plot just tapped, to buy. */
 function SeedTrayBar({ s }: { s: GameState }) {
   // Subscribe: signals skip re-rendering a child whose props (the same state object) look unchanged.
   void version.value
   const tray = seedTray.value
   if (!tray) return null
-  // In the order the dishes unlock, so the first dish's plants come first.
-  const plants = locationIngredients(s.locationIndex).filter((id): id is PlantId => (PLANT_IDS as readonly string[]).includes(id))
-  const { look } = tray
+  // Each plot grows its own plant.
+  const plant = plotPlant(s, tray.plot)
+  const plants = plant ? [plant] : []
+  // A plot whose plant can't be bought says why at once.
+  const look = tray.look ?? (plant && (!canGrow(s, plant) || hasPlant(s, plant)) ? plant : null)
   return (
     <div class="seed-tray" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.trayBottom}px)`, height: `${FARM_OVERLAY.trayH}px` }}>
       <div class="seed-say" aria-live="polite">

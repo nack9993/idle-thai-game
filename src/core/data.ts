@@ -172,6 +172,11 @@ export function locationIngredients(locationIndex: number): IngredientId[] {
   return [...new Set(used)]
 }
 
+/** The plots a location shows, one per plant its menu uses, in the order its dishes unlock. */
+export function plotsFor(locationIndex: number): PlantId[] {
+  return locationIngredients(locationIndex).filter((id): id is PlantId => (PLANT_IDS as readonly string[]).includes(id))
+}
+
 /** The pens a location shows: the animals its menu uses, in PEN_ORDER. */
 export function pensFor(locationIndex: number): AnimalId[] {
   const used = new Set(locationIngredients(locationIndex))
@@ -223,10 +228,6 @@ export const MARKET_SHARE = 0.3
  * a full single-crop farm grows far more than dishes use, and at 0.25 selling it out-earned the shop 5-7x.
  */
 export const SELL_SHARE = 0.02
-export const START_PLOTS = 2
-export const MAX_PLOTS = 9
-/** Price of the next plot; index = plots owned - START_PLOTS. */
-export const PLOT_COSTS: readonly number[] = [10, 75, 1000, 15000, 60000, 250000, 1e6]
 
 /** Barn tier value = pantry cap per ingredient. */
 export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
@@ -238,3 +239,6 @@ export const STARTER_DISHES = 15
 /** Dishes' worth of ingredients put in the pantry when a dish is opened, so its first orders don't empty the shelf. */
 export const UNLOCK_DISHES = 10
 export const FARMHAND_COST = 25000
+
+/** The most plots any location shows. */
+export const MAX_PLOTS = Math.max(...LOCATIONS.map((_, i) => plotsFor(i).length))

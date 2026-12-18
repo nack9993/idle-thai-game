@@ -1,12 +1,12 @@
 import { claimVisitor } from './boosts'
 import {
-  buyAnimal, buyFarmUpgrade, buyPlant, buyPlot, buyStationLevel, buyUpgrade, harvestAll, hireChef, hireFarmhand, hireWaiter, levelUpSpot, prestige,
+  buyAnimal, buyFarmUpgrade, buyPlant, buyStationLevel, buyUpgrade, harvestAll, hireChef, hireFarmhand, hireWaiter, levelUpSpot, prestige,
   tapStation,
 } from './actions'
-import { CROPS, INGREDIENT_IDS, MARKET_SHARE, pensFor, PLANT_IDS, STATION_BY_ID, STATIONS, STEP_SEC, STORE_CYCLES, UPGRADE_IDS, WAITER_COST } from './data'
+import { CROPS, INGREDIENT_IDS, MARKET_SHARE, pensFor, PLANT_IDS, plotsFor, STATION_BY_ID, STATIONS, STEP_SEC, STORE_CYCLES, UPGRADE_IDS, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, levelCost, maxTier, profitPerDish, spawnIntervalSec, tierValue, upgradeCost } from './economy'
-import { buyCost, canGrow, farmUpgradeCost, farmhandCost, levelUpCost, plotCost, recipeFor } from './farm'
+import { buyCost, canGrow, farmUpgradeCost, farmhandCost, levelUpCost, recipeFor } from './farm'
 import { canPrestige, nextLeaseCost } from './offline'
 import { createInitialState } from './state'
 import { tick } from './tick'
@@ -93,15 +93,11 @@ function farmOptions(s: GameState, income: number, farming: Farming): Option[] {
     { cost: farmUpgradeCost(s, 'barn'), gain: gainWith({ barn: s.farm.barn + 1 }), buy: (x) => buyFarmUpgrade(x, 'barn') },
     { cost: farmhandCost(s), gain: gainWith({ hasFarmhand: true }), buy: hireFarmhand },
   ]
-  if (best) {
-    const planted = { crop: best, level: 1, startedAtSec: 0 }
-    const empty = s.farm.plots.findIndex((p) => p.crop === null)
-    if (empty >= 0) {
-      const plots = s.farm.plots.map((p, i) => (i === empty ? planted : p))
-      opts.push({ cost: buyCost(s, best), gain: gainWith({ plots }), buy: (x) => buyPlant(x, empty, best) })
-    } else {
-      opts.push({ cost: plotCost(s).add(buyCost(s, best)), gain: gainWith({ plots: [...s.farm.plots, planted] }), buy: (x) => buyPlot(x) && buyPlant(x, x.farm.plots.length - 1, best) })
-    }
+  // Each plant has its own plot.
+  const slot = best ? plotsFor(s.locationIndex).indexOf(best) : -1
+  if (best && slot >= 0) {
+    const plots = s.farm.plots.map((p, i) => (i === slot ? { crop: best, level: 1, startedAtSec: 0 } : p))
+    opts.push({ cost: buyCost(s, best), gain: gainWith({ plots }), buy: (x) => buyPlant(x, slot, best) })
   }
   for (const a of pensFor(s.locationIndex)) {
     const pen = s.farm.pens[a]

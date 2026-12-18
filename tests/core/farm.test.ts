@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import {
-  buyAnimal, buyFarmUpgrade, buyPlant, buyPlot, collectPen, harvest, harvestAll, hireFarmhand, levelUpSpot,
+  buyAnimal, buyFarmUpgrade, buyPlant, collectPen, harvest, harvestAll, hireFarmhand, levelUpSpot,
 } from '../../src/core/actions'
 import {
-  ANIMAL_IDS, BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LEVEL_COST_MULT, LOCATIONS, MAX_FARM_LEVEL, MAX_PLOTS, pensFor, PLOT_COSTS, STORE_CYCLES,
+  ANIMAL_IDS, BASE_PANTRY_CAP, CROPS, FARMHAND_COST, FARM_UPGRADES, LEVEL_COST_MULT, LOCATIONS, MAX_FARM_LEVEL, MAX_PLOTS, pensFor, plotsFor, STATIONS, STORE_CYCLES,
 } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import {
-  buyCost, cycleProgress, harvestWaste, hasPlant, isPenStuck, isPlotStuck, isRipe, levelUpCost, pantryCap, penReady, pileFull, pileOf, plotCost, plotProgress,
+  buyCost, cycleProgress, harvestWaste, hasPlant, isPenStuck, isPlotStuck, isRipe, levelUpCost, pantryCap, penReady, pileFull, pileOf, emptyPlots, plotPlant, plotProgress,
   readyIngredient, ripeCount, stuckIngredients,
 } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
@@ -149,8 +149,8 @@ describe('pens', () => {
 describe('harvestAll', () => {
   it('collects every plot and pen with a pile, leaving the rest alone', () => {
     const s = farmGame()
-    buyPlant(s, 0, 'basil')
-    buyPlant(s, 1, 'rice')
+    buyPlant(s, 2, 'basil')
+    buyPlant(s, 0, 'rice')
     buyAnimal(s, 'pork')
     const allReady = Math.max(CROPS.basil.growSec, RICE, CROPS.pork.growSec)
     s.worldTimeSec = allReady - 1
@@ -260,28 +260,36 @@ describe('pantry cap', () => {
 describe('purchases', () => {
   it('farm prices scale with location', () => {
     const s = createInitialState(0)
-    expect(plotCost(s).toNumber()).toBe(PLOT_COSTS[0])
     expect(buyCost(s, 'papaya').toNumber()).toBe(CROPS.papaya.cost)
     s.locationIndex = 1
-    expect(plotCost(s).toNumber()).toBe(PLOT_COSTS[0] * LOCATIONS[1].profitMultiplier)
     expect(buyCost(s, 'papaya').toNumber()).toBe(CROPS.papaya.cost * LOCATIONS[1].profitMultiplier)
   })
 
-  it('buyPlot pays and adds an empty plot; stops at 9', () => {
+  it('has one plot per plant of the menu, each for its own plant', () => {
     const s = createInitialState(0)
-    s.cash = D(PLOT_COSTS[0] - 1)
-    expect(buyPlot(s)).toBe(false)
-    expect(s.farm.plots).toHaveLength(2)
-    s.cash = D(1e7)
-    expect(buyPlot(s)).toBe(true)
-    expect(s.farm.plots).toHaveLength(3)
-    expect(s.farm.plots[2]).toEqual({ crop: null, level: 0, startedAtSec: 0 })
-    expect(s.cash.toNumber()).toBe(1e7 - PLOT_COSTS[0])
-    while (s.farm.plots.length < MAX_PLOTS) expect(buyPlot(s)).toBe(true)
-    const cash = s.cash.toNumber()
-    expect(plotCost(s).toNumber()).toBe(Infinity)
-    expect(buyPlot(s)).toBe(false)
-    expect(s.cash.toNumber()).toBe(cash)
+    expect(s.farm.plots).toHaveLength(plotsFor(0).length)
+    expect(s.farm.plots.every((p) => p.crop === null && p.level === 0)).toBe(true)
+    plotsFor(0).forEach((id, i) => expect(plotPlant(s, i)).toBe(id))
+    expect(plotPlant(s, plotsFor(0).length)).toBeNull()
+    expect(Math.max(...LOCATIONS.map((_, i) => plotsFor(i).length))).toBe(MAX_PLOTS)
+  })
+
+  it('buyPlant only buys the plot\'s own plant', () => {
+    const s = createInitialState(0)
+    s.cash = D(1e6)
+    for (const id of STATIONS.map((d) => d.id)) s.stations[id].level = 1
+    const [first, second] = plotsFor(0)
+    expect(buyPlant(s, 0, second)).toBe(false)
+    expect(buyPlant(s, 0, first)).toBe(true)
+    expect(s.farm.plots[0]).toMatchObject({ crop: first, level: 1 })
+  })
+
+  it('prestige gives the next location its own empty plots', () => {
+    const s = createInitialState(0)
+    s.farm.plots[0] = { crop: plotsFor(0)[0], level: 3, startedAtSec: 0 }
+    const next = { ...s, locationIndex: 1 }
+    expect(emptyPlots(1)).toHaveLength(plotsFor(1).length)
+    expect(plotPlant(next, 0)).toBe(plotsFor(1)[0])
   })
 
   it('buyFarmUpgrade pays per barn tier and stops when maxed', () => {
@@ -357,6 +365,6 @@ describe('one plant of each kind', () => {
     expect(buyPlant(s, 1, 'rice')).toBe(false)
     expect(s.cash.toNumber()).toBe(cash)
     expect(hasPlant(s, 'rice')).toBe(true)
-    expect(buyPlant(s, 1, 'basil')).toBe(true)
+    expect(buyPlant(s, 2, 'basil')).toBe(true)
   })
 })

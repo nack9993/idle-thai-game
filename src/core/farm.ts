@@ -1,10 +1,10 @@
 import {
   BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, LEVEL_COST_MULT, locationIngredients, MARKET_SHARE, MAX_FARM_LEVEL, SELL_SHARE, STATIONS, STORE_CYCLES,
-  FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, pensFor, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  FARM_UPGRADES, FARMHAND_COST, LOCATIONS, pensFor, plotsFor, RECIPES, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, profitPerDish } from './economy'
-import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationDef, StationId } from './types'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, PlantId, Recipe, StationDef, StationId } from './types'
 
 export function recipeFor(s: GameState, id: StationId): Recipe {
   return RECIPES[dishFor(s.locationIndex, id).id]
@@ -96,6 +96,16 @@ export function spotLevel(s: GameState, spot: FarmSpot): number {
 }
 
 /** Whether a plot already grows this plant: each plant is bought once. */
+/** The plant plot `i` grows here. */
+export function plotPlant(s: GameState, i: number): PlantId | null {
+  return plotsFor(s.locationIndex)[i] ?? null
+}
+
+/** Empty plots, one per plant of this location's menu. */
+export function emptyPlots(locationIndex: number): GameState['farm']['plots'] {
+  return plotsFor(locationIndex).map(() => ({ crop: null, level: 0, startedAtSec: 0 }))
+}
+
 export function hasPlant(s: GameState, crop: IngredientId): boolean {
   return s.farm.plots.some((p) => p.crop === crop)
 }
@@ -117,11 +127,6 @@ const locationMultiplier = (s: GameState): number => LOCATIONS[s.locationIndex].
 export function farmUpgradeCost(s: GameState, id: FarmUpgradeId): Decimal {
   const next = FARM_UPGRADES[id].tiers[s.farm[id]]
   return next ? D(next.cost).mul(locationMultiplier(s)) : D(Infinity)
-}
-
-export function plotCost(s: GameState): Decimal {
-  const base = s.farm.plots.length >= MAX_PLOTS ? undefined : PLOT_COSTS[s.farm.plots.length - START_PLOTS]
-  return base === undefined ? D(Infinity) : D(base).mul(locationMultiplier(s))
 }
 
 export function farmhandCost(s: GameState): Decimal {
