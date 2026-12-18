@@ -30,9 +30,12 @@ import { getLang, LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
+// Handwriting for the customer album; Thai and Latin only.
+import '@fontsource/itim/thai-400.css'
+import '@fontsource/itim/latin-400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, queueMetCards, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -106,6 +109,7 @@ async function boot() {
     const events = controller.dispatch(fn)
     scene.play(events)
     feedback.emitAll(cuesFromTap(events))
+    queueMetCards(events)
     bump()
   }
   scene.onStationTap = (id) => {
@@ -194,7 +198,10 @@ async function boot() {
     const events = shopHeld() ? [] : controller.frame(dt)
     scene.play(events)
     farm.play(events)
-    if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
+    if (events.length) {
+      feedback.emitAll(cuesFromTick(events, controller.state))
+      queueMetCards(events)
+    }
     scene.sync(controller.state, getLang())
     scene.update(dt)
     farm.update(dt, controller.state)
