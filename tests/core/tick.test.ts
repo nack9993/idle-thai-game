@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hireChef, hireWaiter, plant, startPen, tapCustomer, tapStation } from '../../src/core/actions'
+import { buyAnimal, buyPlant, hireChef, hireWaiter, tapCustomer, tapStation } from '../../src/core/actions'
 import { BASE_PANTRY_CAP, BASE_PATIENCE_SEC as PATIENCE_SEC, CROPS, STEP_SEC, WALK_IN_SEC } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { isArchetypeId } from '../../src/core/customers'
@@ -310,43 +310,30 @@ describe('ingredients and the market', () => {
     expect(s.pantry.pork).toBe(0)
   })
 
-  it('farmhand harvests and replants ripe plots and restarts ready pens', () => {
+  it('farmhand collects every plant and animal as each unit is made', () => {
     const s = createInitialState(0)
+    s.cash = D(1e6)
     s.farm.hasFarmhand = true
     s.stations['som-tam'].level = 1 // som-tam uses chili; moo-ping uses pork
-    plant(s, 0, 'chili')
-    run(s, CROPS.chili.growSec + 1)
-    expect(s.pantry.chili).toBe(CROPS.chili.yield)
+    s.pantry.chili = 0
+    s.pantry.pork = 0
+    buyPlant(s, 0, 'chili')
+    buyAnimal(s, 'pork')
+    run(s, CROPS.pork.growSec * 3 + 1)
+    expect(s.pantry.chili).toBe(Math.floor((CROPS.pork.growSec * 3 + 1) / CROPS.chili.growSec))
+    expect(s.pantry.pork).toBe(3)
     expect(s.farm.plots[0].crop).toBe('chili')
-    expect(s.farm.plots[0].plantedAtSec).toBeCloseTo(CROPS.chili.growSec, 0)
-    const start = s.worldTimeSec
-    startPen(s, 'pork')
-    run(s, CROPS.pork.growSec + 1)
-    expect(s.pantry.pork).toBe(CROPS.pork.yield)
-    expect(s.farm.pens.pork.startedAtSec).toBeCloseTo(start + CROPS.pork.growSec, 0)
-  })
-
-  it('farmhand leaves a plot empty when no open dish uses its crop', () => {
-    const s = createInitialState(0) // soi with only moo-ping open: pork is used, rice and shrimp are not
-    s.farm.hasFarmhand = true
-    // Sown before they locked (e.g. at the last location): the player can't start them here.
-    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
-    s.farm.pens.shrimp.startedAtSec = 0
-    run(s, Math.max(CROPS.rice.growSec, CROPS.shrimp.growSec) + 1)
-    expect(s.pantry.rice).toBe(CROPS.rice.yield)
-    expect(s.farm.plots[0].crop).toBeNull()
-    expect(s.pantry.shrimp).toBe(CROPS.shrimp.yield)
-    expect(s.farm.pens.shrimp.startedAtSec).toBeNull()
+    expect(s.farm.pens.pork.level).toBe(1)
   })
 
   it('farmhand skips a plot whose ingredient is at the pantry cap', () => {
     const s = createInitialState(0)
     s.farm.hasFarmhand = true
     s.pantry.rice = BASE_PANTRY_CAP
-    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
+    s.farm.plots[0] = { crop: 'rice', level: 1, startedAtSec: 0 }
     run(s, CROPS.rice.growSec + 1)
     expect(s.pantry.rice).toBe(BASE_PANTRY_CAP)
-    expect(s.farm.plots[0].plantedAtSec).toBe(0)
+    expect(s.farm.plots[0].startedAtSec).toBe(0)
     expect(s.farm.plots[0].crop).toBe('rice')
   })
 })

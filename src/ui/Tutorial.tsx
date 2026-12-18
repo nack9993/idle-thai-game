@@ -84,7 +84,7 @@ function farmSpot(spot: FarmSpot): Spot | null {
   const { w, h } = gameSize()
   const L = farmLayout(w, h, safeInsets.value, pens)
   if (spot === 'pen') {
-    const a = pens.find((id) => s.farm.pens[id].startedAtSec === null && canGrow(s, id))
+    const a = pens.find((id) => s.farm.pens[id].level === 0 && canGrow(s, id))
     const r = a && L.pens[a]
     // Its lower half, so the fingertip lands in the middle of the pen.
     return r ? { rect: new DOMRect(r.x, r.y + r.h / 2, r.w, r.h / 2) } : null

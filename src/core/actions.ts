@@ -2,9 +2,11 @@ import { unlocksFor } from './customers'
 import { CROPS, MANAGER_COST, STATION_BY_ID, UNLOCK_DISHES, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
-import { addToPantry, canGrow, collectPen, farmUpgradeCost, farmhandCost, harvest, plotCost, recipeFor, sellPrice } from './farm'
+import {
+  addToPantry, allSpots, buyCost, canGrow, collect, collectPen, type FarmSpot, farmUpgradeCost, farmhandCost, harvest, levelUpCost, plotCost, recipeFor, sellPrice,
+} from './farm'
 
-export { collectPen, harvest }
+export { collect, collectPen, harvest }
 import { canPrestige, prestigeStarsFor } from './offline'
 import { cleanShopName } from './shopName'
 import { createInitialState, starterPantry } from './state'
@@ -80,33 +82,43 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   return true
 }
 
-/** Sowing: only plants, never animals, and only what an open dish uses; the plot must exist and be empty. */
-export function plant(s: GameState, i: number, crop: PlantId): boolean {
+/** Buys a plant for an empty plot: only plants, never animals, and only what an open dish here uses. */
+export function buyPlant(s: GameState, i: number, crop: PlantId): boolean {
   const plot = s.farm.plots[i]
   if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop)) return false
+  if (!pay(s, buyCost(s, crop))) return false
   plot.crop = crop
-  plot.plantedAtSec = s.worldTimeSec
+  plot.level = 1
+  plot.startedAtSec = s.worldTimeSec
   return true
 }
 
-export function startPen(s: GameState, a: AnimalId): boolean {
+/** Buys the animal of an empty pen, when an open dish here uses it. */
+export function buyAnimal(s: GameState, a: AnimalId): boolean {
   const pen = s.farm.pens[a]
-  if (!pen || pen.startedAtSec !== null || !canGrow(s, a)) return false
+  if (!pen || pen.level > 0 || !canGrow(s, a)) return false
+  if (!pay(s, buyCost(s, a))) return false
+  pen.level = 1
   pen.startedAtSec = s.worldTimeSec
   return true
 }
 
-/** Collects every ripe plot, then every ready pen. */
+/** One more unit per cycle for a plant or animal. What already piled up counts at the new level. */
+export function levelUpSpot(s: GameState, spot: FarmSpot): boolean {
+  if (!pay(s, levelUpCost(s, spot))) return false
+  if ('plot' in spot) s.farm.plots[spot.plot].level += 1
+  else s.farm.pens[spot.pen].level += 1
+  return true
+}
+
+/** Collects every plot and pen with a pile. */
 export function harvestAll(s: GameState): GameEvent[] {
-  const events: GameEvent[] = []
-  s.farm.plots.forEach((_, i) => events.push(...harvest(s, i)))
-  for (const a of Object.keys(s.farm.pens) as AnimalId[]) events.push(...collectPen(s, a))
-  return events
+  return allSpots(s).flatMap((spot) => collect(s, spot))
 }
 
 export function buyPlot(s: GameState): boolean {
   if (!pay(s, plotCost(s))) return false
-  s.farm.plots.push({ crop: null, plantedAtSec: 0 })
+  s.farm.plots.push({ crop: null, level: 0, startedAtSec: 0 })
   return true
 }
 
@@ -167,7 +179,12 @@ export function prestige(s: GameState, nowMs: number): boolean {
     worldTimeSec: s.worldTimeSec,
     shopName: s.shopName,
     eventSeed: s.eventSeed,
-    farm: s.farm,
+    // Plants and animals stay behind; bought plots, the barn and the farmhand move along.
+    farm: {
+      ...s.farm,
+      plots: s.farm.plots.map(() => ({ crop: null, level: 0, startedAtSec: 0 })),
+      pens: Object.fromEntries(Object.keys(s.farm.pens).map((a) => [a, { level: 0, startedAtSec: 0 }])) as GameState['farm']['pens'],
+    },
     perks: s.perks,
     mail: s.mail,
     album: s.album,

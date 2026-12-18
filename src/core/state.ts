@@ -40,9 +40,8 @@ export function createInitialState(nowMs: number, seed = 1): GameState {
     boosts: {},
     eventSeed: initialEventSeed(seed),
     farm: {
-      plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, plantedAtSec: 0 })),
-      pens: Object.fromEntries(ANIMAL_IDS.map((id) => [id, { startedAtSec: null }])) as FarmState['pens'],
-      fertilizer: 0,
+      plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, level: 0, startedAtSec: 0 })),
+      pens: Object.fromEntries(ANIMAL_IDS.map((id) => [id, { level: 0, startedAtSec: 0 }])) as FarmState['pens'],
       barn: 0,
       hasFarmhand: false,
       plantHarvests: 0,

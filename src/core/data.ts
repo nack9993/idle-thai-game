@@ -178,34 +178,43 @@ export function pensFor(locationIndex: number): AnimalId[] {
   return PEN_ORDER.filter((a) => used.has(a))
 }
 
-const crop = (id: IngredientId, nameTh: string, nameEn: string, growSec: number, yieldN: number): CropDef =>
-  ({ id, nameTh, nameEn, growSec, yield: yieldN })
+const crop = (id: IngredientId, nameTh: string, nameEn: string, growSec: number, cost: number): CropDef =>
+  ({ id, nameTh, nameEn, growSec, cost })
 
-/** Sized for a hand farmer harvesting every ~150 s (tools/sim.ts --farm-every); fast crops pay off with a farmhand. */
+/**
+ * Seconds per unit at level 1 and the price of the plant (animal) at the first location. Pork is cheap
+ * so the tutorial's first purchase is easy.
+ */
 export const CROPS: Record<IngredientId, CropDef> = {
-  pork: crop('pork', 'หมู', 'Pork', 90, 60),
-  poultry: crop('poultry', 'ไก่/ไข่', 'Chicken & Eggs', 90, 60),
-  shrimp: crop('shrimp', 'กุ้ง', 'Shrimp', 120, 24),
-  oyster: crop('oyster', 'หอย', 'Oysters', 120, 24),
-  duck: crop('duck', 'เป็ด', 'Duck', 90, 60),
-  crab: crop('crab', 'ปู', 'Crab', 120, 24),
-  rice: crop('rice', 'ข้าว', 'Rice', 90, 24),
-  flour: crop('flour', 'แป้ง/เส้น', 'Flour & Noodles', 90, 60),
-  basil: crop('basil', 'กะเพรา', 'Holy Basil', 30, 60),
-  chili: crop('chili', 'พริก', 'Chili', 30, 60),
-  garlic: crop('garlic', 'กระเทียม', 'Garlic', 45, 60),
-  shallot: crop('shallot', 'หอมแดง', 'Shallots', 45, 60),
-  lime: crop('lime', 'มะนาว', 'Lime', 45, 60),
-  lemongrass: crop('lemongrass', 'ตะไคร้', 'Lemongrass', 30, 60),
-  cucumber: crop('cucumber', 'แตงกวา', 'Cucumber', 30, 60),
-  papaya: crop('papaya', 'มะละกอ', 'Papaya', 45, 60),
-  watermelon: crop('watermelon', 'แตงโม', 'Watermelon', 45, 60),
-  banana: crop('banana', 'กล้วย', 'Banana', 60, 60),
-  mango: crop('mango', 'มะม่วง', 'Mango', 60, 60),
-  coconut: crop('coconut', 'มะพร้าว', 'Coconut', 60, 60),
-  tea: crop('tea', 'ชา/นม', 'Tea & Milk', 60, 60),
-  coffee: crop('coffee', 'กาแฟ', 'Coffee', 60, 60),
+  pork: crop('pork', 'หมู', 'Pork', 10, 10),
+  poultry: crop('poultry', 'ไก่/ไข่', 'Chicken & Eggs', 10, 40),
+  shrimp: crop('shrimp', 'กุ้ง', 'Shrimp', 12, 80),
+  oyster: crop('oyster', 'หอย', 'Oysters', 12, 80),
+  duck: crop('duck', 'เป็ด', 'Duck', 10, 60),
+  crab: crop('crab', 'ปู', 'Crab', 12, 100),
+  rice: crop('rice', 'ข้าว', 'Rice', 8, 30),
+  flour: crop('flour', 'แป้ง/เส้น', 'Flour & Noodles', 8, 40),
+  basil: crop('basil', 'กะเพรา', 'Holy Basil', 5, 20),
+  chili: crop('chili', 'พริก', 'Chili', 5, 20),
+  garlic: crop('garlic', 'กระเทียม', 'Garlic', 8, 30),
+  shallot: crop('shallot', 'หอมแดง', 'Shallots', 8, 30),
+  lime: crop('lime', 'มะนาว', 'Lime', 8, 35),
+  lemongrass: crop('lemongrass', 'ตะไคร้', 'Lemongrass', 5, 25),
+  cucumber: crop('cucumber', 'แตงกวา', 'Cucumber', 5, 25),
+  papaya: crop('papaya', 'มะละกอ', 'Papaya', 8, 40),
+  watermelon: crop('watermelon', 'แตงโม', 'Watermelon', 8, 40),
+  banana: crop('banana', 'กล้วย', 'Banana', 10, 50),
+  mango: crop('mango', 'มะม่วง', 'Mango', 10, 60),
+  coconut: crop('coconut', 'มะพร้าว', 'Coconut', 10, 50),
+  tea: crop('tea', 'ชา/นม', 'Tea & Milk', 10, 50),
+  coffee: crop('coffee', 'กาแฟ', 'Coffee', 10, 60),
 }
+/** Growth cycles a plant (animal) piles up before it stops and waits to be collected. */
+export const STORE_CYCLES = 10
+/** Highest level; a plant makes `level` units per cycle. */
+export const MAX_FARM_LEVEL = 5
+/** Price of the next level as a multiple of the plant's cost; index = current level - 1. */
+export const LEVEL_COST_MULT: readonly number[] = [2, 20, 200, 2000]
 
 /** Share of a dish's payout charged for units bought at market instead of taken from the pantry. */
 export const MARKET_SHARE = 0.3
@@ -219,9 +228,8 @@ export const MAX_PLOTS = 9
 /** Price of the next plot; index = plots owned - START_PLOTS. */
 export const PLOT_COSTS: readonly number[] = [10, 75, 1000, 15000, 60000, 250000, 1e6]
 
-/** Fertilizer tier value = yield multiplier; barn tier value = pantry cap per ingredient. */
+/** Barn tier value = pantry cap per ingredient. */
 export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] }> = {
-  fertilizer: { tiers: tiers([300, 1.5], [20000, 2.5], [1e6, 4]) },
   barn: { tiers: tiers([300, 100], [10000, 150], [3e5, 500]) },
 }
 export const BASE_PANTRY_CAP = 60

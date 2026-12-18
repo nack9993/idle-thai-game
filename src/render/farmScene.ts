@@ -9,7 +9,7 @@ import { canAfford } from '../core/actions'
 import { ANIMAL_IDS, CROPS, MAX_PLOTS, pensFor } from '../core/data'
 import { darkness, hourOfDay } from '../core/daytime'
 import type { Decimal } from '../core/decimal'
-import { isPlotStuck, isRipe, pantryCap, penProgress, penReady, plotCost, plotProgress } from '../core/farm'
+import { isPlotStuck, isRipe, pantryCap, penProgress, penReady, pileFull, plotCost, plotProgress } from '../core/farm'
 import type { AnimalId, GameEvent, GameState, IngredientId } from '../core/types'
 import { CashText } from './cashText'
 import { CRITTER, type Critter, critterPecks, critterPos, critterSpeed, seededRandom, spawnHerd, stepCritter } from './critters'
@@ -42,8 +42,6 @@ const OBJECTS: readonly FarmObjectId[] = ['barn', 'compost', 'sign']
 
 /** Share of ground tiles that are plain grass; the rest carry clover, flowers or stones. */
 const PLAIN_GRASS = 0.6
-/** A baby is drawn at this fraction of the adult sprite and grows with the pen's progress. */
-const BABY_SCALE = 0.5
 /** CSS room in a pen kept clear for its name (top) and progress bar (bottom). */
 const PEN_TOP_ROOM = 22
 const PEN_BOTTOM_ROOM = 14
@@ -565,8 +563,8 @@ export class FarmScene {
       const locked = i >= owned
       const next = i === owned
       const crop = !locked ? plot?.crop ?? null : null
-      // A growing crop's bed is watered; a ripe or empty one is dry.
-      const variant = locked ? 'bedLocked' : crop && !isRipe(s, i) ? 'bedWet' : 'bed'
+      // A growing plant's bed is watered; an empty one, or one whose pile is full, is dry.
+      const variant = locked ? 'bedLocked' : crop && !pileFull(s, { plot: i }) ? 'bedWet' : 'bed'
       const bed = bedBox(cell, FIELD_KIT[variant])
       // The planting hole sits a little below the bed's middle; crops stand in it.
       const bottom = bed.y + Math.round(bed.h * 0.55) + 1
@@ -597,7 +595,8 @@ export class FarmScene {
       }
       v.plus.visible = !locked && crop === null
       if (v.plus.visible) v.plus.position.set(cx, bottom - 4)
-      v.badge.visible = crop !== null && !isRipe(s, i)
+      // The HUD's level tag sits where the crop badge was; a bought plant is always grown, so it shows what it is.
+      v.badge.visible = false
       if (crop && v.badge.visible) {
         if (v.badgeKey !== crop) {
           setIcon(v.badgeIcon, crop)
@@ -611,7 +610,7 @@ export class FarmScene {
       }
       if (crop) {
         const p = plotProgress(s, i)
-        const stage = plantStage(p)
+        const stage = plantStage(1)
         const sprite = PLANT_STAGES[crop][stage]
         const key = `${crop}:${stage}`
         if (key !== v.cropKey) {
@@ -627,7 +626,7 @@ export class FarmScene {
           v.glow.context = haloContext(key, sprite)
           v.glow.position.copyFrom(v.crop.position)
         }
-        this.drawBar(v, ripe ? -1 : p, cx, bed.y + bed.h - 6, Math.min(bed.w - 8, 20))
+        this.drawBar(v, pileFull(s, { plot: i }) ? -1 : p, cx, bed.y + bed.h - 6, Math.min(bed.w - 8, 20))
       } else {
         v.crop.visible = false
         v.cropKey = ''
@@ -662,19 +661,19 @@ export class FarmScene {
         continue
       }
       v.bar.visible = true
-      const started = s.farm.pens[a].startedAtSec !== null
+      const started = s.farm.pens[a].level > 0
       const ready = penReady(s, a)
+      const full = pileFull(s, { pen: a })
       const p = penProgress(s, a)
       v.herdLayer.visible = started
       v.bubble.visible = ready
       v.glow.visible = s.pantry[a] < pantryCap(s)
       v.glow.alpha = this.glowAlpha()
-      v.timer.visible = started && !ready && this.visible
+      // Counts down to the next unit while the pile has room.
+      v.timer.visible = started && !full && this.visible
       if (v.timer.visible) v.timer.text = countdown((1 - p) * CROPS[a].growSec)
-      this.drawBar(v, started && !ready ? p : -1, v.rect.x + Math.floor(v.rect.w / 2), v.rect.y + v.rect.h - 6, v.rect.w - 10)
+      this.drawBar(v, started && !full ? p : -1, v.rect.x + Math.floor(v.rect.w / 2), v.rect.y + v.rect.h - 6, v.rect.w - 10)
       if (!started) continue
-      // Babies grow into adults; quantised so the pixels don't shimmer every frame.
-      const k = Math.round((BABY_SCALE + (1 - BABY_SCALE) * p) * 16) / 16
       v.herd.forEach((c, i) => {
         if (!this.reduceMotion) stepCritter(c, v.box, this.clock, v.rand, critterPecks(a), critterSpeed(a))
         const pos = critterPos(c, this.clock)
@@ -686,7 +685,7 @@ export class FarmScene {
         const sprite = step ? ANIMAL_STEP[a] : ANIMAL[a]
         body.context = spriteContext(`farm:animal:${a}:${step}`, sprite)
         body.pivot.set(sprite.w / 2, sprite.h)
-        body.scale.set(c.face * k, k)
+        body.scale.set(c.face, 1)
         const peck = c.mode === 'peck' && !this.reduceMotion ? Math.floor(this.clock * 4) % 2 : 0
         body.position.set(Math.round(pos.x / px), Math.round(pos.y / px) - (walking ? step : 0) + peck)
         body.zIndex = body.y

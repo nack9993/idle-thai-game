@@ -42,7 +42,7 @@ const sown = (s: GameState): boolean => s.farm.plots.some((p) => p.crop !== null
 /** Not read from the pantry: opening a dish stocks its plants too. */
 const hasHarvest = (s: GameState): boolean => s.farm.plantHarvests > 0
 
-/** Whole seconds until the first growing plot is ripe; 0 once one is, or when nothing is sown. */
+/** Whole seconds until the first plant has something to collect; 0 once one has, or when none is bought. */
 function ripeInSec(s: GameState): number {
   const left = s.farm.plots.flatMap((p, i) => {
     if (!p.crop) return []
@@ -79,14 +79,14 @@ export const STEPS: readonly Step[] = [
     done: (s) => s.stations[FIRST].level >= 2,
     targets: [{ dom: `buy-${FIRST}` }, { dom: 'tab-shop' }, { dom: 'tab-manage' }],
   },
-  // Before the chef, so the pigs grow while the player saves up. Sowing has to wait for the second dish:
-  // no plant is in demand before it.
+  // Before the chef, so the pig makes pork while the player saves up. Buying plants has to wait for the second
+  // dish: no plant is in demand before it.
   {
     id: 'farm',
     dish: FIRST,
     need: () => null,
     waiting: () => false,
-    done: (s) => Object.values(s.farm.pens).some((p) => p.startedAtSec !== null),
+    done: (s) => Object.values(s.farm.pens).some((p) => p.level > 0),
     targets: [{ farm: 'pen' }, { dom: 'tab-farm' }],
   },
   // Why the pigs matter: a dish short of stock buys at market and pays less.

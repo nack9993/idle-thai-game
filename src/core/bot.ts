@@ -1,12 +1,12 @@
 import { claimVisitor } from './boosts'
 import {
-  buyFarmUpgrade, buyPlot, buyStationLevel, buyUpgrade, harvestAll, hireChef, hireFarmhand, hireWaiter, plant, prestige, startPen,
+  buyAnimal, buyFarmUpgrade, buyPlant, buyPlot, buyStationLevel, buyUpgrade, harvestAll, hireChef, hireFarmhand, hireWaiter, levelUpSpot, prestige,
   tapStation,
 } from './actions'
-import { CROPS, INGREDIENT_IDS, MARKET_SHARE, pensFor, PLANT_IDS, STATION_BY_ID, STATIONS, STEP_SEC, UPGRADE_IDS, WAITER_COST } from './data'
+import { CROPS, INGREDIENT_IDS, MARKET_SHARE, pensFor, PLANT_IDS, STATION_BY_ID, STATIONS, STEP_SEC, STORE_CYCLES, UPGRADE_IDS, WAITER_COST } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, levelCost, maxTier, profitPerDish, spawnIntervalSec, tierValue, upgradeCost } from './economy'
-import { cropYield, farmUpgradeCost, farmhandCost, pantryCap, plotCost, recipeFor } from './farm'
+import { buyCost, canGrow, farmUpgradeCost, farmhandCost, levelUpCost, plotCost, recipeFor } from './farm'
 import { canPrestige, nextLeaseCost } from './offline'
 import { createInitialState } from './state'
 import { tick } from './tick'
@@ -60,57 +60,65 @@ function mostLacking(demand: Units, supply: Units): PlantId | null {
   return wanted.reduce((a, b) => (demand[b] - supply[b] > demand[a] - supply[a] ? b : a))
 }
 
-/**
- * Estimated covered share of demanded units with this farm, harvested every `farmEverySec`
- * (or as soon as ripe with a farmhand). Planted plots keep their crop; empty ones go to the biggest shortfall.
- */
+/** Units per minute one plant (animal) gives, collected every `farmEverySec` (or at once with a farmhand). */
+function unitsPerMin(id: IngredientId, level: number, farmhand: boolean, farmEverySec: number): number {
+  const grow = CROPS[id].growSec
+  const kept = farmhand ? 1 : Math.min(1, (STORE_CYCLES * grow) / farmEverySec)
+  return (60 * level * kept) / grow
+}
+
+/** Estimated covered share of demanded units with this farm: only what is bought there counts. */
 function farmCoverageEstimate(s: GameState, demand: Units, farm: FarmState, farmEverySec: number): number {
-  const sim = { ...s, farm }
-  const ratePerMin = (id: IngredientId) => {
-    const grow = CROPS[id].growSec
-    const cycle = farm.hasFarmhand ? grow : Math.ceil(grow / farmEverySec) * farmEverySec
-    return (60 * Math.min(cropYield(sim, id), pantryCap(sim))) / cycle
-  }
   const total = INGREDIENT_IDS.reduce((sum, id) => sum + demand[id], 0)
   if (total === 0) return 1
   const supply = Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Units
-  for (const a of pensFor(s.locationIndex)) supply[a] += ratePerMin(a)
-  for (const plot of farm.plots) {
-    const crop = plot.crop ?? mostLacking(demand, supply)
-    if (crop) supply[crop] += ratePerMin(crop)
-  }
+  const add = (id: IngredientId, level: number) => (supply[id] += unitsPerMin(id, level, farm.hasFarmhand, farmEverySec))
+  for (const a of pensFor(s.locationIndex)) if (farm.pens[a].level > 0) add(a, farm.pens[a].level)
+  for (const plot of farm.plots) if (plot.crop) add(plot.crop, plot.level)
   return INGREDIENT_IDS.reduce((sum, id) => sum + Math.min(supply[id], demand[id]), 0) / total
 }
 
-/** Plot, fertilizer, barn and farmhand purchases, valued by the market cost they save. */
+/** Plant and animal purchases, levels, plots, barn and farmhand, valued by the market cost they save. */
 function farmOptions(s: GameState, income: number, farming: Farming): Option[] {
   const demand = demandPerMin(s, farming.servedPerMin)
   const now = farmCoverageEstimate(s, demand, s.farm, farming.everySec)
   const gainWith = (farm: Partial<FarmState>) =>
     Math.max(income * MARKET_SHARE * (farmCoverageEstimate(s, demand, { ...s.farm, ...farm }, farming.everySec) - now), 1e-9)
-  const empty = { crop: null, plantedAtSec: 0 }
+  const supply = Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Units
+  for (const plot of s.farm.plots) if (plot.crop) supply[plot.crop] += unitsPerMin(plot.crop, plot.level, s.farm.hasFarmhand, farming.everySec)
+  const best = mostLacking(demand, supply)
   const opts: Option[] = [
-    { cost: plotCost(s), gain: gainWith({ plots: [...s.farm.plots, empty] }), buy: buyPlot },
-    { cost: farmUpgradeCost(s, 'fertilizer'), gain: gainWith({ fertilizer: s.farm.fertilizer + 1 }), buy: (x) => buyFarmUpgrade(x, 'fertilizer') },
     { cost: farmUpgradeCost(s, 'barn'), gain: gainWith({ barn: s.farm.barn + 1 }), buy: (x) => buyFarmUpgrade(x, 'barn') },
     { cost: farmhandCost(s), gain: gainWith({ hasFarmhand: true }), buy: hireFarmhand },
   ]
+  if (best) {
+    const planted = { crop: best, level: 1, startedAtSec: 0 }
+    const empty = s.farm.plots.findIndex((p) => p.crop === null)
+    if (empty >= 0) {
+      const plots = s.farm.plots.map((p, i) => (i === empty ? planted : p))
+      opts.push({ cost: buyCost(s, best), gain: gainWith({ plots }), buy: (x) => buyPlant(x, empty, best) })
+    } else {
+      opts.push({ cost: plotCost(s).add(buyCost(s, best)), gain: gainWith({ plots: [...s.farm.plots, planted] }), buy: (x) => buyPlot(x) && buyPlant(x, x.farm.plots.length - 1, best) })
+    }
+  }
+  for (const a of pensFor(s.locationIndex)) {
+    const pen = s.farm.pens[a]
+    const pens = (level: number) => ({ pens: { ...s.farm.pens, [a]: { ...pen, level } } })
+    if (pen.level === 0) {
+      if (canGrow(s, a)) opts.push({ cost: buyCost(s, a), gain: gainWith(pens(1)), buy: (x) => buyAnimal(x, a) })
+    } else opts.push({ cost: levelUpCost(s, { pen: a }), gain: gainWith(pens(pen.level + 1)), buy: (x) => levelUpSpot(x, { pen: a }) })
+  }
+  s.farm.plots.forEach((plot, i) => {
+    if (!plot.crop) return
+    const plots = s.farm.plots.map((p, j) => (j === i ? { ...p, level: p.level + 1 } : p))
+    opts.push({ cost: levelUpCost(s, { plot: i }), gain: gainWith({ plots }), buy: (x) => levelUpSpot(x, { plot: i }) })
+  })
   return opts.filter((o) => Number.isFinite(o.cost.toNumber()))
 }
 
-/** A hand farming pass: collect everything ripe, restart empty pens, sow empty plots with what the menu lacks most. */
-function tendFarm(s: GameState, farming: Farming): void {
+/** A hand farming pass: collect every pile. */
+function tendFarm(s: GameState): void {
   harvestAll(s)
-  for (const a of pensFor(s.locationIndex)) startPen(s, a)
-  const demand = demandPerMin(s, farming.servedPerMin)
-  const supply = Object.fromEntries(PLANT_IDS.map((p) => [p, s.pantry[p]])) as Units
-  for (const plot of s.farm.plots) if (plot.crop) supply[plot.crop] += cropYield(s, plot.crop)
-  s.farm.plots.forEach((plot, i) => {
-    const best = plot.crop ? null : mostLacking(demand, supply)
-    if (!best) return
-    plant(s, i, best)
-    supply[best] += cropYield(s, best)
-  })
 }
 
 function options(s: GameState, incomePerSec: number, farming: Farming | null): Option[] {
@@ -211,7 +219,7 @@ export function runBot(opts: {
     while (recentServes.length > 0 && recentServes[0].t <= t - DEMAND_WINDOW_SEC) {
       servedPerMin[recentServes.shift()!.id] -= 60 / DEMAND_WINDOW_SEC
     }
-    if (farming && (i === 1 || i % farmEvery === 0)) tendFarm(s, farming)
+    if (farming && (i === 1 || i % farmEvery === 0)) tendFarm(s)
     const earned = s.runEarned.toNumber() - before
     window.push(earned)
     windowSum += earned

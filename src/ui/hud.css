@@ -933,7 +933,7 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .seed-btn.locked > .px-icon:first-child { filter: grayscale(1) opacity(.55); }
 .seed-btn .seed-lock { position: absolute; right: 4px; bottom: 7px; }
 
-/* Upgrade popover for the barn, compost and farmhand: sits above the hotbar. */
+/* Popover for the barn, the farmhand and each plant or animal: sits above the hotbar. */
 /* Above the farm's floating bits (harvest-all, full tags, the farmhand's bubble). */
 .farm-pop-backdrop { z-index: 3; display: flex; align-items: flex-end; justify-content: center; padding: 0 12px calc(var(--safe-bottom) + 116px); }
 .farm-pop { width: min(420px, 100%); animation: modal-pop 320ms var(--ease-pop) both; }
@@ -961,6 +961,27 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 /* In a pen: under its product bubble (top right). */
 .farm-full-tag.pen { right: 8px; top: 42px; translate: none; }
 @keyframes bubble-bob { 50% { transform: translateY(-3px); } }
+.farm-plot-tags { position: absolute; pointer-events: none; z-index: 1; }
+/* On a bought plant (animal): what piled up, top right; its level, top left, opens its card. */
+.farm-pile-tag {
+  position: absolute; right: 2px; top: 2px; pointer-events: none;
+  background: var(--gold); color: var(--ink); box-shadow: var(--edge); padding: 0 4px; font: 400 15px/1.1 var(--pixel);
+}
+.farm-pile-tag.full { background: var(--brick-hi); }
+.farm-pile-tag.stuck { background: var(--brick); color: #fff; font: 700 11px/1.3 var(--thai); padding: 0 4px 1px; }
+.farm-lv-btn {
+  position: absolute; left: 2px; top: 2px; min-height: 0; pointer-events: auto;
+  background: var(--brick); color: var(--paper); box-shadow: var(--edge); padding: 0 4px 1px; font: 700 11px/1.3 var(--thai);
+}
+/* Grows the tap target to 44px without moving the tag. */
+.farm-lv-btn::before { content: ''; position: absolute; inset: -12px -10px; }
+.farm-pen-label .farm-pile-tag { right: 8px; top: auto; bottom: 14px; }
+.farm-pen-label .farm-lv-btn { left: 8px; top: 8px; }
+.farm-pen-verb.poor, .seed-btn.poor .seed-time { color: var(--brick-lo); }
+.seed-btn.poor > .px-icon:first-child { opacity: .7; }
+.farm-spot-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 8px 0; }
+.farm-spot-stats dt { font: 600 12px/1.2 var(--thai); color: var(--wood-lo); }
+.farm-spot-stats dd { margin: 0; font: 400 24px/1 var(--pixel); }
 .farm-stuck { margin: 0 8px 10px; }
 .farm-pop .farm-stuck-why { margin: 0 0 8px; color: var(--brick-lo); }
 .farm-stuck ul { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 6px; }

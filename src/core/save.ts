@@ -5,6 +5,9 @@ import {
   FARM_UPGRADES,
   FIRST_VISITOR_SEC,
   INGREDIENT_IDS,
+  LOCATIONS,
+  locationIngredients,
+  MAX_FARM_LEVEL,
   MAX_PLOTS,
   PLANT_IDS,
   START_PLOTS,
@@ -135,12 +138,34 @@ function renameLegacyIds(pantry: Record<string, unknown>, pens: Record<string, u
   }
 }
 
+/**
+ * Saves from before plants were bought once: a sown plot keeps its plant and a running pen its animal,
+ * at level 1, if a dish here uses them (else they are cleared). Fertilizer is gone.
+ */
+function toBoughtFarm(d: Record<string, unknown>, f: Record<string, unknown>): void {
+  delete f.fertilizer
+  const here = new Set<unknown>(Number.isInteger(d.locationIndex) && LOCATIONS[d.locationIndex as number] ? locationIngredients(d.locationIndex as number) : [])
+  for (const p of f.plots as unknown[]) {
+    if (!isRecord(p) || 'level' in p) continue
+    const keep = p.crop !== null && here.has(p.crop)
+    p.startedAtSec = keep ? p.plantedAtSec : 0
+    p.level = keep ? 1 : 0
+    if (!keep) p.crop = null
+    delete p.plantedAtSec
+  }
+  for (const [id, pen] of Object.entries(f.pens as Record<string, unknown>)) {
+    if (!isRecord(pen) || 'level' in pen) continue
+    const keep = pen.startedAtSec !== null && here.has(id)
+    pen.level = keep ? 1 : 0
+    pen.startedAtSec = keep ? pen.startedAtSec : 0
+  }
+}
+
 function migrateFarm(d: Record<string, unknown>): boolean {
   if (d.farm === undefined) {
     d.farm = {
       plots: Array.from({ length: START_PLOTS }, () => ({ crop: null, plantedAtSec: 0 })),
       pens: Object.fromEntries(ANIMAL_IDS.map((id) => [id, { startedAtSec: null }])),
-      fertilizer: 0,
       barn: 0,
       hasFarmhand: false,
     }
@@ -159,19 +184,23 @@ function migrateFarm(d: Record<string, unknown>): boolean {
   renameLegacyIds(d.pantry, f.pens, f.plots)
   // Ingredients and animals added after the save was made start empty.
   for (const id of INGREDIENT_IDS) if (d.pantry[id] === undefined) d.pantry[id] = 0
-  for (const id of ANIMAL_IDS) if (f.pens[id] === undefined) f.pens[id] = { startedAtSec: null }
+  for (const id of ANIMAL_IDS) if (f.pens[id] === undefined) f.pens[id] = { level: 0, startedAtSec: 0 }
   // Saves from before the count: back then, a new game stocked no plants, so any in the pantry were harvested.
   if (f.plantHarvests === undefined) f.plantHarvests = PLANT_IDS.some((id) => (d.pantry as Record<string, number>)[id] > 0) ? 1 : 0
   if (!Number.isInteger(f.plantHarvests) || !isTime(f.plantHarvests)) return false
   if (f.plots.length < START_PLOTS || f.plots.length > MAX_PLOTS) return false
+  toBoughtFarm(d, f)
+  const levelOk = (x: unknown, owned: boolean) =>
+    Number.isInteger(x) && (owned ? (x as number) >= 1 && (x as number) <= MAX_FARM_LEVEL : x === 0)
   const plotOk = (p: unknown) =>
-    isRecord(p) && (p.crop === null || (PLANT_IDS as readonly unknown[]).includes(p.crop)) && isTime(p.plantedAtSec)
+    isRecord(p) && (p.crop === null || (PLANT_IDS as readonly unknown[]).includes(p.crop)) && levelOk(p.level, p.crop !== null) && isTime(p.startedAtSec)
   if (!f.plots.every(plotOk)) return false
   const pens = f.pens
-  if (!ANIMAL_IDS.every((id) => isRecord(pens[id]) && (pens[id].startedAtSec === null || isTime(pens[id].startedAtSec)))) return false
+  const penOk = (p: unknown) => isRecord(p) && Number.isInteger(p.level) && (p.level as number) >= 0 && (p.level as number) <= MAX_FARM_LEVEL && isTime(p.startedAtSec)
+  if (!ANIMAL_IDS.every((id) => penOk(pens[id]))) return false
   const tierOk = (x: unknown, id: keyof typeof FARM_UPGRADES) =>
     Number.isInteger(x) && (x as number) >= 0 && (x as number) <= FARM_UPGRADES[id].tiers.length
-  if (!tierOk(f.fertilizer, 'fertilizer') || !tierOk(f.barn, 'barn') || typeof f.hasFarmhand !== 'boolean') return false
+  if (!tierOk(f.barn, 'barn') || typeof f.hasFarmhand !== 'boolean') return false
   const pantry = d.pantry
   return INGREDIENT_IDS.every((id) => isTime(pantry[id]))
 }

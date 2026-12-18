@@ -4,7 +4,7 @@ import { h, render } from 'preact'
 import { GameController } from './app/controller'
 import type { CloudHooks } from './cloudBoot'
 import { cuesFromTap, cuesFromTick, feedback } from './app/feedback'
-import { buyPlot, collectPen, harvest, startPen, tapCustomer, tapStation } from './core/actions'
+import { buyAnimal, buyPlot, collectPen, harvest, tapCustomer, tapStation } from './core/actions'
 import { engageVisitor } from './core/boosts'
 import { canGrow, isRipe, penReady } from './core/farm'
 import { applyOffline } from './core/offline'
@@ -153,21 +153,26 @@ async function boot() {
       return
     }
     seedTray.value = plot.crop === null ? tapEmptyPlot(i) : null
+    if (plot.crop === null) return
+    // A plant with something on it is collected; one still growing opens its level card.
     if (isRipe(s, i)) harvestOrAsk({ plot: i }, () => farmHarvest((x) => harvest(x, i)))
+    else farmPopover.value = { plot: i }
   })
   farm.onPenTap((a) => {
     const s = controller.state
     seedTray.value = farmTip.value = null
-    if (s.farm.pens[a].startedAtSec === null) {
-      if (actCue('feed', (x) => startPen(x, a))) return
+    if (s.farm.pens[a].level === 0) {
+      if (actCue('feed', (x) => buyAnimal(x, a))) return
       feedback.emit('deny')
       if (!canGrow(s, a)) farmTip.value = { pen: a }
     }
     else if (penReady(s, a)) harvestOrAsk({ pen: a }, () => farmHarvest((x) => collectPen(x, a)))
+    else farmPopover.value = { pen: a }
   })
   farm.onObjectTap((id) => {
     seedTray.value = farmTip.value = null
-    farmPopover.value = id
+    // The compost heap is only decor since plants level up one by one.
+    if (id !== 'compost') farmPopover.value = id
   })
 
   const fitHud = () => {
