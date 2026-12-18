@@ -64,7 +64,7 @@ import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
 import { auntieTarget, cookTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
-import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX, visitorSpotArt } from './layout'
+import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, ROOF_SIGN, SLOT, slotX, visitorSpotArt } from './layout'
 
 /** Menu art is about 24px across; the cart's trays and order bubbles hold 12, so it is drawn at half size. */
 const DISH_DRAW = 0.5
@@ -128,7 +128,7 @@ const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
 /** The roof sign board in cart art px (the blank board in every shop's art), and the width its text may fill. */
-const SIGN_BOARD = { x: 20, w: 72, h: 11 } as const
+const SIGN_BOARD = ROOF_SIGN
 const SIGN_TEXT_W = 64
 /** Sparks: a burst from the tray when cooking starts, and a twinkle where a served dish lands. */
 const SPARK_LIFE = 0.4
@@ -467,6 +467,9 @@ export class ShopScene {
   private readonly cooking = new Set<StationId>()
   private f: Frame
   private clock = 0
+  /** Title screen up: the bulbs burn brighter (titleGlow eases toward it). */
+  private titleOn = false
+  private titleGlow = 0
 
   constructor(
     private readonly app: Application,
@@ -521,6 +524,11 @@ export class ShopScene {
   set visible(on: boolean) {
     this.world.visible = on
     this.labels.visible = on
+  }
+
+  /** Brighter, stuttering cart bulbs while the title screen is over the shop. */
+  setTitleLights(on: boolean): void {
+    this.titleOn = on
   }
 
   resize(w: number, h: number): void {
@@ -1541,8 +1549,11 @@ export class ShopScene {
     // Lantern glow flicker.
     const gl = this.glow.clear()
     const { glowSpots, glowColor, bulbColor } = this.theme
+    // The title screen turns the cart's bulbs up, eased in and out, and lets them stutter now and then.
+    this.titleGlow += ((this.titleOn ? 1 : 0) - this.titleGlow) * Math.min(1, dtSec * 4)
     glowSpots.forEach(({ x, y }, i) => {
-      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost
+      const stutter = this.titleOn && hash(Math.floor(this.clock * 6) * 7 + i) % 17 === 0 ? 0.45 : 1
+      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost * (1 + 1.1 * this.titleGlow) * stutter
       // A stepped pixel disc around the bulb.
       for (const [w, h] of [[9, 3], [7, 5], [5, 7], [3, 9]]) gl.rect(x - (w - 1) / 2, y - (h - 1) / 2, w, h).fill({ color: glowColor, alpha: a })
       // The filament itself sits above the night tint, so it stays full-bright.

@@ -69,6 +69,14 @@ export function frame(viewW: number, viewH: number, dpr = 1): Frame {
   return { px, artW, artH, cartX, cartY, ui }
 }
 
+/** The blank name board on the cart's roof, in art pixels relative to the cart (the same in every shop's art). */
+export const ROOF_SIGN = { x: 20, w: 72, h: 11 } as const
+
+/** The roof sign board on screen, in CSS pixels. */
+export function roofSignRect(f: Frame): Rect {
+  return { x: (f.cartX + ROOF_SIGN.x) * f.px, y: f.cartY * f.px, w: ROOF_SIGN.w * f.px, h: ROOF_SIGN.h * f.px }
+}
+
 export function slotX(i: number): number {
   return SLOT.x0 + i * (SLOT.w + SLOT.gap)
 }

@@ -6,6 +6,7 @@ import { dishFor, MARKET_SHARE, pensFor } from '../core/data'
 import { canGrow, isRipe } from '../core/farm'
 import { farmLayout } from '../render/farmLayout'
 import { uiZoom } from '../render/layout'
+import { gameSize } from '../app/viewport'
 import { track } from '../platform/analytics'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
@@ -80,7 +81,8 @@ interface Spot { rect: DOMRect; below?: boolean }
 function farmSpot(spot: FarmSpot): Spot | null {
   const s = controller().state
   const pens = pensFor(s.locationIndex)
-  const L = farmLayout(innerWidth, innerHeight, safeInsets.value, pens)
+  const { w, h } = gameSize()
+  const L = farmLayout(w, h, safeInsets.value, pens)
   if (spot === 'pen') {
     const a = pens.find((id) => s.farm.pens[id].startedAtSec === null && canGrow(s, id))
     const r = a && L.pens[a]
@@ -110,8 +112,9 @@ function findTarget(targets: readonly Target[]): Spot | null {
     }
     const el = document.querySelector(`[data-tut="${tg.dom}"]`)
     if (!el) continue
+    // DOM rects are window coordinates; scene rects are the game box's, which may sit inset on a desktop.
     const rect = el.getBoundingClientRect()
-    if (rect.width > 0 && rect.height > 0) return { rect }
+    if (rect.width > 0 && rect.height > 0) return { rect: new DOMRect(rect.x - gameSize().left, rect.y, rect.width, rect.height) }
   }
   return null
 }
@@ -171,13 +174,14 @@ export function Tutorial() {
         el.style.visibility = r ? 'visible' : 'hidden'
         if (r) {
           // Target rects are in screen pixels; the HUD is scaled by its zoom, so convert into its own.
-          const z = uiZoom(innerWidth, innerHeight)
+          const box = gameSize()
+          const z = uiZoom(box.w, box.h)
           const x = Math.round((r.left + r.width / 2) / z)
           const below = spot?.below || r.top / z < ROOM_ABOVE
           el.classList.toggle('below', below)
           el.style.transform = `translate(${x}px, ${Math.round(below ? r.bottom / z - 6 : r.top / z + 6)}px)`
           const w = b.offsetWidth
-          const left = Math.min(Math.max(EDGE - x, -w / 2), innerWidth / z - EDGE - x - w)
+          const left = Math.min(Math.max(EDGE - x, -w / 2), box.w / z - EDGE - x - w)
           b.style.left = `${Math.round(left)}px`
         }
       }
