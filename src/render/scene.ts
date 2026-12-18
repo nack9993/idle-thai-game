@@ -918,7 +918,7 @@ export class ShopScene {
   private makeCustomer(c: Customer): CustomerView {
     const order = c.stationId
     const seed = c.appearanceSeed
-    const look = archetypeLook(c.archetype, seed)
+    const look = archetypeLook(c.archetype, seed, c.character)
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
     const body = new Graphics()
