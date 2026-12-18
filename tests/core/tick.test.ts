@@ -35,7 +35,8 @@ describe('tick', () => {
     const id = s.queue[0].id
     expect(tapStation(s, 'moo-ping')).toEqual([{ type: 'cookStarted', stationId: 'moo-ping', customerId: id }])
     expect(tick(s, 2)).toContainEqual({ type: 'dishReady', stationId: 'moo-ping', customerId: id })
-    const served = tapStation(s, 'moo-ping')
+    // A character's first serve also brings a customerMet event.
+    const served = tapStation(s, 'moo-ping').filter((e) => e.type === 'served')
     expect(served).toHaveLength(1)
     expect(served[0]).toMatchObject({ type: 'served', customerId: id })
     expect(served[0].type === 'served' && served[0].amount.toNumber()).toBe(1)

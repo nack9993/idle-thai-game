@@ -8,6 +8,7 @@
 import { DRAWN_HEADS } from './drawnHeads'
 import type { Palette, Sprite } from './pixels'
 import { auntie as auntieSheet } from './sheets/auntie'
+import { cookGirl } from './sheets/cookGirl'
 import { rim } from './sheets/rim'
 
 export const CHAR_W = 24
@@ -1182,6 +1183,8 @@ export const VENDOR_FRAMES = 4
 /** The vendor's drawn sheet: its own size, counter row and offset from the code-drawn frame. */
 export const VENDOR_SHEET = rim
 export const AUNTIE_SHEET = auntieSheet
+/** The cook who comes with the first hired chef. */
+export const COOK_SHEET = cookGirl
 
 /** Point-in-triangle mask, tested at pixel centres. */
 const tri =
@@ -1496,21 +1499,21 @@ export interface VendorSpec {
   frame: number
   /** Overrides the pose's own mood. */
   mood?: Mood
-  /** The vendor, or the auntie hired with the waiter. */
-  who?: 'vendor' | 'auntie'
+  /** The vendor, the auntie hired with the waiter, or the cook who comes with the first chef. */
+  who?: 'vendor' | 'auntie' | 'cook'
 }
 
 const vendorCache = new Map<string, Sprite>()
 
-/** One frame of the vendor or auntie. Cached; the same spec always returns the same object. */
+/** One frame of the vendor, auntie or cook. Cached; the same spec always returns the same object. */
 export function vendorFrame(spec: VendorSpec): Sprite {
   const auntie = spec.who === 'auntie'
   const key = `${spec.who ?? 'vendor'}:${spec.anim}:${spec.frame % VENDOR_FRAMES}:${spec.mood ?? ''}`
   const hit = vendorCache.get(key)
   if (hit) return hit
   {
-    // Both are drawn sheets (VENDOR_SHEET, AUNTIE_SHEET); faces are drawn in, so the mood is not used.
-    const sheet = auntie ? auntieSheet : rim
+    // All are drawn sheets (VENDOR_SHEET, AUNTIE_SHEET, COOK_SHEET); faces are drawn in, so the mood is not used.
+    const sheet = auntie ? auntieSheet : spec.who === 'cook' ? cookGirl : rim
     const f = spec.frame % VENDOR_FRAMES
     const blink = (auntie ? auntiePose('idle', f) : vendorPose('idle', f)).blink
     const col = spec.anim === 'idle' && blink ? 'blink' : spec.anim

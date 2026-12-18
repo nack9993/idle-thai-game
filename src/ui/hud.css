@@ -21,6 +21,8 @@
   --gold-lo: #c4861c;
   --thai: 'Chakra Petch', system-ui, sans-serif;
   --pixel: 'Jersey 10', ui-monospace, monospace;
+  /* Handwriting, only on the album's paper and the new-customer card. */
+  --hand: 'Itim', var(--thai);
   /* 3px ink outline with notched corners, the pixel-art border. */
   --edge: 0 -3px 0 0 var(--ink), 0 3px 0 0 var(--ink), -3px 0 0 0 var(--ink), 3px 0 0 0 var(--ink);
   --drop: 0 8px 0 0 rgb(42 23 18 / .3);
@@ -995,8 +997,11 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .street-btn.lit { background-image: var(--lit); }
 .street-btn.lit::before { content: ''; position: absolute; inset: -19.5px; z-index: -1; pointer-events: none; background: var(--glow) 0 0 / 100% 100% no-repeat; animation: street-glow 1.6s steps(4) infinite alternate; }
 .street-btn:active { translate: 0 2px; }
-.gift-btn { width: 63px; height: 64.5px; --art: url('../assets/hud/giftBox.png'); --lit: url('../assets/hud/giftBoxLit.png'); --glow: url('../assets/hud/giftBoxGlow.png'); }
-.mail-btn { width: 55.5px; height: 58.5px; --art: url('../assets/hud/mailbox.png'); --lit: url('../assets/hud/mailboxLit.png'); --glow: url('../assets/hud/mailboxGlow.png'); }
+/* The art is smaller than a finger: grow the tap area past it, not the drawing. */
+.street-btn::after { content: ''; position: absolute; inset: -6px -5px; }
+.gift-btn { width: 45px; height: 48px; --art: url('../assets/hud/giftBox.png'); --lit: url('../assets/hud/giftBoxLit.png'); --glow: url('../assets/hud/giftBoxGlow.png'); }
+.mail-btn { width: 45px; height: 48px; --art: url('../assets/hud/mailbox.png'); --lit: url('../assets/hud/mailboxLit.png'); --glow: url('../assets/hud/mailboxGlow.png'); }
+.album-btn { width: 36px; height: 45px; --art: url('../assets/hud/album.png'); --lit: url('../assets/hud/albumLit.png'); --glow: url('../assets/hud/albumGlow.png'); }
 @keyframes street-glow { from { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .street-btn.lit::before { animation: none; } }
 /* Something waiting behind this button: a red pixel dot on the corner. */
@@ -1043,3 +1048,80 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .mail-gift .btn { min-width: 84px; }
 .mail-note { margin: 10px 3px 2px; font: 600 14px/1.45 var(--thai); color: var(--brick-lo); text-align: center; }
 .mail-empty { display: grid; justify-items: center; gap: 10px; padding: 34px 16px 40px; text-align: center; font: 600 15px/1.5 var(--thai); color: #6b4636; white-space: pre-line; }
+
+/* ---------- Customer album: a brick-covered spiral notebook with taped photos ---------- */
+.hand { font-family: var(--hand); font-weight: 400; }
+/* How many in the album are new: a gold tag on the button's corner. */
+.album-count { position: absolute; top: -10px; right: -12px; min-width: 20px; height: 20px; padding: 0 4px; background: var(--gold); box-shadow: 0 0 0 2px var(--ink); font: 400 18px/20px var(--pixel); text-align: center; }
+.modal-backdrop:has(> .album) { grid-template-rows: minmax(0, 1fr); padding: calc(var(--safe-top) + 24px) 12px calc(var(--safe-bottom) + 16px); }
+.album {
+  position: relative; width: min(100%, 420px); max-height: 100%; display: flex; flex-direction: column; padding: 14px 8px 8px;
+  background: var(--brick);
+  box-shadow: var(--edge), inset 0 -6px 0 0 var(--brick-lo), inset 0 3px 0 0 var(--brick-hi), 0 12px 0 0 rgb(42 23 18 / .35);
+  animation: modal-pop 420ms var(--ease-pop) both;
+}
+.modal-backdrop.leaving .album { animation: modal-out 160ms var(--ease-in) both; }
+.album-rings { position: absolute; top: -10px; left: 30px; right: 30px; display: flex; justify-content: space-between; pointer-events: none; }
+.album-rings i { width: 8px; height: 20px; background: #c4c1ca; box-shadow: 0 0 0 3px var(--ink), inset 0 -6px 0 0 #5c5961; }
+.album-head { margin: 0; display: flex; align-items: center; gap: 10px; padding: 4px 4px 10px; color: var(--paper); text-shadow: 0 2px 0 var(--brick-lo); }
+.album-title { flex: 1; font: 700 22px/1.1 var(--thai); }
+.album-tally { font: 400 30px/1 var(--pixel); }
+.album-tally small { font-size: inherit; color: var(--peach); }
+.album-head .close { width: 44px; height: 44px; margin: 0; }
+.album-page {
+  flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 12px; padding: 12px 10px 10px 30px;
+  background-color: var(--paper);
+  background-image: linear-gradient(90deg, transparent 20px, rgb(212 100 63 / .55) 20px 22px, transparent 22px), repeating-linear-gradient(transparent 0 25px, rgb(217 154 94 / .35) 25px 27px);
+  box-shadow: 0 0 0 3px var(--ink);
+}
+.album-bonus { display: flex; align-items: center; gap: 10px; }
+.album-bonus .hand { font-size: 17px; white-space: nowrap; }
+.album-meter { flex: 1; height: 12px; background: var(--well); box-shadow: 0 0 0 2px var(--ink); }
+.album-meter i { display: block; height: 100%; background: var(--leaf); box-shadow: inset 0 -3px 0 0 var(--leaf-lo), inset 0 2px 0 0 var(--leaf-hi); transition: width 600ms var(--ease-out); }
+.album-bonus b { font: 400 26px/1 var(--pixel); color: var(--leaf-lo); }
+.album-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; padding-top: 6px; }
+/* A photo taped into the book. Not met yet: the photo is a faint shadow and the caption is how to meet them. */
+.polaroid {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 5px 6px; text-align: center;
+  background: #fffaf0; box-shadow: var(--edge), 0 5px 0 3px rgb(42 23 18 / .25);
+}
+.polaroid .tape { position: absolute; top: -8px; left: 50%; translate: -50% 0; width: 38px; height: 13px; background: rgb(255 207 63 / .7); }
+.polaroid img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: pixelated; background: var(--peach); }
+.polaroid.locked { background: rgb(255 240 216 / .6); box-shadow: 0 0 0 2px rgb(107 58 26 / .45); }
+.polaroid.locked img { background: none; filter: brightness(0) opacity(.22); }
+.polaroid[aria-pressed='true'] { box-shadow: var(--edge), 0 0 0 6px var(--gold); }
+.p-name { font-size: 16px; line-height: 1.15; overflow-wrap: anywhere; }
+.p-served { font: 400 18px/1 var(--pixel); color: var(--wood-lo); }
+.p-hint { font-size: 14px; line-height: 1.2; color: #6b4636; }
+.new-tag { position: absolute; top: -10px; right: -8px; padding: 1px 6px; background: var(--gold); font: 700 13px/1.4 var(--thai); box-shadow: 0 0 0 2px var(--ink), 0 0 10px 3px rgb(255 207 63 / .7); }
+.album-detail { margin-top: auto; display: flex; gap: 10px; align-items: center; padding: 8px 10px; background: var(--board); color: var(--chalk); box-shadow: var(--edge), inset 0 -4px 0 0 var(--board-lo); }
+.album-detail img { width: 52px; height: 52px; flex: none; object-fit: cover; image-rendering: pixelated; background: var(--board-lo); }
+.album-detail img.locked { filter: brightness(0) opacity(.5); }
+.album-detail b { display: block; font: 700 16px/1.2 var(--thai); }
+.album-detail small { display: block; font: 600 13px/1.3 var(--thai); color: var(--leaf-hi); }
+
+/* Unlock dialog: the customer this dish brings, as a shadow with a question mark. */
+.polaroid.teaser { display: block; padding: 4px 4px 6px; font: 400 18px/1 var(--pixel); }
+.polaroid.teaser img { width: 72px; height: 72px; background: none; filter: brightness(0) opacity(.75); }
+.unlock-newcomer { color: var(--brick-lo); }
+
+/* New customer card: their photo drops in and develops from shadow to colour. */
+.met-card { padding: 16px; }
+.met-inner { display: flex; flex-direction: column; align-items: center; gap: 18px; max-width: 340px; text-align: center; }
+.met-title { margin: 0; font: 400 34px/1 var(--pixel); color: var(--gold); text-shadow: 0 3px 0 var(--ink); }
+.met-photo { position: relative; width: 230px; margin: 0; padding: 10px 10px 14px; background: #fffaf0; box-shadow: 0 0 0 4px var(--ink), 0 10px 0 4px rgb(0 0 0 / .3); animation: photo-drop 420ms var(--ease-pop) both; }
+.met-photo .tape { position: absolute; top: -10px; left: 50%; translate: -50% 0; width: 70px; height: 18px; background: rgb(255 207 63 / .75); }
+.met-photo img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: pixelated; background: var(--peach); animation: photo-develop 1.4s ease-out 300ms both; }
+.met-photo figcaption { padding-top: 10px; }
+.met-photo h2 { margin: 0; font-size: 28px; line-height: 1.05; }
+.met-photo h2.long { font-size: 23px; }
+.met-photo small { display: block; padding-top: 2px; font: 600 13px/1.3 var(--thai); color: #6b4636; }
+.met-line { margin: 0; padding: 10px 14px; background: var(--paper); font: 600 15px/1.45 var(--thai); box-shadow: 0 0 0 3px var(--ink); }
+.met-bonus { margin: 0; display: flex; align-items: center; gap: 8px; color: var(--paper); font: 700 15px/1.3 var(--thai); }
+.met-bonus b { font: 400 30px/1 var(--pixel); color: var(--leaf-hi); }
+.met-inner .actions { display: flex; gap: 12px; }
+.met-inner .btn { min-width: 140px; min-height: 52px; font: 700 15px/1.2 var(--thai); }
+.modal-backdrop.leaving .met-inner { animation: modal-out 160ms var(--ease-in) both; }
+@keyframes photo-drop { from { transform: translateY(-40px); opacity: 0; } }
+@keyframes photo-develop { from { filter: brightness(0) opacity(.75); } }
+@media (prefers-reduced-motion: reduce) { .album, .met-photo, .met-photo img { animation: none; } .album-meter i { transition: none; } }

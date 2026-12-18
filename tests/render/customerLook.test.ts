@@ -1,10 +1,11 @@
 import { BASE_PATIENCE_SEC as PATIENCE_SEC } from '../../src/core/data'
 import { describe, expect, it } from 'vitest'
 import { CHILD_OUTFITS, CUSTOMER_OUTFITS, FIDGETS, HAIRS } from '../../src/art/characters'
-import { ARCHETYPE_IDS } from '../../src/core/customers'
+import { ARCHETYPE_IDS, CHARACTER_IDS, CHARACTERS } from '../../src/core/customers'
 import {
   ANGRY_SEC,
   ARCHETYPE_LOOKS,
+  ARCHETYPE_SHEETS,
   archetypeLook,
   BORED_SEC,
   facingFor,
@@ -160,5 +161,19 @@ describe('archetype idling', () => {
   it('shows a heart when a food lover\'s dish is ready', () => {
     expect(queueFeeling(0, true, 'foodie')).toEqual({ mood: 'excited', emote: 'heart' })
     expect(queueFeeling(0, true, 'office')).toEqual({ mood: 'excited', emote: 'excl' })
+  })
+})
+
+describe('customer characters', () => {
+  it('draws a customer as their own character', () => {
+    expect(archetypeLook('local', 1, 'grandma').sheet).toBe('grandma')
+    expect(archetypeLook('foodie', 99, 'capGuy').sheet).toBe('capGuy')
+  })
+
+  it('lists every character under the same archetypes in core and render', () => {
+    for (const id of CHARACTER_IDS) {
+      const inRender = ARCHETYPE_IDS.filter((a) => ARCHETYPE_SHEETS[a]?.ids.includes(id))
+      expect(inRender).toEqual([...CHARACTERS[id].archetypes])
+    }
   })
 })

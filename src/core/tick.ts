@@ -1,7 +1,7 @@
 import { tickBoosts } from './boosts'
 import { STATION_BY_ID, STATIONS, WALK_IN_SEC } from './data'
 import { cookSecFor, globalMultiplier, marketFactor, patienceSec, profitPerDish, seatCapacity, spawnIntervalSec } from './economy'
-import { customerIdentity } from './customers'
+import { CHARACTERS, type CharacterId, customerIdentity, STARTER_CHARACTERS } from './customers'
 import { D } from './decimal'
 import { drawIngredients, farmhandPass, recipeFor, recipeUnits } from './farm'
 import { nextRandom } from './rng'
@@ -36,6 +36,7 @@ export function serve(s: GameState, id: StationId): GameEvent[] {
   const st = s.stations[id]
   const customerId = st.readyFor
   if (customerId === null) return []
+  const character = s.queue.find((c) => c.id === customerId)?.character
   s.queue = s.queue.filter((c) => c.id !== customerId)
   st.readyFor = null
   const gross = profitPerDish(STATION_BY_ID[id], st.level).mul(globalMultiplier(s))
@@ -46,7 +47,20 @@ export function serve(s: GameState, id: StationId): GameEvent[] {
   s.cash = s.cash.add(amount)
   s.lifetimeEarned = s.lifetimeEarned.add(amount)
   s.runEarned = s.runEarned.add(amount)
-  return [{ type: 'served', stationId: id, customerId, amount, marketCost }]
+  const events: GameEvent[] = [{ type: 'served', stationId: id, customerId, amount, marketCost }]
+  if (character) {
+    const n = (s.album.served[character] ?? 0) + 1
+    s.album.served[character] = n
+    if (n === 1) events.push({ type: 'customerMet', character })
+  }
+  return events
+}
+
+/** A character just met who hasn't been served yet and isn't already queuing: they come next. */
+function newcomer(s: GameState): CharacterId | undefined {
+  return s.album.met.find(
+    (c) => !STARTER_CHARACTERS.includes(c) && !s.album.served[c] && !s.queue.some((q) => q.character === c),
+  )
 }
 
 function spawn(s: GameState, dt: number, events: GameEvent[]): void {
@@ -59,10 +73,20 @@ function spawn(s: GameState, dt: number, events: GameEvent[]): void {
     const [r, seed] = nextRandom(s.rngSeed)
     s.rngSeed = seed
     const id = s.nextCustomerId++
+    const identity = customerIdentity(s.rngSeed, id, s.album.met)
+    let stationId = unlocked[Math.floor(r * unlocked.length)].id
+    const fresh = newcomer(s)
+    if (fresh) {
+      const def = CHARACTERS[fresh]
+      identity.character = fresh
+      identity.archetype = def.archetypes[0]
+      // They come for the dish that brought them, when it's sold here.
+      if (def.unlock.location === s.locationIndex && s.stations[def.unlock.station].level > 0) stationId = def.unlock.station
+    }
     const customer: Customer = {
       id,
-      stationId: unlocked[Math.floor(r * unlocked.length)].id,
-      ...customerIdentity(s.rngSeed, id),
+      stationId,
+      ...identity,
       waitedSec: 0,
       // They arrived spawnTimerSec ago, partway through this tick.
       walkInSec: WALK_IN_SEC - s.spawnTimerSec > 1e-9 ? WALK_IN_SEC - s.spawnTimerSec : 0,

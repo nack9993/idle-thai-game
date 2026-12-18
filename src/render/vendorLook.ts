@@ -77,3 +77,12 @@ export function auntieTarget(o: AuntieSpot): number {
   const goal = clamp(o.goal)
   return clamp(useRight ? Math.max(goal, o.vendorX + o.gapRight) : Math.min(goal, o.vendorX - o.gapLeft))
 }
+
+/**
+ * Where the cook (who comes with the first hired chef) should stand: at a chef's station that is
+ * cooking, else at the first chef's station. Null when no station has a chef, so she isn't there.
+ */
+export function cookTarget(stations: readonly StationWork[]): number | null {
+  const chefs = stations.filter((s) => s.hasChef)
+  return chefs.find((s) => s.cooking)?.x ?? chefs[0]?.x ?? null
+}

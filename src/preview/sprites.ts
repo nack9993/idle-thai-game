@@ -26,6 +26,7 @@ import { PEN_KIT } from '../art/penKit'
 import { SHEET_CUSTOMERS, SHEET_IDS, SHEET_IDLE_FRAME, SHEET_WALK_FPS, type SheetId, sheetFrameIndex, sheetSprite } from '../art/sheetCustomers'
 import { DECOR } from '../art/decor'
 import { auntie } from '../art/sheets/auntie'
+import { cookGirl } from '../art/sheets/cookGirl'
 import { rim } from '../art/sheets/rim'
 import { ARCHETYPES } from '../core/customers'
 import { LOCATIONS, MENUS } from '../core/data'
@@ -253,7 +254,7 @@ const LOOP = script[script.length - 1].until
     wave: 'No customers: calls out every 6 s',
   }
   const root = $('vendors')
-  for (const [who, label, sheet] of [['vendor', 'เสก · Sek', rim], ['auntie', 'ป้า · auntie', auntie]] as const) {
+  for (const [who, label, sheet] of [['vendor', 'เสก · Sek', rim], ['auntie', 'ป้า · auntie', auntie], ['cook', 'แม่ครัว · cook', cookGirl]] as const) {
     const row = labelledRow(root, label)
     for (const anim of VENDOR_ANIMS) {
       const s0 = vendorFrame({ anim, frame: 0, who })

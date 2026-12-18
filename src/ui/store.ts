@@ -19,7 +19,8 @@ import type { Decimal } from '../core/decimal'
 import { spawnIntervalSec } from '../core/economy'
 import { type HarvestSpot, harvestWaste } from '../core/farm'
 import { plant } from '../core/actions'
-import type { AnimalId, GameState, IngredientId, StationId } from '../core/types'
+import { STARTER_CHARACTERS, type CharacterId } from '../core/customers'
+import type { AnimalId, GameEvent, GameState, IngredientId, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
 
 /** Bumped whenever game state changes; components read it to re-render. */
@@ -127,6 +128,7 @@ export function goHome(): void {
   mapOpen.value = false
   giftShopOpen.value = false
   mailOpen.value = false
+  albumOpen.value = false
   // The game now has a save, so Home shows the receipt and "play" rather than a fresh start.
   isNewGame.value = false
   void controller().save()
@@ -190,6 +192,16 @@ export const mailbox = createMailbox({
   save: () => controller().save(),
 })
 export const mailOpen = signal(false)
+/** The customer album is open. */
+export const albumOpen = signal(false)
+/** Customers just served for the first time, waiting to show their welcome card; the first one shows. */
+export const metCards = signal<CharacterId[]>([])
+
+/** Queues a welcome card for each newly met customer in `events`. The two starters are there from the start, so they get none. */
+export function queueMetCards(events: readonly GameEvent[]): void {
+  const met = events.flatMap((e) => (e.type === 'customerMet' && !STARTER_CHARACTERS.includes(e.character) ? [e.character] : []))
+  if (met.length) metCards.value = [...metCards.value, ...met.filter((c) => !metCards.value.includes(c))]
+}
 export const starterOfferOpen = signal(false)
 /** How the last purchase or restore ended; set until the player dismisses it. `cash` is what a time-warp paid, ready to show. */
 export const shopNotice = signal<{ ok: boolean; title: string; body: string; cash?: string } | null>(null)
@@ -202,10 +214,15 @@ export function warpNotice({ cash, dishes, hours }: WarpPay): { ok: boolean; tit
 
 /** In the shop with nothing on top of it, so an offer may open without interrupting. */
 export function screenClear(): boolean {
+  return nothingOpen() && metCards.value.length === 0
+}
+
+/** No dialog, panel or story covers the shop; the welcome card waits for this. */
+export function nothingOpen(): boolean {
   return (
     !homeOpen.value && !storyOpen.value && !nameDialog.value && !savePick.value &&
     openTab.value === null && !mapOpen.value && !unlockPrompt.value && !visitorPrompt.value && !offlineReward.value &&
-    !giftShopOpen.value && !mailOpen.value && !starterOfferOpen.value && !shopNotice.value &&
+    !giftShopOpen.value && !mailOpen.value && !albumOpen.value && !starterOfferOpen.value && !shopNotice.value &&
     tutorialStep.value >= TUTORIAL_DONE
   )
 }
