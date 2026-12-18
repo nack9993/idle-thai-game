@@ -1,4 +1,5 @@
 import { NO_INSETS, type Insets } from '../render/farmLayout'
+import { gameSize } from '../app/viewport'
 import { uiZoom } from '../render/layout'
 
 /**
@@ -13,7 +14,8 @@ export function measureSafeInsets(): Insets {
   probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;padding-top:var(--safe-top);padding-bottom:var(--safe-bottom)'
   hud.appendChild(probe)
   const cs = getComputedStyle(probe)
-  const z = uiZoom(innerWidth, innerHeight)
+  const { w, h } = gameSize()
+  const z = uiZoom(w, h)
   const insets = { top: (parseFloat(cs.paddingTop) || 0) * z, bottom: (parseFloat(cs.paddingBottom) || 0) * z }
   probe.remove()
   return insets

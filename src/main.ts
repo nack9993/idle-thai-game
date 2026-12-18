@@ -21,6 +21,7 @@ import { storeBackend } from './platform/iap'
 import { ads } from './platform/rewards'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
+import { fitGameBox, gameSize } from './app/viewport'
 import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
 import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
@@ -75,9 +76,11 @@ async function boot() {
     document.fonts.load('16px "Jersey 10"'),
   ])
 
+  fitGameBox()
   const app = new Application()
   await app.init({
-    resizeTo: window,
+    // The game box (app/viewport.ts), so a desktop window draws it as a centred column.
+    resizeTo: document.getElementById('game')!,
     background: 0x9d968f,
     antialias: false,
     roundPixels: true,
@@ -90,6 +93,7 @@ async function boot() {
   scene.formatFloat = formatCashFine
   scene.marketLabel = (cost) => `${t('market')} −${cost}`
   setStationRect((id) => scene.stationScreenRect(id))
+  effect(() => scene.setTitleLights(homeOpen.value && storyOpen.value === null))
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'
   }
@@ -163,13 +167,17 @@ async function boot() {
   })
 
   const fitHud = () => {
-    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+    const { w, h } = gameSize()
+    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(w, h)))
     safeInsets.value = measureSafeInsets()
   }
   fitHud()
   // The farm keeps clear of the overlay, which sits inside the safe area.
   effect(() => farm.resize(app.screen.width, app.screen.height, safeInsets.value))
   window.addEventListener('resize', () => {
+    fitGameBox()
+    // Pixi would only catch up on the next frame; the scenes need the new size now.
+    app.resize()
     fitHud()
     scene.resize(app.screen.width, app.screen.height)
     farm.resize(app.screen.width, app.screen.height, safeInsets.value)
