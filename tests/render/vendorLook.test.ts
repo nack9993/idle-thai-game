@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { auntieTarget, type VendorState, vendorLook, vendorTarget, WAVE_EVERY, WAVE_SEC } from '../../src/render/vendorLook'
+import { auntieTarget, cookTarget, type VendorState, vendorLook, vendorTarget, WAVE_EVERY, WAVE_SEC } from '../../src/render/vendorLook'
 
 const st = (x: number, o: Partial<{ cooking: boolean; ready: boolean; hasChef: boolean }> = {}) => ({
   x,
@@ -71,5 +71,17 @@ describe('auntieTarget', () => {
 
   it('stays inside the cart', () => {
     expect(auntieTarget({ ...base, goal: 200, at: 88 })).toBe(92)
+  })
+})
+
+describe('cookTarget', () => {
+  it('is absent until a chef is hired', () => {
+    expect(cookTarget([st(10, { cooking: true }), st(30)])).toBeNull()
+  })
+  it('goes to a chef station that is cooking', () => {
+    expect(cookTarget([st(10, { hasChef: true }), st(30, { hasChef: true, cooking: true })])).toBe(30)
+  })
+  it('waits at the first chef station when none is cooking', () => {
+    expect(cookTarget([st(10), st(30, { hasChef: true }), st(50, { hasChef: true })])).toBe(30)
   })
 })
