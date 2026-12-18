@@ -995,8 +995,11 @@ button:focus-visible { outline: 3px solid var(--gold); outline-offset: 5px; }
 .street-btn.lit { background-image: var(--lit); }
 .street-btn.lit::before { content: ''; position: absolute; inset: -19.5px; z-index: -1; pointer-events: none; background: var(--glow) 0 0 / 100% 100% no-repeat; animation: street-glow 1.6s steps(4) infinite alternate; }
 .street-btn:active { translate: 0 2px; }
-.gift-btn { width: 63px; height: 64.5px; --art: url('../assets/hud/giftBox.png'); --lit: url('../assets/hud/giftBoxLit.png'); --glow: url('../assets/hud/giftBoxGlow.png'); }
-.mail-btn { width: 55.5px; height: 58.5px; --art: url('../assets/hud/mailbox.png'); --lit: url('../assets/hud/mailboxLit.png'); --glow: url('../assets/hud/mailboxGlow.png'); }
+/* The art is smaller than a finger: grow the tap area past it, not the drawing. */
+.street-btn::after { content: ''; position: absolute; inset: -6px -5px; }
+.gift-btn { width: 45px; height: 48px; --art: url('../assets/hud/giftBox.png'); --lit: url('../assets/hud/giftBoxLit.png'); --glow: url('../assets/hud/giftBoxGlow.png'); }
+.mail-btn { width: 45px; height: 48px; --art: url('../assets/hud/mailbox.png'); --lit: url('../assets/hud/mailboxLit.png'); --glow: url('../assets/hud/mailboxGlow.png'); }
+.album-btn { width: 36px; height: 45px; --art: url('../assets/hud/album.png'); --lit: url('../assets/hud/albumLit.png'); --glow: url('../assets/hud/albumGlow.png'); }
 @keyframes street-glow { from { opacity: .45; } }
 @media (prefers-reduced-motion: reduce) { .street-btn.lit::before { animation: none; } }
 /* Something waiting behind this button: a red pixel dot on the corner. */

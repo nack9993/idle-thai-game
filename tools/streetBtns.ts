@@ -1,8 +1,8 @@
 /**
- * Street buttons: the store's gift box and the mailbox under the cash bar. Each AI sheet has the plain
+ * Street buttons: the store's gift box, the mailbox and the customer album under the cash bar. Each AI sheet has the plain
  * drawing on the left and the same one glowing on the right, on flat magenta, 128 cells across.
  *
- *   npx tsx tools/streetBtns.ts     art-src/hud/{gift-box.jpeg,mailbox.webp} → src/assets/hud/*.png
+ *   npx tsx tools/streetBtns.ts     art-src/hud/{gift-box,mailbox,album}.jpeg → src/assets/hud/*.png
  *
  * Writes three PNGs each: `name` (plain), `nameLit` (the glowing one, cut to the plain one's outline) and
  * `nameGlow` (rays and sparkles behind it, un-mixed from the magenta into real transparency), which
@@ -79,5 +79,6 @@ function cutSheet(name: string, src: string) {
   })
 }
 
-cutSheet('mailbox', 'mailbox.webp')
+cutSheet('mailbox', 'mailbox.jpeg')
 cutSheet('giftBox', 'gift-box.jpeg')
+cutSheet('album', 'album.jpeg')
