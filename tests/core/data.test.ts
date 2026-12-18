@@ -63,7 +63,7 @@ describe('farm data', () => {
   it('has one plot price per buyable plot', () => expect(PLOT_COSTS).toHaveLength(MAX_PLOTS - START_PLOTS))
   it('starts a new game with 2 empty plots and starter pork for 15 หมูปิ้ง', () => {
     const s = createInitialState(0)
-    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: Object.fromEntries(ANIMAL_IDS.map((a) => [a, { startedAtSec: null }])), fertilizer: 0, barn: 0, hasFarmhand: false })
+    expect(s.farm).toEqual({ plots: [{ crop: null, plantedAtSec: 0 }, { crop: null, plantedAtSec: 0 }], pens: Object.fromEntries(ANIMAL_IDS.map((a) => [a, { startedAtSec: null }])), fertilizer: 0, barn: 0, hasFarmhand: false, plantHarvests: 0 })
     expect(s.pantry).toEqual(Object.fromEntries(INGREDIENT_IDS.map((id) => [id, id === 'pork' ? 15 : 0])))
     expect(s.stations['moo-ping'].readyMarketUnits).toBe(0)
   })

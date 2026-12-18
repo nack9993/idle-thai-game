@@ -21,6 +21,7 @@ import { storeBackend } from './platform/iap'
 import { ads } from './platform/rewards'
 import { localStorageStore } from './platform/storage'
 import { uiZoom } from './render/layout'
+import { fitGameBox, gameSize } from './app/viewport'
 import { FarmScene } from './render/farmScene'
 import { ShopScene } from './render/scene'
 import { formatCash, formatCashFine, formatPriceTag } from './ui/format'
@@ -30,9 +31,12 @@ import { getLang, LANG_KEY, parseLang, setLang, t } from './ui/i18n'
 import '@fontsource/chakra-petch/600.css'
 import '@fontsource/chakra-petch/700.css'
 import '@fontsource/jersey-10/400.css'
+// Handwriting for the customer album; Thai and Latin only.
+import '@fontsource/itim/thai-400.css'
+import '@fontsource/itim/latin-400.css'
 import './ui/hud.css'
 import {
-  actCue, bump, creditOffline, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
+  actCue, bump, creditOffline, queueMetCards, farmPopover, GIFT_SEEN_KEY, giftSeen, harvestOrAsk, mailbox, safeInsets, homeOpen, isNewGame, offlineReward, storyOpen, version, moveHintSeen, nameDialog, openTab, rewards, farmTip, seedTray, setController, screenClear, setStationRect, shop, shopHeld, starterOfferOpen, tutorialStep, unlockPrompt, visitorPrompt,
 } from './ui/store'
 import { finishTutorial, MOVE_HINT_KEY, TUTORIAL_KEY } from './ui/Tutorial'
 import { loadVnPrefs } from './ui/vn/prefs'
@@ -75,9 +79,11 @@ async function boot() {
     document.fonts.load('16px "Jersey 10"'),
   ])
 
+  fitGameBox()
   const app = new Application()
   await app.init({
-    resizeTo: window,
+    // The game box (app/viewport.ts), so a desktop window draws it as a centred column.
+    resizeTo: document.getElementById('game')!,
     background: 0x9d968f,
     antialias: false,
     roundPixels: true,
@@ -90,6 +96,7 @@ async function boot() {
   scene.formatFloat = formatCashFine
   scene.marketLabel = (cost) => `${t('market')} −${cost}`
   setStationRect((id) => scene.stationScreenRect(id))
+  effect(() => scene.setTitleLights(homeOpen.value && storyOpen.value === null))
   scene.onSignTap = () => {
     if (!homeOpen.value) nameDialog.value = 'rename'
   }
@@ -106,6 +113,7 @@ async function boot() {
     const events = controller.dispatch(fn)
     scene.play(events)
     feedback.emitAll(cuesFromTap(events))
+    queueMetCards(events)
     bump()
   }
   scene.onStationTap = (id) => {
@@ -163,13 +171,17 @@ async function boot() {
   })
 
   const fitHud = () => {
-    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(innerWidth, innerHeight)))
+    const { w, h } = gameSize()
+    document.documentElement.style.setProperty('--ui-zoom', String(uiZoom(w, h)))
     safeInsets.value = measureSafeInsets()
   }
   fitHud()
   // The farm keeps clear of the overlay, which sits inside the safe area.
   effect(() => farm.resize(app.screen.width, app.screen.height, safeInsets.value))
   window.addEventListener('resize', () => {
+    fitGameBox()
+    // Pixi would only catch up on the next frame; the scenes need the new size now.
+    app.resize()
     fitHud()
     scene.resize(app.screen.width, app.screen.height)
     farm.resize(app.screen.width, app.screen.height, safeInsets.value)
@@ -194,7 +206,10 @@ async function boot() {
     const events = shopHeld() ? [] : controller.frame(dt)
     scene.play(events)
     farm.play(events)
-    if (events.length) feedback.emitAll(cuesFromTick(events, controller.state))
+    if (events.length) {
+      feedback.emitAll(cuesFromTick(events, controller.state))
+      queueMetCards(events)
+    }
     scene.sync(controller.state, getLang())
     scene.update(dt)
     farm.update(dt, controller.state)

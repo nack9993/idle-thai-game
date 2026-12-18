@@ -4,7 +4,7 @@
  */
 import { CHILD_HAIRS, CHILD_OUTFITS, type ChildHair, type Emote, type Fidget, type Gear, type Hair, type Mood, type View } from '../art/characters'
 import { SHEETS_WITH_CHILD, type SheetId } from '../art/sheetCustomers'
-import type { ArchetypeId } from '../core/customers'
+import type { ArchetypeId, CharacterId } from '../core/customers'
 import { BASE_PATIENCE_SEC } from '../core/data'
 
 /** Seconds of waiting before a customer gets bored, then annoyed. */
@@ -139,12 +139,15 @@ export const ARCHETYPE_SHEETS: Partial<Record<ArchetypeId, { ids: readonly Sheet
   family: { ids: ['momKid'], every: 1 },
 }
 
-/** How a customer looks for this visit: picked from their archetype by their appearance seed. */
-export function archetypeLook(archetype: ArchetypeId, appearanceSeed: number): CustomerLook {
+/**
+ * How a customer looks for this visit: their character's sheet when they have one, else a sheet
+ * picked from their archetype by their appearance seed (previews and tests).
+ */
+export function archetypeLook(archetype: ArchetypeId, appearanceSeed: number, character?: CharacterId): CustomerLook {
   const set = ARCHETYPE_LOOKS[archetype]
   const h = mixHash(appearanceSeed)
   const pick = <T,>(xs: readonly T[], shift: number): T => xs[(h >>> shift) % xs.length]
-  const sheet = sheetFor(archetype, appearanceSeed)
+  const sheet = character ?? sheetFor(archetype, appearanceSeed)
   const withKid = archetype === 'family' && !(sheet && SHEETS_WITH_CHILD.has(sheet))
   return {
     outfit: set.outfits[appearanceSeed % set.outfits.length],

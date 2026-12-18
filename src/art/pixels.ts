@@ -398,6 +398,47 @@ export const MOON = sprite([
   '...kkkk..',
 ])
 
+/** Settings, on the title screen's corner key. */
+export const GEAR = sprite([
+  '....kkk....',
+  '.kk.kwk.kk.',
+  '.kwkkekkek.',
+  '..keeeeek..',
+  'kkeekkkeekk',
+  'kweek.keeEk',
+  'kkeekkkeEkk',
+  '..keeeeEk..',
+  '.kekkEkkEk.',
+  '.kk.kEk.kk.',
+  '....kkk....',
+])
+
+/** Rename, after the shop's name on the receipt. */
+export const PENCIL = sprite([
+  '......kk.',
+  '.....krrk',
+  '....kyokk',
+  '...kyok..',
+  '..kyok...',
+  '.kyok....',
+  'ksok.....',
+  'kks......',
+  'kk.......',
+])
+
+/** Where the shop stands, before the location on the receipt. */
+export const PIN = sprite([
+  '.kkkkk.',
+  'krrrrRk',
+  'krwwrRk',
+  'krwwrRk',
+  'krrrRRk',
+  '.kRRRk.',
+  '..kRk..',
+  '..kRk..',
+  '...k...',
+])
+
 export const CHECK = sprite([
   '.kkkkk.',
   'kgggggk',

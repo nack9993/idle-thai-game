@@ -112,6 +112,13 @@ describe('tutorial steps', () => {
     expect(advance(idx('sow'), s)).toBe(idx('harvest'))
   })
 
+  it('does not skip sow when opening som-tam stocked papaya and chili', () => {
+    const s = fresh()
+    s.pantry.papaya = 10
+    s.pantry.chili = 10
+    expect(advance(idx('sow'), s)).toBe(idx('sow'))
+  })
+
   it('shows the sow step again when there is nothing left to harvest', () => {
     expect(viewFor(idx('harvest'), fresh(), false)).toMatchObject({ kind: 'point', step: { id: 'sow' } })
   })

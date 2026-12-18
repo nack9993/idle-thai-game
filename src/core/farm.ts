@@ -98,6 +98,7 @@ export function harvest(s: GameState, i: number): GameEvent[] {
   const crop = plot.crop
   const amount = addToPantry(s, crop, cropYield(s, crop))
   plot.crop = null
+  s.farm.plantHarvests += 1
   return [{ type: 'harvested', from: { plot: i }, crop, amount }]
 }
 

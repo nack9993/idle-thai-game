@@ -1,13 +1,14 @@
 import { Capacitor } from '@capacitor/core'
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { COIN, MOON, STAR, SUN } from '../art/pixels'
+import { COIN, GEAR, MOON, PENCIL, PIN, STAR, SUN } from '../art/pixels'
 import { LOCATIONS } from '../core/data'
 import { dayNumber, hourOfDay, isNight } from '../core/daytime'
 import { feedback } from '../app/feedback'
 import type { SaveSummary } from '../app/saveSync'
 import { HAPTICS_KEY, hapticsEnabled, setHapticsEnabled } from '../platform/haptics'
 import { ads } from '../platform/rewards'
+import { CART_H, CART_W, frame, roofSignRect, uiZoom } from '../render/layout'
 import { setSoundEnabled, SOUND_KEY, soundEnabled } from '../platform/sound'
 import { localStorageStore } from '../platform/storage'
 import { formatCash } from './format'
@@ -15,7 +16,8 @@ import { getLang, LANG_KEY, type Lang, setLang, t } from './i18n'
 import { usePresence } from './motion'
 import { PixelIcon } from './PixelIcon'
 import { restartTutorial } from './Tutorial'
-import { account, bump, type CloudActions, cloudActions, cloudTooNew, controller, homeOpen, lastSync, isNewGame, nameDialog, pendingOffline, startPlaying, storyOpen, version } from './store'
+import { useViewport } from './useViewport'
+import { account, bump, type CloudActions, cloudActions, cloudTooNew, controller, homeOpen, lastSync, isNewGame, nameDialog, pendingOffline, safeInsets, startPlaying, storyOpen, version } from './store'
 import { shopNameOrDefault } from '../core/shopName'
 import logoUrl from '../assets/logo.webp'
 
@@ -45,27 +47,60 @@ function setSound(on: boolean) {
   bump()
 }
 
-/** The game's logo, dropped in from above, with the tagline under it. */
+/** The logo's art is 3:2; its wooden plank ends this far down it. */
+const LOGO_RATIO = 640 / 960
+const LOGO_PLANK_BOTTOM = 0.91
+
+/**
+ * Where the title screen sits over the live street, in HUD px: the logo is hung so its plank covers
+ * the cart's roof sign, and the street from the sign down to the cart's wheels is left undimmed.
+ * On short screens the logo shrinks to keep clear of the notch.
+ */
+export function homeLayout(w: number, h: number, safeTop: number, dpr = 1) {
+  const z = uiZoom(w, h)
+  const f = frame(w, h, dpr)
+  const sign = roofSignRect(f)
+  const signBottom = (sign.y + sign.h) / z
+  const minTop = safeTop / z + 8
+  let logoW = Math.min(420, Math.max(240, (CART_W * f.px * 1.12) / z))
+  let logoTop = signBottom - LOGO_PLANK_BOTTOM * logoW * LOGO_RATIO
+  if (logoTop < minTop) {
+    logoW = Math.max(200, (signBottom - minTop) / LOGO_PLANK_BOTTOM / LOGO_RATIO)
+    logoTop = minTop
+  }
+  return { logoW, logoTop, sceneTop: sign.y / z, sceneBottom: ((f.cartY + CART_H) * f.px) / z }
+}
+
+/** The game's logo, dropped in from above onto the cart's roof. */
 function Sign() {
   return (
     <div class="home-hang">
       <h1 id="home-title" class="home-title">
         <img class="home-logo" src={logoUrl} alt={t('gameTitle')} width={960} height={640} draggable={false} />
       </h1>
-      <p class="home-tagline">{t('tagline')}</p>
     </div>
   )
 }
 
 /** A save as receipt paper: where the shop stands, with cash as the total. `head` fills the top line. */
-export function ReceiptPaper({ summary, head }: { summary: Pick<SaveSummary, 'locationIndex' | 'stars' | 'cash'>; head?: ComponentChildren }) {
+export function ReceiptPaper({ summary, head, pinned = false }: { summary: Pick<SaveSummary, 'locationIndex' | 'stars' | 'cash'>; head?: ComponentChildren; pinned?: boolean }) {
   const loc = LOCATIONS[summary.locationIndex]
   const th = getLang() === 'th'
   return (
     <div class="home-receipt-paper">
       <div class="home-receipt-head">{head}</div>
-      <b class="home-receipt-loc">{th ? loc.nameTh : loc.nameEn}</b>
-      <small class="home-receipt-alt">{th ? loc.nameEn : loc.nameTh}</small>
+      {pinned ? (
+        <div class="home-receipt-place">
+          <PixelIcon sprite={PIN} scale={2} />
+          <span class="home-receipt-place-name">{th ? loc.nameTh : loc.nameEn}</span>
+          <small class="home-receipt-alt">· {th ? loc.nameEn : loc.nameTh}</small>
+        </div>
+      ) : (
+        <>
+          <b class="home-receipt-loc">{th ? loc.nameTh : loc.nameEn}</b>
+          <small class="home-receipt-alt">{th ? loc.nameEn : loc.nameTh}</small>
+        </>
+      )}
       <div class="home-receipt-total">
         <span class="home-receipt-stars" aria-label={`${summary.stars} ${t('stars')}`}>
           <PixelIcon sprite={STAR} scale={2} />
@@ -88,12 +123,13 @@ function Receipt() {
     <div class="home-receipt">
       <ReceiptPaper
         summary={s}
+        pinned
         head={
           <>
             <span class="home-receipt-name">
-              {shopNameOrDefault(s.shopName, getLang())}
-              <button class="home-rename" onClick={() => (nameDialog.value = 'rename')}>
-                {t('rename')}
+              <span class="home-receipt-shop">{shopNameOrDefault(s.shopName, getLang())}</span>
+              <button class="home-rename" aria-label={t('rename')} title={t('rename')} onClick={() => (nameDialog.value = 'rename')}>
+                <PixelIcon sprite={PENCIL} scale={2} />
               </button>
             </span>
             <span class="home-receipt-day">
@@ -456,23 +492,30 @@ export function Home() {
   const [settings, setSettings] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const { w, h } = useViewport()
   if (!shown) return null
   const fresh = isNewGame.value
+  const L = homeLayout(w, h, safeInsets.value.top, devicePixelRatio)
+  const place = {
+    '--logo-w': `${L.logoW}px`,
+    '--logo-top': `${L.logoTop}px`,
+    '--scene-top': `${L.sceneTop}px`,
+    '--scene-bottom': `${L.sceneBottom}px`,
+  }
   return (
-    <div class={`home${leaving ? ' leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="home-title">
+    <div class={`home${leaving ? ' leaving' : ''}`} style={place} role="dialog" aria-modal="true" aria-labelledby="home-title">
       <Sign />
 
-      <div class="home-bottom">
-        {!fresh && <Receipt />}
+      <button class="home-gear" aria-label={t('settings')} title={t('settings')} onClick={() => setSettings(true)} disabled={leaving}>
+        <PixelIcon sprite={GEAR} scale={2} />
+      </button>
 
-        <div class="home-menu">
-          <button class="btn go home-play" onClick={fresh ? () => (storyOpen.value = 'new') : startPlaying} disabled={leaving}>
-            <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
-          </button>
-          <button class="btn home-settings" onClick={() => setSettings(true)} disabled={leaving}>
-            <span class="home-settings-text">{t('settings')}</span>
-          </button>
-        </div>
+      <div class="home-bottom">
+        {fresh ? <p class="home-tagline">{t('tagline')}</p> : <Receipt />}
+
+        <button class="home-play" onClick={fresh ? () => (storyOpen.value = 'new') : startPlaying} disabled={leaving}>
+          <span class="home-play-text">{fresh ? t('start') : t('play')}</span>
+        </button>
       </div>
 
       <Settings

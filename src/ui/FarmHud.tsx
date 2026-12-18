@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect } from 'preact/hooks'
 import { FARMHAND, INGREDIENT, PLANT_RIPE } from '../art/farm'
 import { ICON, LOCK } from '../art/pixels'
 import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand, sellIngredient } from '../core/actions'
@@ -15,6 +15,7 @@ import { frame, type Rect, uiZoom } from '../render/layout'
 import { formatCash, formatCashFine } from './format'
 import { getLang, type I18nKey, t } from './i18n'
 import { PixelIcon } from './PixelIcon'
+import { useViewport } from './useViewport'
 import { act, actCue, applySeedTap, controller, type FarmObject, farmPopover, farmTip, harvestOrAsk, safeInsets, seedTray, version } from './store'
 
 const PEN_NAME: Record<AnimalId, I18nKey> = { pork: 'penPork', poultry: 'penPoultry', shrimp: 'penShrimp', oyster: 'penOyster', duck: 'penDuck', crab: 'penCrab' }
@@ -44,17 +45,6 @@ function lockHint(s: GameState, id: IngredientId): string {
 }
 
 const pips = (tier: number, max: number) => '●'.repeat(tier) + '○'.repeat(Math.max(0, max - tier))
-
-/** Window size, so the labels follow the scene's layout on resize. */
-function useViewport(): { w: number; h: number } {
-  const [size, setSize] = useState({ w: innerWidth, h: innerHeight })
-  useEffect(() => {
-    const on = () => setSize({ w: innerWidth, h: innerHeight })
-    addEventListener('resize', on)
-    return () => removeEventListener('resize', on)
-  }, [])
-  return size
-}
 
 /** The overlay over the farm scene: cash, pantry, labels on the scene, the seed tray and upgrades. */
 export function FarmHud() {

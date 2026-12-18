@@ -18,6 +18,7 @@ import { UnlockModal } from './UnlockModal'
 import { VisitorModal } from './VisitorModal'
 import { BoostChips } from './BoostChips'
 import { Mailbox, MailButton } from './Mailbox'
+import { Album, AlbumButton, MetCard } from './Album'
 import { PixelIcon } from './PixelIcon'
 import { StaffPanel } from './panels/StaffPanel'
 import { StationsPanel } from './panels/StationsPanel'
@@ -201,6 +202,7 @@ function HudBody() {
           <div class="side-btns">
             <GiftButton />
             <MailButton />
+            <AlbumButton />
           </div>
           <BoostChips />
         </div>
@@ -261,6 +263,8 @@ function HudBody() {
       <OfflineModal />
       <GiftShop />
       <Mailbox />
+      <Album />
+      <MetCard />
       <StarterOfferModal />
       <ShopNotice />
     </>

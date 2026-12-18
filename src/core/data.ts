@@ -227,4 +227,6 @@ export const FARM_UPGRADES: Record<FarmUpgradeId, { tiers: readonly DecorTier[] 
 export const BASE_PANTRY_CAP = 60
 /** Each location opens with enough stock for this many of its first dish, so early sales pay in full. */
 export const STARTER_DISHES = 15
+/** Dishes' worth of ingredients put in the pantry when a dish is opened, so its first orders don't empty the shelf. */
+export const UNLOCK_DISHES = 10
 export const FARMHAND_COST = 25000

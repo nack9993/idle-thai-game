@@ -63,8 +63,8 @@ import { DEFAULT_SHOP_NAMES, shopNameOrDefault } from '../core/shopName'
 import { arcPoint, FLIGHT_SEC, type Point, squash, SQUASH_SEC } from './serveFx'
 import { decorLights, decorPieces, type DecorTiers } from './decor'
 import { archetypeLook, type Feeling, facingFor, fidgetGap, pickFidget, queueFeeling, queueView, patienceLeft, patienceTone, type PatienceTone } from './customerLook'
-import { auntieTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
-import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, SLOT, slotX, visitorSpotArt } from './layout'
+import { auntieTarget, cookTarget, type StationWork, vendorLook, vendorTarget } from './vendorLook'
+import { aisleY, CART_H, CART_W, type Frame, frame, queueSlotArt, ROOF_SIGN, SLOT, slotX, visitorSpotArt } from './layout'
 
 /** Menu art is about 24px across; the cart's trays and order bubbles hold 12, so it is drawn at half size. */
 const DISH_DRAW = 0.5
@@ -128,7 +128,7 @@ const EXCITED_SEC = 0.8
 const FLOAT_SEC = 0.9
 const STEAM_EVERY = 0.22
 /** The roof sign board in cart art px (the blank board in every shop's art), and the width its text may fill. */
-const SIGN_BOARD = { x: 20, w: 72, h: 11 } as const
+const SIGN_BOARD = ROOF_SIGN
 const SIGN_TEXT_W = 64
 /** Sparks: a burst from the tray when cooking starts, and a twinkle where a served dish lands. */
 const SPARK_LIFE = 0.4
@@ -419,6 +419,22 @@ export class ShopScene {
   private auntieAnim: VendorAnim = 'idle'
   private auntieClock = 0
   private auntieKey = ''
+  /** The cook who comes with the first hired chef and works the chefs' stations. Drawn behind the vendor. */
+  private readonly cook = new Container()
+  private readonly cookRig = new Container()
+  private readonly cookBody = new Graphics()
+  private readonly cookWok = new Graphics()
+  private cookX = VENDOR_HOME
+  private cookGoal: number | null = null
+  private cookCheerSec = 0
+  private cookAnim: VendorAnim = 'idle'
+  private cookClock = 0
+  private cookKey = ''
+  private cookWokKey = -1
+  private cookWokSide = 1
+  private cookSmokeClock = 0
+  /** False until the first sync, so a loaded save doesn't play her arrival cheer. */
+  private cookSeen = false
   /** Null until the first sync, so a loaded save doesn't play the hiring cheer. */
   private hasWaiter: boolean | null = null
   private serveSec = 0
@@ -451,6 +467,9 @@ export class ShopScene {
   private readonly cooking = new Set<StationId>()
   private f: Frame
   private clock = 0
+  /** Title screen up: the bulbs burn brighter (titleGlow eases toward it). */
+  private titleOn = false
+  private titleGlow = 0
 
   constructor(
     private readonly app: Application,
@@ -461,7 +480,12 @@ export class ShopScene {
     this.auntieBody.scale.set(CHAR_SCALE)
     this.auntie.addChild(this.auntieBody)
     this.auntie.visible = false
-    this.cart.addChild(this.cartArt, this.decorCart, this.auntie, this.vendor, this.cartFront)
+    this.cookBody.scale.set(CHAR_SCALE)
+    this.cookWok.visible = false
+    this.cookRig.addChild(this.cookWok, this.cookBody)
+    this.cook.addChild(this.cookRig)
+    this.cook.visible = false
+    this.cart.addChild(this.cartArt, this.decorCart, this.auntie, this.cook, this.vendor, this.cartFront)
     this.glowLayer.addChild(this.glow, this.boostGlow)
     this.boostGlow.blendMode = 'add'
     // A soft gold halo around the cart, fading outward; its alpha pulses while boosted.
@@ -500,6 +524,11 @@ export class ShopScene {
   set visible(on: boolean) {
     this.world.visible = on
     this.labels.visible = on
+  }
+
+  /** Brighter, stuttering cart bulbs while the title screen is over the shop. */
+  setTitleLights(on: boolean): void {
+    this.titleOn = on
   }
 
   resize(w: number, h: number): void {
@@ -653,6 +682,8 @@ export class ShopScene {
     this.vendor.addChild(this.vendorRig, this.vendorEmote)
     this.vendor.y = COUNTER_Y - VENDOR_SHEET.counterRow * CHAR_SCALE
     this.auntie.y = this.vendor.y
+    this.cook.y = this.vendor.y
+    this.cookWok.position.x = WOK_X + VENDOR_SHEET.dx
   }
 
   /** The sprite a station slot shows at the current location. */
@@ -732,6 +763,16 @@ export class ShopScene {
     if (this.hasWaiter === false && s.hasWaiter) this.auntieCheerSec = CHEER_SEC
     this.hasWaiter = s.hasWaiter
     this.auntie.visible = s.hasWaiter
+    const cookGoal = cookTarget(this.work)
+    const cookClamped = cookGoal === null ? null : Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, cookGoal))
+    // She arrives with the first chef: start at her station, with a cheer, unless this is a loaded save.
+    if (this.cookGoal === null && cookClamped !== null) {
+      this.cookX = cookClamped
+      if (this.cookSeen) this.cookCheerSec = CHEER_SEC
+    }
+    this.cookSeen = true
+    this.cookGoal = cookClamped
+    this.cook.visible = cookClamped !== null
     for (const def of STATIONS) {
       const st = s.stations[def.id]
       const v = this.stations.get(def.id)!
@@ -918,7 +959,7 @@ export class ShopScene {
   private makeCustomer(c: Customer): CustomerView {
     const order = c.stationId
     const seed = c.appearanceSeed
-    const look = archetypeLook(c.archetype, seed)
+    const look = archetypeLook(c.archetype, seed, c.character)
     const root = new Container()
     const shadow = new Graphics().rect(-7, -1, 14, 2).fill({ color: INK, alpha: 0.25 }).rect(-5, 1, 10, 1).fill({ color: INK, alpha: 0.18 })
     const body = new Graphics()
@@ -1226,24 +1267,80 @@ export class ShopScene {
     this.auntie.x = Math.round(this.auntieX) - VENDOR_SHEET.w / 2
   }
 
+  /** The cook: walks to a chef's station and stir-fries there while it cooks. */
+  private updateCook(dtSec: number): void {
+    if (!this.cook.visible || this.cookGoal === null) return
+    this.cookCheerSec = Math.max(0, this.cookCheerSec - dtSec)
+    const gap = this.cookGoal - this.cookX
+    const moving = Math.abs(gap) > 0.5 && this.cookCheerSec === 0
+    if (moving) this.cookX += Math.sign(gap) * Math.min(Math.abs(gap), VENDOR_SPEED * dtSec)
+    const here = this.work.find((w) => w.hasChef && w.cooking && Math.abs(Math.min(VENDOR_MAX_X, Math.max(VENDOR_MIN_X, w.x)) - this.cookX) < 1)
+    // Same rules as the vendor; her wave runs off-beat from theirs and the auntie's.
+    const look = vendorLook({
+      moving,
+      serveSec: 0,
+      cheerSec: this.cookCheerSec,
+      excitedSec: 0,
+      cooking: here !== undefined,
+      queueEmpty: this.queueLen === 0,
+      clock: this.clock + 1.5,
+    })
+    if (look.anim !== this.cookAnim) {
+      this.cookAnim = look.anim
+      this.cookClock = 0
+    }
+    this.cookClock += dtSec
+    const frame = Math.floor(this.cookClock * VENDOR_FPS[look.anim]) % VENDOR_FRAMES
+    const key = `cook:${look.anim}:${frame}`
+    if (key !== this.cookKey) {
+      this.cookKey = key
+      const s = vendorFrame({ anim: look.anim, frame, mood: look.mood, who: 'cook' })
+      this.cookBody.context = spriteContext(key, { ...s, h: VENDOR_SHEET.counterRow, rows: s.rows.slice(0, VENDOR_SHEET.counterRow) })
+    }
+    this.cook.x = Math.round(this.cookX) - VENDOR_SHEET.w / 2
+    const cooking = look.anim === 'cook'
+    this.cookWok.visible = cooking
+    // The wok is held out toward the middle of the cart, like the vendor's.
+    const side = cooking && this.cookX > CART_W / 2 ? -1 : 1
+    if (side !== this.cookWokSide) {
+      this.cookWokSide = side
+      this.cookRig.scale.x = side
+      this.cookRig.x = side < 0 ? VENDOR_SHEET.w : 0
+    }
+    if (cooking) {
+      if (frame !== this.cookWokKey) {
+        this.cookWokKey = frame
+        const w = wokFrame(frame)
+        this.cookWok.context = spriteContext(`wok:${frame}`, w.sprite)
+        this.cookWok.y = w.y + VENDOR_SHEET.dy
+      }
+      this.emitSmoke(dtSec, frame, 'cook')
+    } else this.cookSmokeClock = 0
+  }
+
   /** Puffs of smoke off the wok, rising from its rim. */
-  private emitSmoke(dtSec: number, frame: number): void {
-    this.smokeClock += dtSec
-    while (this.smokeClock >= SMOKE_EVERY) {
-      this.smokeClock -= SMOKE_EVERY
-      const r = hash(Math.floor(this.clock * 1000) + 977)
+  private emitSmoke(dtSec: number, frame: number, who: 'vendor' | 'cook' = 'vendor'): void {
+    const cook = who === 'cook'
+    const body = cook ? this.cook : this.vendor
+    const side = cook ? this.cookWokSide : this.wokSide
+    let clock = (cook ? this.cookSmokeClock : this.smokeClock) + dtSec
+    while (clock >= SMOKE_EVERY) {
+      clock -= SMOKE_EVERY
+      const r = hash(Math.floor(this.clock * 1000) + (cook ? 1597 : 977))
       const g = new Graphics()
       const wokCx = WOK_CX + VENDOR_SHEET.dx
-      const wokX = this.wokSide > 0 ? wokCx : VENDOR_SHEET.w - wokCx
-      const x = this.f.cartX + this.vendor.x + wokX - 3 + (r % 7)
-      const y = this.f.cartY + this.vendor.y + wokFrame(frame).rimY + VENDOR_SHEET.dy - 1
+      const wokX = side > 0 ? wokCx : VENDOR_SHEET.w - wokCx
+      const x = this.f.cartX + body.x + wokX - 3 + (r % 7)
+      const y = this.f.cartY + body.y + wokFrame(frame).rimY + VENDOR_SHEET.dy - 1
       g.position.set(x, y)
       this.fx.addChild(g)
-      // Drift away from the vendor's face.
-      const puff: Puff = { g, age: 0, vx: this.wokSide * (1 + ((r >>> 8) % 3)), size: 0, seed: r, x, y }
+      // Drift away from the cook's face.
+      const puff: Puff = { g, age: 0, vx: side * (1 + ((r >>> 8) % 3)), size: 0, seed: r, x, y }
       this.drawPuff(puff, 1)
       this.puffs.push(puff)
     }
+    if (cook) this.cookSmokeClock = clock
+    else this.smokeClock = clock
   }
 
   /** Stepped pixel cloud of the given size, centred on the puff's position. */
@@ -1380,6 +1477,7 @@ export class ShopScene {
     const step = Math.floor(this.clock * 8) % 2
     this.updateVendor(dtSec)
     this.updateAuntie(dtSec)
+    this.updateCook(dtSec)
     this.updateVisitor(dtSec)
 
     for (const v of this.customers.values()) {
@@ -1451,8 +1549,11 @@ export class ShopScene {
     // Lantern glow flicker.
     const gl = this.glow.clear()
     const { glowSpots, glowColor, bulbColor } = this.theme
+    // The title screen turns the cart's bulbs up, eased in and out, and lets them stutter now and then.
+    this.titleGlow += ((this.titleOn ? 1 : 0) - this.titleGlow) * Math.min(1, dtSec * 4)
     glowSpots.forEach(({ x, y }, i) => {
-      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost
+      const stutter = this.titleOn && hash(Math.floor(this.clock * 6) * 7 + i) % 17 === 0 ? 0.45 : 1
+      const a = (0.14 + 0.06 * Math.sin(this.clock * 3 + i * 1.7)) * look.glowBoost * (1 + 1.1 * this.titleGlow) * stutter
       // A stepped pixel disc around the bulb.
       for (const [w, h] of [[9, 3], [7, 5], [5, 7], [3, 9]]) gl.rect(x - (w - 1) / 2, y - (h - 1) / 2, w, h).fill({ color: glowColor, alpha: a })
       // The filament itself sits above the night tint, so it stays full-bright.

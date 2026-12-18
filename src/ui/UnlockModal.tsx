@@ -1,7 +1,9 @@
 import { DISH } from '../art/pixels'
 import { buyStationLevel, canAfford } from '../core/actions'
+import { unlocksFor } from '../core/customers'
 import { dishFor, STATION_BY_ID } from '../core/data'
 import { globalMultiplier, levelCost, profitPerDish } from '../core/economy'
+import { faceOf } from './Album'
 import { formatCash } from './format'
 import { nameOf, t } from './i18n'
 import { usePresence } from './motion'
@@ -21,6 +23,8 @@ export function UnlockModal() {
           dish: dishFor(s.locationIndex, id),
           cost: levelCost(STATION_BY_ID[id], 0),
           profit: profitPerDish(STATION_BY_ID[id], 1).mul(globalMultiplier(s)),
+          // Someone this dish brings who isn't in the album yet: shown as a shadow, a surprise for later.
+          newcomer: unlocksFor(s.locationIndex, id).find((c) => !s.album.met.includes(c)) ?? null,
         }
       : null,
   )
@@ -36,11 +40,27 @@ export function UnlockModal() {
         <div class="panel-body">
           <p class="big unlock-dish">
             <span class="slot"><PixelIcon sprite={DISH[view.dish.id]} scale={2} /></span>
+            {view.newcomer && (
+              <>
+                <span aria-hidden="true">+</span>
+                <span class="polaroid teaser">
+                  <i class="tape" aria-hidden="true" />
+                  <img src={faceOf(view.newcomer)} alt={t('albumUnknown')} draggable={false} />
+                  <span aria-hidden="true">?</span>
+                </span>
+              </>
+            )}
           </p>
           <p>
             <b>{t('unlockAsk')}</b>
             <br />
             {t('unlockBody')}
+            {view.newcomer && (
+              <>
+                <br />
+                <span class="unlock-newcomer">{t('unlockNewcomer')}</span>
+              </>
+            )}
           </p>
           <p class="unlock-profit">
             {formatCash(view.profit)} {t('perDish')}
