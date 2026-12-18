@@ -95,6 +95,11 @@ export function spotLevel(s: GameState, spot: FarmSpot): number {
   return producer(s, spot)?.level ?? 0
 }
 
+/** Whether a plot already grows this plant: each plant is bought once. */
+export function hasPlant(s: GameState, crop: IngredientId): boolean {
+  return s.farm.plots.some((p) => p.crop === crop)
+}
+
 /** Plots and pens with something to collect. */
 export function ripeCount(s: GameState): number {
   return allSpots(s).filter((spot) => pileOf(s, spot) > 0).length

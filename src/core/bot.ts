@@ -55,7 +55,7 @@ function demandPerMin(s: GameState, servedPerMin: Record<StationId, number>): Un
 
 /** The plant whose demand most exceeds supply (null when the menu needs no plants). */
 function mostLacking(demand: Units, supply: Units): PlantId | null {
-  const wanted = PLANT_IDS.filter((p) => demand[p] > 0)
+  const wanted = PLANT_IDS.filter((p) => demand[p] > 0 && supply[p] !== Infinity)
   if (wanted.length === 0) return null
   return wanted.reduce((a, b) => (demand[b] - supply[b] > demand[a] - supply[a] ? b : a))
 }
@@ -86,6 +86,8 @@ function farmOptions(s: GameState, income: number, farming: Farming): Option[] {
     Math.max(income * MARKET_SHARE * (farmCoverageEstimate(s, demand, { ...s.farm, ...farm }, farming.everySec) - now), 1e-9)
   const supply = Object.fromEntries(INGREDIENT_IDS.map((id) => [id, 0])) as Units
   for (const plot of s.farm.plots) if (plot.crop) supply[plot.crop] += unitsPerMin(plot.crop, plot.level, s.farm.hasFarmhand, farming.everySec)
+  // One plant of each kind: only ones not grown yet.
+  for (const plot of s.farm.plots) if (plot.crop) supply[plot.crop] = Infinity
   const best = mostLacking(demand, supply)
   const opts: Option[] = [
     { cost: farmUpgradeCost(s, 'barn'), gain: gainWith({ barn: s.farm.barn + 1 }), buy: (x) => buyFarmUpgrade(x, 'barn') },

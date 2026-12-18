@@ -7,7 +7,7 @@ import {
 } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import {
-  buyCost, cycleProgress, harvestWaste, isPenStuck, isPlotStuck, isRipe, levelUpCost, pantryCap, penReady, pileFull, pileOf, plotCost, plotProgress,
+  buyCost, cycleProgress, harvestWaste, hasPlant, isPenStuck, isPlotStuck, isRipe, levelUpCost, pantryCap, penReady, pileFull, pileOf, plotCost, plotProgress,
   readyIngredient, ripeCount, stuckIngredients,
 } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
@@ -204,7 +204,7 @@ describe('harvestWaste', () => {
   /** `plots` rice plants with `cycles` units each. */
   function riceFarm(plots: number, cycles = 3) {
     const s = farmGame()
-    for (let i = 0; i < plots; i++) buyPlant(s, i, 'rice')
+    for (let i = 0; i < plots; i++) s.farm.plots[i] = { crop: 'rice', level: 1, startedAtSec: 0 }
     s.worldTimeSec = RICE * cycles
     return s
   }
@@ -346,5 +346,17 @@ describe('farmhand blocked by a full pantry', () => {
     s.farm.plots[1] = { crop: 'papaya', level: 1, startedAtSec: 0 }
     s.pantry.papaya = pantryCap(s)
     expect(stuckIngredients(s)).toEqual(['papaya'])
+  })
+})
+
+describe('one plant of each kind', () => {
+  it('refuses a second plant of a kind already growing, but allows another kind', () => {
+    const s = farmGame()
+    expect(buyPlant(s, 0, 'rice')).toBe(true)
+    const cash = s.cash.toNumber()
+    expect(buyPlant(s, 1, 'rice')).toBe(false)
+    expect(s.cash.toNumber()).toBe(cash)
+    expect(hasPlant(s, 'rice')).toBe(true)
+    expect(buyPlant(s, 1, 'basil')).toBe(true)
   })
 })

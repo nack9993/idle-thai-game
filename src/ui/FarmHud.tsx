@@ -5,7 +5,7 @@ import { buyFarmUpgrade, canAfford, harvestAll, hireFarmhand, levelUpSpot, sellI
 import { BASE_PANTRY_CAP, CROPS, dishFor, FARM_UPGRADES, locationIngredients, MAX_FARM_LEVEL, pensFor, PLANT_IDS } from '../core/data'
 import type { Decimal } from '../core/decimal'
 import {
-  buyCost, canGrow, type FarmSpot, farmhandCost, farmUpgradeCost, isInDemand, isSpotStuck, levelUpCost, pantryCap, pileCap, pileFor, pileFull, pileOf,
+  buyCost, canGrow, type FarmSpot, hasPlant, farmhandCost, farmUpgradeCost, isInDemand, isSpotStuck, levelUpCost, pantryCap, pileCap, pileFor, pileFull, pileOf,
   ripeCount, sellPrice, spotCrop, spotLevel, stuckIngredients, unlockingDish,
 } from '../core/farm'
 import type { AnimalId, FarmUpgradeId, GameState, IngredientId, PlantId } from '../core/types'
@@ -192,11 +192,12 @@ function SeedTrayBar({ s }: { s: GameState }) {
   return (
     <div class="seed-tray" style={{ bottom: `calc(var(--safe-bottom) + ${FARM_OVERLAY.trayBottom}px)`, height: `${FARM_OVERLAY.trayH}px` }}>
       <div class="seed-say" aria-live="polite">
-        {!look ? t('tutSeed') : `${ingName(look)} · ${lockHint(s, look)}`}
+        {!look ? t('tutSeed') : `${ingName(look)} · ${hasPlant(s, look) ? t('farmOwned') : lockHint(s, look)}`}
       </div>
       <div class="seeds">
         {plants.map((id) => {
-          const locked = !canGrow(s, id)
+          const owned = hasPlant(s, id)
+          const locked = !canGrow(s, id) || owned
           const price = buyCost(s, id)
           return (
             <button
@@ -204,12 +205,12 @@ function SeedTrayBar({ s }: { s: GameState }) {
               class={`seed-btn${locked ? ' locked' : canAfford(s, price) ? '' : ' poor'}`}
               data-tut={locked ? undefined : 'seed-open'}
               aria-label={
-                locked ? `${ingName(id)}: ${lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)} ${formatCash(price)}, 1 / ${growText(CROPS[id].growSec)}`
+                locked ? `${ingName(id)}: ${owned ? t('farmOwned') : lockHint(s, id)}` : `${t('plantLabel')} ${ingName(id)} ${formatCash(price)}, 1 / ${growText(CROPS[id].growSec)}`
               }
               onClick={() => applySeedTap(tapSeed(tray, id, !locked))}
             >
               <PixelIcon sprite={PLANT_RIPE[id]} scale={2} />
-              {locked ? <PixelIcon sprite={LOCK} scale={2} class="seed-lock" /> : <span class="seed-time">{formatCash(price)}</span>}
+              {owned ? <span class="seed-time">{t('farmOwnedShort')}</span> : locked ? <PixelIcon sprite={LOCK} scale={2} class="seed-lock" /> : <span class="seed-time">{formatCash(price)}</span>}
             </button>
           )
         })}

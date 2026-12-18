@@ -3,7 +3,7 @@ import { CROPS, MANAGER_COST, STATION_BY_ID, UNLOCK_DISHES, WAITER_COST } from '
 import { D, type Decimal } from './decimal'
 import { levelCost, maxTier, upgradeCost } from './economy'
 import {
-  addToPantry, allSpots, buyCost, canGrow, collect, collectPen, type FarmSpot, farmUpgradeCost, farmhandCost, harvest, levelUpCost, plotCost, recipeFor, sellPrice,
+  addToPantry, allSpots, buyCost, canGrow, hasPlant, collect, collectPen, type FarmSpot, farmUpgradeCost, farmhandCost, harvest, levelUpCost, plotCost, recipeFor, sellPrice,
 } from './farm'
 
 export { collect, collectPen, harvest }
@@ -82,10 +82,10 @@ export function buyUpgrade(s: GameState, id: UpgradeId): boolean {
   return true
 }
 
-/** Buys a plant for an empty plot: only plants, never animals, and only what an open dish here uses. */
+/** Buys a plant for an empty plot: only plants, never animals, one of each, and only what an open dish here uses. */
 export function buyPlant(s: GameState, i: number, crop: PlantId): boolean {
   const plot = s.farm.plots[i]
-  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop)) return false
+  if (!plot || plot.crop !== null || !(crop in CROPS) || crop in s.farm.pens || !canGrow(s, crop) || hasPlant(s, crop)) return false
   if (!pay(s, buyCost(s, crop))) return false
   plot.crop = crop
   plot.level = 1
