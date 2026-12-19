@@ -36,10 +36,10 @@ function seed(location: number, hour: number, o: SeedOptions = {}): string {
   s.perks = { starter: true }
   for (const id of INGREDIENT_IDS) s.pantry[id] = 240
   s.worldTimeSec = (((hour - DAY_START_HOUR + 24) % 24) / 24 + 3) * DAY_SEC
-  s.farm.plots = CROPS.map((crop, n) => ({ crop, plantedAtSec: s.worldTimeSec - (n === 4 ? 20 : 900) }))
+  s.farm.plots = CROPS.map((crop, n) => ({ crop, level: 2, startedAtSec: s.worldTimeSec - (n === 4 ? 20 : 900) }))
   s.farm.barn = 1
   s.farm.hasFarmhand = true
-  for (const pen of Object.values(s.farm.pens)) if (pen) pen.startedAtSec = s.worldTimeSec - 40
+  for (const pen of Object.values(s.farm.pens)) if (pen) Object.assign(pen, { level: 2, startedAtSec: s.worldTimeSec - 40 })
   return serialize(s)
 }
 

@@ -1,9 +1,10 @@
 import {
-  BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, locationIngredients, MARKET_SHARE, SELL_SHARE, STATIONS, FARM_UPGRADES, FARMHAND_COST, LOCATIONS, MAX_PLOTS, pensFor, PLOT_COSTS, RECIPES, START_PLOTS, dishFor,
+  BASE_PANTRY_CAP, CROPS, INGREDIENT_IDS, LEVEL_COST_MULT, locationIngredients, MARKET_SHARE, MAX_FARM_LEVEL, SELL_SHARE, STATIONS, STORE_CYCLES,
+  FARM_UPGRADES, FARMHAND_COST, LOCATIONS, pensFor, plotsFor, RECIPES, dishFor,
 } from './data'
 import { D, type Decimal } from './decimal'
 import { globalMultiplier, profitPerDish } from './economy'
-import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, Recipe, StationDef, StationId } from './types'
+import type { AnimalId, FarmUpgradeId, GameEvent, GameState, IngredientId, PlantId, Recipe, StationDef, StationId } from './types'
 
 export function recipeFor(s: GameState, id: StationId): Recipe {
   return RECIPES[dishFor(s.locationIndex, id).id]
@@ -25,37 +26,93 @@ export function pantryCap(s: GameState): number {
   return farmTierValue('barn', s.farm.barn, BASE_PANTRY_CAP)
 }
 
-export function cropYield(s: GameState, crop: IngredientId): number {
-  return Math.round(CROPS[crop].yield * farmTierValue('fertilizer', s.farm.fertilizer, 1))
+/** A plot or a pen. */
+export type FarmSpot = { plot: number } | { pen: AnimalId }
+
+interface Producer { crop: IngredientId; level: number; startedAtSec: number }
+
+/** What a spot holds: its ingredient, level and cycle start; null when nothing was bought there. */
+function producer(s: GameState, spot: FarmSpot): Producer | null {
+  if ('plot' in spot) {
+    const p = s.farm.plots[spot.plot]
+    return p?.crop && p.level > 0 ? { crop: p.crop, level: p.level, startedAtSec: p.startedAtSec } : null
+  }
+  const pen = s.farm.pens[spot.pen]
+  return pen && pen.level > 0 ? { crop: spot.pen, level: pen.level, startedAtSec: pen.startedAtSec } : null
 }
 
-function progress(s: GameState, startedAtSec: number | null, crop: IngredientId): number {
-  if (startedAtSec === null) return 0
-  return Math.min(1, Math.max(0, (s.worldTimeSec - startedAtSec) / CROPS[crop].growSec))
+function setStart(s: GameState, spot: FarmSpot, sec: number): void {
+  if ('plot' in spot) s.farm.plots[spot.plot].startedAtSec = sec
+  else s.farm.pens[spot.pen].startedAtSec = sec
 }
 
-export function plotProgress(s: GameState, i: number): number {
-  const plot = s.farm.plots[i]
-  return plot?.crop ? progress(s, plot.plantedAtSec, plot.crop) : 0
+/** Whole cycles finished since the start, uncapped. */
+const rawCycles = (s: GameState, p: Producer): number =>
+  Math.floor(Math.max(0, s.worldTimeSec - p.startedAtSec) / CROPS[p.crop].growSec)
+
+/** Units a spot can hold before it stops growing. */
+export const pileCap = (level: number): number => STORE_CYCLES * level
+
+/** Units waiting on a plant (animal): finished cycles, capped at STORE_CYCLES, times its level. */
+export function pileOf(s: GameState, spot: FarmSpot): number {
+  const p = producer(s, spot)
+  return p ? Math.min(STORE_CYCLES, rawCycles(s, p)) * p.level : 0
 }
 
-export function penProgress(s: GameState, a: AnimalId): number {
-  return progress(s, s.farm.pens[a].startedAtSec, a)
+/** Whether the pile is full, so growing has stopped until it is collected. */
+export function pileFull(s: GameState, spot: FarmSpot): boolean {
+  const p = producer(s, spot)
+  return !!p && rawCycles(s, p) >= STORE_CYCLES
 }
 
-export function isRipe(s: GameState, i: number): boolean {
-  return s.farm.plots[i]?.crop != null && plotProgress(s, i) >= 1
+/** Progress (0..1) of the cycle under way; 1 while the pile is full, 0 with nothing bought. */
+export function cycleProgress(s: GameState, spot: FarmSpot): number {
+  const p = producer(s, spot)
+  if (!p) return 0
+  if (rawCycles(s, p) >= STORE_CYCLES) return 1
+  const grow = CROPS[p.crop].growSec
+  return (Math.max(0, s.worldTimeSec - p.startedAtSec) % grow) / grow
 }
 
-export function penReady(s: GameState, a: AnimalId): boolean {
-  return s.farm.pens[a].startedAtSec !== null && penProgress(s, a) >= 1
+export const plotProgress = (s: GameState, i: number): number => cycleProgress(s, { plot: i })
+export const penProgress = (s: GameState, a: AnimalId): number => cycleProgress(s, { pen: a })
+/** A plot with something to collect. */
+export const isRipe = (s: GameState, i: number): boolean => pileOf(s, { plot: i }) > 0
+/** A pen with something to collect. */
+export const penReady = (s: GameState, a: AnimalId): boolean => pileOf(s, { pen: a }) > 0
+
+/** Every plot and pen, as spots. */
+export function allSpots(s: GameState): FarmSpot[] {
+  return [...s.farm.plots.map((_, i) => ({ plot: i })), ...(Object.keys(s.farm.pens) as AnimalId[]).map((a) => ({ pen: a }))]
 }
 
-/** Ripe plots plus ready pens. */
+/** The ingredient a spot makes; null when empty. */
+export function spotCrop(s: GameState, spot: FarmSpot): IngredientId | null {
+  return producer(s, spot)?.crop ?? null
+}
+
+export function spotLevel(s: GameState, spot: FarmSpot): number {
+  return producer(s, spot)?.level ?? 0
+}
+
+/** Whether a plot already grows this plant: each plant is bought once. */
+/** The plant plot `i` grows here. */
+export function plotPlant(s: GameState, i: number): PlantId | null {
+  return plotsFor(s.locationIndex)[i] ?? null
+}
+
+/** Empty plots, one per plant of this location's menu. */
+export function emptyPlots(locationIndex: number): GameState['farm']['plots'] {
+  return plotsFor(locationIndex).map(() => ({ crop: null, level: 0, startedAtSec: 0 }))
+}
+
+export function hasPlant(s: GameState, crop: IngredientId): boolean {
+  return s.farm.plots.some((p) => p.crop === crop)
+}
+
+/** Plots and pens with something to collect. */
 export function ripeCount(s: GameState): number {
-  const plots = s.farm.plots.filter((_, i) => isRipe(s, i)).length
-  const pens = (Object.keys(s.farm.pens) as AnimalId[]).filter((a) => penReady(s, a)).length
-  return plots + pens
+  return allSpots(s).filter((spot) => pileOf(s, spot) > 0).length
 }
 
 /** Adds up to `n` to the pantry, clipped at the cap. Returns the amount actually added. */
@@ -72,13 +129,20 @@ export function farmUpgradeCost(s: GameState, id: FarmUpgradeId): Decimal {
   return next ? D(next.cost).mul(locationMultiplier(s)) : D(Infinity)
 }
 
-export function plotCost(s: GameState): Decimal {
-  const base = s.farm.plots.length >= MAX_PLOTS ? undefined : PLOT_COSTS[s.farm.plots.length - START_PLOTS]
-  return base === undefined ? D(Infinity) : D(base).mul(locationMultiplier(s))
-}
-
 export function farmhandCost(s: GameState): Decimal {
   return s.farm.hasFarmhand ? D(Infinity) : D(FARMHAND_COST).mul(locationMultiplier(s))
+}
+
+/** Price of buying a plant or an animal here. */
+export function buyCost(s: GameState, id: IngredientId): Decimal {
+  return D(CROPS[id].cost).mul(locationMultiplier(s))
+}
+
+/** Price of the next level of a spot; Infinity when empty or at the top level. */
+export function levelUpCost(s: GameState, spot: FarmSpot): Decimal {
+  const p = producer(s, spot)
+  if (!p || p.level >= MAX_FARM_LEVEL) return D(Infinity)
+  return buyCost(s, p.crop).mul(LEVEL_COST_MULT[p.level - 1])
 }
 
 /** Takes what the pantry has of a recipe and returns the units missing (bought at market). */
@@ -92,44 +156,44 @@ export function drawIngredients(s: GameState, r: Recipe): number {
   return missing
 }
 
-export function harvest(s: GameState, i: number): GameEvent[] {
-  const plot = s.farm.plots[i]
-  if (!plot?.crop || !isRipe(s, i)) return []
-  const crop = plot.crop
-  const amount = addToPantry(s, crop, cropYield(s, crop))
-  plot.crop = null
-  s.farm.plantHarvests += 1
-  return [{ type: 'harvested', from: { plot: i }, crop, amount }]
+/**
+ * Moves a spot's pile into the pantry (what does not fit is lost; harvestWaste warns first). The cycle
+ * under way keeps its progress; a full pile starts afresh, so nothing grows unseen while it waits.
+ */
+export function collect(s: GameState, spot: FarmSpot): GameEvent[] {
+  const p = producer(s, spot)
+  if (!p) return []
+  const raw = rawCycles(s, p)
+  if (raw < 1) return []
+  const cycles = Math.min(STORE_CYCLES, raw)
+  const amount = addToPantry(s, p.crop, cycles * p.level)
+  setStart(s, spot, raw >= STORE_CYCLES ? s.worldTimeSec : p.startedAtSec + cycles * CROPS[p.crop].growSec)
+  if ('plot' in spot) s.farm.plantHarvests += 1
+  return [{ type: 'harvested', from: spot, crop: p.crop, amount }]
 }
 
-export function collectPen(s: GameState, a: AnimalId): GameEvent[] {
-  if (!penReady(s, a)) return []
-  const amount = addToPantry(s, a, cropYield(s, a))
-  s.farm.pens[a].startedAtSec = null
-  return [{ type: 'harvested', from: { pen: a }, crop: a, amount }]
-}
+export const harvest = (s: GameState, i: number): GameEvent[] => collect(s, { plot: i })
+export const collectPen = (s: GameState, a: AnimalId): GameEvent[] => collect(s, { pen: a })
 
 /** What a tap harvests: one plot, one pen, or everything that is ready. */
-export type HarvestSpot = { plot: number } | { pen: AnimalId } | 'all'
+export type HarvestSpot = FarmSpot | 'all'
 
 /**
- * What harvesting `spot` would throw away, when at least one crop there finds its shelf already full.
- * Null when every crop adds something, even if some of it spills over.
+ * What harvesting `spot` would throw away, when at least one pile there finds its shelf already full.
+ * Null when every pile adds something, even if some of it spills over.
  */
 export function harvestWaste(s: GameState, spot: HarvestSpot): Partial<Record<IngredientId, number>> | null {
-  const crops: IngredientId[] = []
-  s.farm.plots.forEach(({ crop }, i) => {
-    if (crop && isRipe(s, i) && (spot === 'all' || ('plot' in spot && spot.plot === i))) crops.push(crop)
-  })
-  for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
-    if (penReady(s, a) && (spot === 'all' || ('pen' in spot && spot.pen === a))) crops.push(a)
+  const piles: [IngredientId, number][] = []
+  for (const x of spot === 'all' ? allSpots(s) : [spot]) {
+    const crop = spotCrop(s, x)
+    const n = pileOf(s, x)
+    if (crop && n > 0) piles.push([crop, n])
   }
   const room: Partial<Record<IngredientId, number>> = {}
   const lost: Partial<Record<IngredientId, number>> = {}
   let full = false
-  for (const id of crops) {
+  for (const [id, n] of piles) {
     const left = room[id] ?? Math.max(0, pantryCap(s) - s.pantry[id])
-    const n = cropYield(s, id)
     if (left === 0) full = true
     if (n > left) lost[id] = (lost[id] ?? 0) + n - left
     room[id] = Math.max(0, left - n)
@@ -167,46 +231,33 @@ export function readyIngredient(s: GameState): IngredientId | null {
   return pen ?? s.farm.plots.find(({ crop }, i) => crop !== null && isRipe(s, i) && !isFull(s, crop))?.crop ?? null
 }
 
-/** A ripe plot the farmhand leaves alone because its ingredient's shelf is full. */
-export function isPlotStuck(s: GameState, i: number): boolean {
-  const crop = s.farm.plots[i]?.crop
-  return s.farm.hasFarmhand && !!crop && isRipe(s, i) && isFull(s, crop)
+/** A spot with a pile the farmhand leaves alone because its ingredient's shelf is full. */
+export function isSpotStuck(s: GameState, spot: FarmSpot): boolean {
+  const crop = spotCrop(s, spot)
+  return s.farm.hasFarmhand && !!crop && pileOf(s, spot) > 0 && isFull(s, crop)
 }
 
-/** A ready pen the farmhand leaves alone because its shelf is full. */
-export function isPenStuck(s: GameState, a: AnimalId): boolean {
-  return s.farm.hasFarmhand && penReady(s, a) && isFull(s, a)
-}
+export const isPlotStuck = (s: GameState, i: number): boolean => isSpotStuck(s, { plot: i })
+export const isPenStuck = (s: GameState, a: AnimalId): boolean => isSpotStuck(s, { pen: a })
 
 /** The ingredients holding the farmhand up (plots first, then pens), each once. */
 export function stuckIngredients(s: GameState): IngredientId[] {
   const ids = new Set<IngredientId>()
-  s.farm.plots.forEach((plot, i) => {
-    if (plot.crop && isPlotStuck(s, i)) ids.add(plot.crop)
-  })
-  for (const a of Object.keys(s.farm.pens) as AnimalId[]) if (isPenStuck(s, a)) ids.add(a)
+  for (const spot of allSpots(s)) if (isSpotStuck(s, spot)) ids.add(spotCrop(s, spot)!)
   return [...ids]
 }
 
-/**
- * The farmhand: collects every ripe plot and ready pen, unless the shelf is full. It replants (restarts)
- * only what an open dish uses; anything else is left empty for the player to choose.
- */
+/** Units waiting on every plot and pen of one ingredient. */
+export function pileFor(s: GameState, id: IngredientId): number {
+  return allSpots(s).reduce((sum, spot) => sum + (spotCrop(s, spot) === id ? pileOf(s, spot) : 0), 0)
+}
+
+/** The farmhand: collects every pile whose shelf has room. */
 export function farmhandPass(s: GameState): GameEvent[] {
   if (!s.farm.hasFarmhand) return []
   const events: GameEvent[] = []
-  s.farm.plots.forEach((plot, i) => {
-    const crop = plot.crop
-    if (!crop || !isRipe(s, i) || isPlotStuck(s, i)) return
-    events.push(...harvest(s, i))
-    if (!isInDemand(s, crop)) return
-    plot.crop = crop
-    plot.plantedAtSec = s.worldTimeSec
-  })
-  for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
-    if (!penReady(s, a) || isPenStuck(s, a)) continue
-    events.push(...collectPen(s, a))
-    if (isInDemand(s, a)) s.farm.pens[a].startedAtSec = s.worldTimeSec
+  for (const spot of allSpots(s)) {
+    if (pileOf(s, spot) > 0 && !isSpotStuck(s, spot)) events.push(...collect(s, spot))
   }
   return events
 }
@@ -234,30 +285,21 @@ export function drawForDishes(s: GameState, dishes: number): number {
 }
 
 /**
- * The farmhand's work over a closed-game gap: whole cycles of every planted plot and running pen.
- * A crop no open dish uses gives its first cycle only, then the plot (pen) is left empty.
+ * The farmhand's work over a closed-game gap: collects what was waiting, then every cycle that finishes
+ * in the gap (it never lets a pile fill up).
  */
 export function farmhandOffline(s: GameState, elapsedSec: number): void {
   if (!s.farm.hasFarmhand || elapsedSec <= 0) return
+  for (const spot of allSpots(s)) collect(s, spot)
   const end = s.worldTimeSec + elapsedSec
-  /** Harvests the finished cycles; returns the new start time, or null when it is left empty. */
-  const run = (crop: IngredientId, startedAtSec: number): number | null => {
-    const finished = Math.floor((end - startedAtSec) / CROPS[crop].growSec)
-    if (finished < 1) return startedAtSec
-    const keep = isInDemand(s, crop)
-    const cycles = keep ? finished : 1
-    addToPantry(s, crop, cycles * cropYield(s, crop))
-    return keep ? startedAtSec + cycles * CROPS[crop].growSec : null
-  }
-  for (const plot of s.farm.plots) {
-    if (!plot.crop) continue
-    const next = run(plot.crop, plot.plantedAtSec)
-    if (next === null) plot.crop = null
-    else plot.plantedAtSec = next
-  }
-  for (const a of Object.keys(s.farm.pens) as AnimalId[]) {
-    const pen = s.farm.pens[a]
-    if (pen.startedAtSec !== null) pen.startedAtSec = run(a, pen.startedAtSec)
+  for (const spot of allSpots(s)) {
+    const p = producer(s, spot)
+    if (!p) continue
+    const grow = CROPS[p.crop].growSec
+    const cycles = Math.floor((end - p.startedAtSec) / grow)
+    if (cycles < 1) continue
+    addToPantry(s, p.crop, cycles * p.level)
+    setStart(s, spot, p.startedAtSec + cycles * grow)
   }
 }
 

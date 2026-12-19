@@ -92,19 +92,24 @@ export interface CropDef {
   id: IngredientId
   nameTh: string
   nameEn: string
+  /** Seconds per unit at level 1. */
   growSec: number
-  yield: number
+  /** Price of the plant (animal) at the first location; upgrades scale from it. */
+  cost: number
 }
 
-export interface Plot { crop: PlantId | null; plantedAtSec: number }
-/** startedAtSec is null while the pen is empty. */
-export interface Pen { startedAtSec: number | null }
-export type FarmUpgradeId = 'fertilizer' | 'barn'
+/**
+ * A bought plant stays and makes `level` units every growSec; units pile up (see STORE_CYCLES) until
+ * collected. `level` is 0 and `crop` null while the plot is empty.
+ */
+export interface Plot { crop: PlantId | null; level: number; startedAtSec: number }
+/** Same as a plot; level 0 = no animal bought yet. */
+export interface Pen { level: number; startedAtSec: number }
+export type FarmUpgradeId = 'barn'
 
 export interface FarmState {
   plots: Plot[]
   pens: Record<AnimalId, Pen>
-  fertilizer: number
   barn: number
   hasFarmhand: boolean
   /** Plots harvested ever (pens not counted); the tutorial reads it, since opened dishes also stock plants. */

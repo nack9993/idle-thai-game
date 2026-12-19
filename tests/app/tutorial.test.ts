@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { advance, beforeFirstSale, leavesFarm, parseProgress, serializeProgress, STEPS, TUTORIAL_DONE, viewFor } from '../../src/app/tutorial'
 import { CROPS, LOCATIONS } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
-import { plant, startPen } from '../../src/core/actions'
+import { buyAnimal, buyPlant } from '../../src/core/actions'
 import { harvest } from '../../src/core/farm'
 import { createInitialState } from '../../src/core/state'
 
@@ -48,7 +48,8 @@ describe('tutorial steps', () => {
     p = advance(p, s)
     expect(STEPS[p].id).toBe('farm')
     expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ farm: 'pen' }, { dom: 'tab-farm' }] } })
-    expect(startPen(s, 'pork')).toBe(true)
+    s.cash = D(1000)
+    expect(buyAnimal(s, 'pork')).toBe(true)
     p = advance(p, s)
     expect(STEPS[p].id).toBe('pantry')
     expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { targets: [{ dom: 'stock-pork' }, { dom: 'tab-pantry' }] } })
@@ -60,7 +61,7 @@ describe('tutorial steps', () => {
     s.stations['som-tam'].level = 1
     p = advance(p, s)
     expect(STEPS[p].id).toBe('sow')
-    expect(plant(s, 0, 'papaya')).toBe(true)
+    expect(buyPlant(s, 0, 'papaya')).toBe(true)
   })
 
   it('leads back to the shop from the farm when the step needs it', () => {
@@ -88,11 +89,11 @@ describe('tutorial steps', () => {
     let p = advance(idx('sow'), s)
     expect(STEPS[p].id).toBe('sow')
     expect(viewFor(p, s, false)?.kind).toBe('point')
-    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
+    s.farm.plots[0] = { crop: 'papaya', level: 1, startedAtSec: s.worldTimeSec }
     p = advance(p, s)
     expect(STEPS[p].id).toBe('harvest')
-    s.worldTimeSec += 10.5
-    expect(viewFor(p, s, false)).toMatchObject({ kind: 'wait', sec: CROPS.papaya.growSec - 10 })
+    s.worldTimeSec += 2.5
+    expect(viewFor(p, s, false)).toMatchObject({ kind: 'wait', sec: CROPS.papaya.growSec - 2 })
     s.worldTimeSec += CROPS.papaya.growSec
     expect(viewFor(p, s, false)).toMatchObject({ kind: 'point', step: { id: 'harvest' } })
     harvest(s, 0)
@@ -101,14 +102,14 @@ describe('tutorial steps', () => {
 
   it('counts down to the plot that ripens first', () => {
     const s = fresh()
-    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
-    s.farm.plots[1] = { crop: 'chili', plantedAtSec: s.worldTimeSec }
+    s.farm.plots[0] = { crop: 'papaya', level: 1, startedAtSec: s.worldTimeSec }
+    s.farm.plots[1] = { crop: 'chili', level: 1, startedAtSec: s.worldTimeSec }
     expect(viewFor(idx('harvest'), s, false)).toMatchObject({ kind: 'wait', sec: CROPS.chili.growSec })
   })
 
   it('skips the sow step when something is already planted', () => {
     const s = fresh()
-    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: s.worldTimeSec }
+    s.farm.plots[0] = { crop: 'papaya', level: 1, startedAtSec: s.worldTimeSec }
     expect(advance(idx('sow'), s)).toBe(idx('harvest'))
   })
 
@@ -125,7 +126,7 @@ describe('tutorial steps', () => {
 
   it('farm step is done by feeding a pen, but not by holding stock (a new game starts with some)', () => {
     const a = fresh()
-    a.farm.pens.pork.startedAtSec = 1
+    a.farm.pens.pork = { level: 1, startedAtSec: 1 }
     expect(STEPS[idx('farm')].done(a)).toBe(true)
     const b = fresh()
     b.pantry.pork = 40
@@ -156,7 +157,7 @@ describe('tutorial steps', () => {
     s.stations['moo-ping'].hasChef = true
     s.stations['moo-ping'].level = 2
     s.stations['som-tam'].level = 1
-    s.farm.pens.pork.startedAtSec = 0
+    s.farm.pens.pork = { level: 1, startedAtSec: 0 }
     s.pantry.pork = 0
     s.pantry.papaya = 10
     expect(advance(0, s)).toBe(idx('pantry'))

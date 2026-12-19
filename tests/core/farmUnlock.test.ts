@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { collectPen, harvest, plant, prestige, startPen } from '../../src/core/actions'
-import { CROPS, LOCATIONS, STARTER_DISHES } from '../../src/core/data'
+import { buyAnimal, buyPlant, collectPen, harvest, prestige } from '../../src/core/actions'
+import { CROPS, LOCATIONS, plotsFor, STARTER_DISHES } from '../../src/core/data'
 import { D } from '../../src/core/decimal'
 import { canGrow, farmhandPass, ripeCount, shownIngredients, unlockingDish } from '../../src/core/farm'
 import { createInitialState, starterPantry } from '../../src/core/state'
@@ -25,33 +25,28 @@ describe('starter stock', () => {
 })
 
 describe('farm unlocks follow the open menu', () => {
-  it('a new game can only feed the pig pen', () => {
+  const rich = () => {
     const s = createInitialState(0)
+    s.cash = D(1e6)
+    return s
+  }
+
+  it('a new game can only buy a pig', () => {
+    const s = rich()
     expect(canGrow(s, 'pork')).toBe(true)
     for (const id of ['chili', 'watermelon', 'papaya', 'rice', 'flour', 'tea', 'poultry', 'shrimp'] as const) expect(canGrow(s, id)).toBe(false)
-    expect(plant(s, 0, 'chili')).toBe(false)
-    expect(startPen(s, 'poultry')).toBe(false)
-    expect(startPen(s, 'pork')).toBe(true)
+    expect(buyPlant(s, 0, 'chili')).toBe(false)
+    expect(buyAnimal(s, 'poultry')).toBe(false)
+    expect(buyAnimal(s, 'pork')).toBe(true)
   })
 
   it('opening ส้มตำ unlocks chili and papaya', () => {
-    const s = createInitialState(0)
+    const s = rich()
     s.stations['som-tam'].level = 1
-    expect(plant(s, 0, 'chili')).toBe(true)
-    expect(plant(s, 1, 'papaya')).toBe(true)
+    expect(buyPlant(s, 1, 'chili')).toBe(true)
+    expect(buyPlant(s, 0, 'papaya')).toBe(true)
     expect(canGrow(s, 'watermelon')).toBe(false)
     expect(canGrow(s, 'flour')).toBe(false)
-  })
-
-  it('a crop sown before it locked still ripens and harvests', () => {
-    const s = createInitialState(0)
-    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 0 }
-    s.farm.pens.shrimp.startedAtSec = 0
-    s.worldTimeSec = CROPS.shrimp.growSec
-    expect(harvest(s, 0)).toHaveLength(1)
-    expect(collectPen(s, 'shrimp')).toHaveLength(1)
-    expect(s.pantry.rice).toBe(CROPS.rice.yield)
-    expect(plant(s, 0, 'rice')).toBe(false)
   })
 
   it('unlockingDish names the first locked station here that uses it', () => {
@@ -65,35 +60,35 @@ describe('farm unlocks follow the open menu', () => {
 })
 
 describe('moving location', () => {
-  it('the farmhand still collects a pen left running at an earlier location', () => {
-    const s = createInitialState(0)
-    s.locationIndex = 4
+  it('leaves plants and animals behind; barn and farmhand move along; the new menu brings its plots', () => {
+    const s = rich0()
+    s.stations['som-tam'].level = 1
+    buyPlant(s, 0, 'papaya')
+    buyAnimal(s, 'pork')
+    s.farm.barn = 1
     s.farm.hasFarmhand = true
-    s.pantry.pork = 0
-    s.farm.pens.pork.startedAtSec = 0
-    s.worldTimeSec = CROPS.pork.growSec
-    expect(ripeCount(s)).toBe(1)
-    farmhandPass(s)
-    expect(s.pantry.pork).toBe(CROPS.pork.yield)
-    expect(s.farm.pens.pork.startedAtSec).toBeNull() // hang's menu uses no pork
+    s.locationIndex = 1
+    s.cash = D(LOCATIONS[2].leaseCost)
+    expect(prestige(s, 0)).toBe(true)
+    expect(s.farm.plots).toEqual(plotsFor(2).map(() => ({ crop: null, level: 0, startedAtSec: 0 })))
+    expect(s.farm.pens.pork).toEqual({ level: 0, startedAtSec: 0 })
+    expect(s.farm.barn).toBe(1)
+    expect(s.farm.hasFarmhand).toBe(true)
   })
 
-  it('a crop from the old menu stays harvestable after a move', () => {
-    const s = createInitialState(0)
-    s.farm.plots[0] = { crop: 'papaya', plantedAtSec: 0 }
+  it('cannot buy an animal the location does not use', () => {
+    const s = rich0()
     s.locationIndex = 4
-    s.worldTimeSec = CROPS.papaya.growSec
-    expect(harvest(s, 0)).toHaveLength(1)
-    expect(canGrow(s, 'papaya')).toBe(false)
-  })
-
-  it('cannot start a pen the location does not use', () => {
-    const s = createInitialState(0)
-    s.locationIndex = 4
-    expect(startPen(s, 'pork')).toBe(false)
-    expect(startPen(s, 'poultry')).toBe(true)
+    expect(buyAnimal(s, 'pork')).toBe(false)
+    expect(buyAnimal(s, 'poultry')).toBe(true)
   })
 })
+
+function rich0() {
+  const s = createInitialState(0)
+  s.cash = D(1e9)
+  return s
+}
 
 describe('shownIngredients', () => {
   it("shows this location's ingredients plus leftovers", () => {

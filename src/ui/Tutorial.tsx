@@ -3,7 +3,8 @@ import { feedback } from '../app/feedback'
 import { advance, type FarmSpot, leavesFarm, serializeProgress, STEPS, type Step, type Target, TUTORIAL_DONE, viewFor } from '../app/tutorial'
 import { HAND } from '../art/pixels'
 import { dishFor, MARKET_SHARE, pensFor } from '../core/data'
-import { canGrow, isRipe } from '../core/farm'
+import { canGrow, isRipe, plotPlant } from '../core/farm'
+import type { GameState } from '../core/types'
 import { farmLayout } from '../render/farmLayout'
 import { uiZoom } from '../render/layout'
 import { gameSize } from '../app/viewport'
@@ -52,6 +53,12 @@ const EDGE = 12
 /** A target closer to the top than this has no room for the hand and bubble above it, so they go below. */
 const ROOM_ABOVE = 120
 
+/** Whether plot `i` is empty and its plant can be bought now. */
+function canBuyHere(s: GameState, i: number): boolean {
+  const plant = plotPlant(s, i)
+  return s.farm.plots[i]?.crop === null && plant !== null && canGrow(s, plant)
+}
+
 function setProgress(n: number): void {
   tutorialStep.value = n
   void localStorageStore.set(TUTORIAL_KEY, serializeProgress(n))
@@ -84,12 +91,12 @@ function farmSpot(spot: FarmSpot): Spot | null {
   const { w, h } = gameSize()
   const L = farmLayout(w, h, safeInsets.value, pens)
   if (spot === 'pen') {
-    const a = pens.find((id) => s.farm.pens[id].startedAtSec === null && canGrow(s, id))
+    const a = pens.find((id) => s.farm.pens[id].level === 0 && canGrow(s, id))
     const r = a && L.pens[a]
     // Its lower half, so the fingertip lands in the middle of the pen.
     return r ? { rect: new DOMRect(r.x, r.y + r.h / 2, r.w, r.h / 2) } : null
   }
-  const r = L.plots[s.farm.plots.findIndex((p, i) => (spot === 'ripe-plot' ? isRipe(s, i) : p.crop === null))]
+  const r = L.plots[s.farm.plots.findIndex((p, i) => (spot === 'ripe-plot' ? isRipe(s, i) : p.crop === null && canBuyHere(s, i)))]
   // From below, so the hand and bubble never cover the crop.
   return r ? { rect: new DOMRect(r.x, r.y, r.w, r.h), below: true } : null
 }

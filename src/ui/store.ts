@@ -17,8 +17,8 @@ import type { Account, Provider } from '../platform/firebase'
 import { type Cue, feedback } from '../app/feedback'
 import type { Decimal } from '../core/decimal'
 import { spawnIntervalSec } from '../core/economy'
-import { type HarvestSpot, harvestWaste } from '../core/farm'
-import { plant } from '../core/actions'
+import { type FarmSpot, type HarvestSpot, harvestWaste } from '../core/farm'
+import { buyPlant } from '../core/actions'
 import { STARTER_CHARACTERS, type CharacterId } from '../core/customers'
 import type { AnimalId, GameEvent, GameState, IngredientId, StationId } from '../core/types'
 import { type Insets, NO_INSETS } from '../render/farmLayout'
@@ -41,9 +41,10 @@ export const manageTab = signal<ManageTab>('shop')
 export const seedTray = signal<SeedTray | null>(null)
 /** The locked pen whose reason shows; a new object per tap, so tapping again restarts its time. */
 export const farmTip = signal<{ pen: AnimalId } | null>(null)
-/** Farm object whose upgrade popover is open (tapped in the farm scene). */
-export type FarmObject = 'barn' | 'compost' | 'sign'
-export const farmPopover = signal<FarmObject | null>(null)
+/** Farm buildings with a popover (the compost heap is only decor). */
+export type FarmObject = 'barn' | 'sign'
+/** Farm object, or plot / pen, whose popover is open (tapped in the farm scene or on its level tag). */
+export const farmPopover = signal<FarmObject | FarmSpot | null>(null)
 /** Safe-area insets (screen CSS px); main measures them at boot and on resize. */
 export const safeInsets = signal<Insets>(NO_INSETS)
 export const offlineReward = signal<Decimal | null>(null)
@@ -243,6 +244,6 @@ export function actCue(cue: Cue, fn: (s: GameState) => boolean): boolean {
 
 /** Carries out a tap on a seed: sows if it asks to, then shows the tray it leaves. */
 export function applySeedTap({ tray, sow }: SeedTap): void {
-  if (sow && !actCue('plant', (s) => plant(s, sow.plot, sow.seed))) return feedback.emit('deny')
+  if (sow && !actCue('plant', (s) => buyPlant(s, sow.plot, sow.seed))) return feedback.emit('deny')
   seedTray.value = tray
 }

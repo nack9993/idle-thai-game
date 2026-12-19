@@ -73,19 +73,21 @@ describe('prestige', () => {
     expect(s.eventSeed).toBe(12345)
   })
 
-  it('prestige keeps farm and plots, resets pantry to the new location\'s starter stock and clears stations', () => {
+  it('prestige keeps plots, barn and farmhand but not plants or animals, resets pantry to the new location\'s starter stock and clears stations', () => {
     const s = createInitialState(0)
     s.cash = D(req)
-    s.farm.plots.push({ crop: null, plantedAtSec: 0 })
-    s.farm.plots[0] = { crop: 'rice', plantedAtSec: 5 }
-    s.farm.pens.pork.startedAtSec = 7
-    s.farm.fertilizer = 1
+    s.farm.plots.push({ crop: null, level: 0, startedAtSec: 0 })
+    s.farm.plots[0] = { crop: 'rice', level: 2, startedAtSec: 5 }
+    s.farm.pens.pork = { level: 3, startedAtSec: 7 }
+    s.farm.barn = 1
+    s.farm.hasFarmhand = true
     s.pantry.pork = 10
     s.stations['moo-ping'].cooking = { customerId: 1, remainingSec: 2, marketUnits: 1 }
-    const farm = structuredClone(s.farm)
-    expect(farm.plots).toHaveLength(3)
     expect(prestige(s, 0)).toBe(true)
-    expect(s.farm).toEqual(farm)
+    expect(s.farm.plots).toEqual([0, 1, 2].map(() => ({ crop: null, level: 0, startedAtSec: 0 })))
+    expect(Object.values(s.farm.pens).every((p) => p.level === 0)).toBe(true)
+    expect(s.farm.barn).toBe(1)
+    expect(s.farm.hasFarmhand).toBe(true)
     expect(s.pantry).toEqual(starterPantry(1))
     expect(s.stations['moo-ping'].cooking).toBeNull()
   })
